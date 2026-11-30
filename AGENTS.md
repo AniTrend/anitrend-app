@@ -25,6 +25,21 @@
   - `./gradlew :app:assembleAppDebug`
   - `./gradlew :app:assembleGithubDebug`
 
+
+## Mandatory user acceptance testing
+- No added or changed functionality may be accepted on unit tests, compilation, or instrumentation alone. UAT must exercise the current app's impacted user journeys and adjacent regressions before a completion or readiness claim.
+- Define the change's acceptance scope before implementation, using Given/When/Then outcomes for happy paths, validation/errors, recovery, empty/loading/content states, and relevant Back, recreation, permission and accessibility behavior. Use `docs/uat/journeys.json` as the regression catalog, not as permission to silently omit affected paths.
+- Read `docs/uat/README.md` and use `.github/scripts/uat.py` for repeatable build identity, fresh-data runs, screenshots, process logs, instrumentation results and verdicts. The `anitrend-uat` skill and project-local `.omp/agents/anitrend-uat.md` agent provide the execution workflow.
+- Shared behavior changes require App and GitHub coverage. Flavor-only changes require their actual variant and the other flavor's exclusion/gate regression. Both flavors use `com.mxt.anitrend`, so verify the installed version and APK identity for every run; never assume simultaneous installations.
+- Reuse an existing AVD or device. Do not create an emulator without explicit user authorization. Clear only the application/test data for unique runs, preserve browser account cookies, and give one worker exclusive device ownership. Stop Argent's device servers before instrumentation; do not drive UI while instrumentation owns UiAutomation.
+- Run complete affected test classes, not individual methods. Shared startup, navigation or application-wide cutovers also require complete current-source instrumentation suites for both flavors. Parse declared/completed cases, failures and explicit flavor-only skips; an ADB exit code of zero or a partial run is not a pass.
+- UAT evidence must identify source/configuration, APK, flavor, device/API, initial state, actions, expected/observed outcomes, reviewed screenshots and sanitized application logs. Keep raw evidence in the git-ignored `captures/` directory. Rebuild and recheck affected acceptance after behavior changes; old screenshots and unit mocks do not prove a changed live path.
+- Bind each run to the current acceptance plan. A scoped per-run verdict is not overall readiness: use the runner's `finalize` command to require complete current-plan App and GitHub coverage against the same build. Changed or missing plans, omitted journeys and a missing flavor block acceptance.
+- Record `PASS`, `FAIL`, `BLOCKED` and `EXCLUDED` distinctly. Only a current explicit user approval can exclude a required journey, and the result remains an exclusion, never a tested pass. Missing credentials, unavailable services, unexecuted paths, unexpected skips and unresolved consumer-visible findings prevent an unqualified acceptance claim.
+- Grouped-collection UAT must compare actual service role-scoped identities with visible header membership, not just header counts. Run the early semantic gate in `docs/uat/README.md` before long navigation journeys; backend order and accumulated pages may interleave roles.
+- Test accounts and destructive actions require explicit scope. Do not send, post, like, follow, edit or delete remote data merely to obtain coverage. Draft-only authorization stays draft-only; approved reversible private fixtures must be restored and their cleanup verified.
+- For tooling/docs-only changes, exercise the changed command, agent discovery or acceptance gate itself. Do not substitute static review for that smoke check or boot an unrelated emulator.
+
 ## CI scope and release gotchas
 - PR/develop unit CI (`android-unit-test.yaml`) runs on JDK 21 Temurin and executes `./gradlew :app:spotlessCheck --stacktrace` and `./gradlew test --stacktrace`. It does not separately assemble APKs.
 - Tag release CI (`android-build.yaml`) builds release APKs through Fastlane via `bash .github/scripts/fastlane.sh` and uploads them to the GitHub release. Do not claim CI globally never assembles; scope any claim to the workflow in question.
