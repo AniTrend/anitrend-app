@@ -5,20 +5,31 @@
     <string name="feed_title_status">status</string>
     <string name="feed_title_public_status">public status</string>
 
-    <string name="seasons_title_winter">winter</string>
-    <string name="seasons_title_spring">spring</string>
-    <string name="seasons_title_summer">summer</string>
-    <string name="seasons_title_fall">fall</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Winter</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Spring</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Summer</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Fall</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">recently added</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Recently Added</string>
 
-    <string name="airing_title_anime">airing anime</string>
-    <string name="airing_title_latest_episodes">latest episodes</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Airing Anime</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Latest Episodes</string>
 
-    <string name="manga_title_manga_list">manga list</string>
-    <string name="manga_title_recently_added">recently added</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Manga List</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Recently Added</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">manga</string>
@@ -64,10 +75,13 @@
     <string name="staff_page_title_manga_roles">manga roles</string>
     <string name="staff_page_title_staff_roles">staff roles</string>
 
-    <string name="anime_page_title_overview">overview</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Overview</string>
     <string name="anime_page_title_stats">stats</string>
-    <string name="anime_page_title_characters">characters</string>
-    <string name="anime_page_title_staff">staff</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Characters</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Staff</string>
     <string name="anime_page_title_reviews">reviews</string>
 
     <string name="manga_page_title_overview">overview</string>

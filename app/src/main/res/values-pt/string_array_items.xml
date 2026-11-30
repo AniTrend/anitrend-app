@@ -5,20 +5,31 @@
     <string name="feed_title_status">status</string>
     <string name="feed_title_public_status">status público</string>
 
-    <string name="seasons_title_winter">inverno</string>
-    <string name="seasons_title_spring">primavera</string>
-    <string name="seasons_title_summer">verão</string>
-    <string name="seasons_title_fall">outono</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Inverno</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Primavera</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Verão</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Outono</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">adicionado recentemente</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Adicionado recentemente</string>
 
-    <string name="airing_title_anime">em lançamento</string>
-    <string name="airing_title_latest_episodes">episódios recentes</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Em lançamento</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Episódios recentes</string>
 
-    <string name="manga_title_manga_list">mangá list</string>
-    <string name="manga_title_recently_added">adicionados recentemente</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Mangá list</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Adicionados recentemente</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">mangá</string>
@@ -64,10 +75,13 @@
     <string name="staff_page_title_manga_roles">papéis em mangás</string>
     <string name="staff_page_title_staff_roles">papéis como staff</string>
 
-    <string name="anime_page_title_overview">visão geral</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Visão geral</string>
     <string name="anime_page_title_stats">estatísticas</string>
-    <string name="anime_page_title_characters">personagens</string>
-    <string name="anime_page_title_staff">staff</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Personagens</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Staff</string>
     <string name="anime_page_title_reviews">reviews</string>
 
     <string name="manga_page_title_overview">Visão Geral</string>

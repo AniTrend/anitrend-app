@@ -5,20 +5,31 @@
     <string name="feed_title_status">status</string>
     <string name="feed_title_public_status">publieke status</string>
 
-    <string name="seasons_title_winter">winter</string>
-    <string name="seasons_title_spring">lente</string>
-    <string name="seasons_title_summer">zomer</string>
-    <string name="seasons_title_fall">herfst</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Winter</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Lente</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Zomer</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Herfst</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">recentelijk toegevoegd</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Recentelijk toegevoegd</string>
 
-    <string name="airing_title_anime">opkomende afleveringen</string>
-    <string name="airing_title_latest_episodes">laatste afleveringen</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Opkomende afleveringen</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Laatste afleveringen</string>
 
-    <string name="manga_title_manga_list">manga lijst</string>
-    <string name="manga_title_recently_added">recentelijk toegevoegd</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Manga lijst</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Recentelijk toegevoegd</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">manga</string>
@@ -64,10 +75,13 @@
     <string name="staff_page_title_manga_roles">manga rollen</string>
     <string name="staff_page_title_staff_roles">Staff rollen</string>
 
-    <string name="anime_page_title_overview">overzicht</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Overzicht</string>
     <string name="anime_page_title_stats">stats</string>
-    <string name="anime_page_title_characters">karakters</string>
-    <string name="anime_page_title_staff">personeel</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Karakters</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Personeel</string>
     <string name="anime_page_title_reviews">reviews</string>
 
     <string name="manga_page_title_overview">overzicht</string>

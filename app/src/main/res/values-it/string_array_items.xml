@@ -10,8 +10,10 @@
     <string name="seasons_title_summer">Estate</string>
     <string name="seasons_title_fall">Autunno</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
     <string name="trending_title_recently_added">Aggiunti di recente</string>
 
     <string name="airing_title_anime">Anime in corso</string>
@@ -64,10 +66,13 @@
     <string name="staff_page_title_manga_roles">ruolo nel manga</string>
     <string name="staff_page_title_staff_roles">ruolo nello staff</string>
 
-    <string name="anime_page_title_overview">panoramica</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Panoramica</string>
     <string name="anime_page_title_stats">statistiche</string>
-    <string name="anime_page_title_characters">personaggi</string>
-    <string name="anime_page_title_staff">staff</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Personaggi</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Staff</string>
     <string name="anime_page_title_reviews">recensioni</string>
 
     <string name="manga_page_title_overview">overview</string>

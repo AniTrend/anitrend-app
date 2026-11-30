@@ -10,8 +10,10 @@
     <string name="seasons_title_summer">الصيف</string>
     <string name="seasons_title_fall">الخريف</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
     <string name="trending_title_recently_added">اضيف مؤخرًا</string>
 
     <string name="airing_title_anime">قيد العرض</string>

@@ -5,20 +5,31 @@
     <string name="feed_title_status">Status</string>
     <string name="feed_title_public_status">offentlig status</string>
 
-    <string name="seasons_title_winter">vinter</string>
-    <string name="seasons_title_spring">vår</string>
-    <string name="seasons_title_summer">sommar</string>
-    <string name="seasons_title_fall">höst</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Vinter</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Vår</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Sommar</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Höst</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">nyligen tillagd</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Nyligen tillagd</string>
 
-    <string name="airing_title_anime">vädring anime</string>
-    <string name="airing_title_latest_episodes">senaste episoderna</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Vädring anime</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Senaste episoderna</string>
 
-    <string name="manga_title_manga_list">manga lista</string>
-    <string name="manga_title_recently_added">nyligen tillagd</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Manga lista</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Nyligen tillagd</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">manga</string>
@@ -64,10 +75,13 @@
     <string name="staff_page_title_manga_roles">manga roller</string>
     <string name="staff_page_title_staff_roles">personal roller</string>
 
-    <string name="anime_page_title_overview">översikt</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Översikt</string>
     <string name="anime_page_title_stats">statistik</string>
-    <string name="anime_page_title_characters">karaktär</string>
-    <string name="anime_page_title_staff">personal</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Karaktär</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Personal</string>
     <string name="anime_page_title_reviews">recensioner</string>
 
     <string name="manga_page_title_overview">översikt</string>
