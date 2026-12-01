@@ -2,137 +2,37 @@
 
 package com.mxt.anitrend.widget
 
+import android.content.Context
+import android.view.View
 import android.view.ViewGroup
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.text.RichMarkdownTextView
 import com.mxt.anitrend.model.entity.anilist.MediaRank
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.ui.media.RankingsGrid
 import com.mxt.anitrend.util.KeyUtil
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RankingsGridComposeTest {
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun rankingRowsExposeFormattedTextAndTypeIcons() {
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            val rows = rankFixtures()
-            runOnUiThread {
-                hostActivity.setContentView(
-                    ComposeView(hostActivity).apply {
-                        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                        setContent {
-                            AniTrendTheme {
-                                RankingsGrid(
-                                    rankings = rows,
-                                    onRankClick = {},
-                                    onRankLongClick = {},
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            waitForIdle()
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
-            onAllNodesWithTag(RANK_CARD_TAG, useUnmergedTree = true)[0].assertIsDisplayed()
-            onAllNodesWithTag(RANK_CARD_TAG, useUnmergedTree = true)[1].assertIsDisplayed()
-            val richTextViews = findRichMarkdownTextViews(hostActivity.findViewById(android.R.id.content))
-            assertEquals(2, richTextViews.size)
-            assertEquals("#64 TOP RANK SUMMER 2015 (Manga )", richTextViews[0].text.toString().trim())
-            assertTrue(richTextViews[0].isTextSelectable)
-            assertEquals("#1 POPULAR (Anime )", richTextViews[1].text.toString().trim())
-            assertTrue(richTextViews[1].isTextSelectable)
-            onNodeWithTag(RATED_ICON_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(POPULAR_ICON_TAG, useUnmergedTree = true).assertIsDisplayed()
-        }
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun rootTextAndLongClickForwardTheirExistingTargets() {
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            val rows = rankFixtures()
-            val clicks = mutableListOf<MediaRank>()
-            val longClicks = mutableListOf<MediaRank>()
-            runOnUiThread {
-                installRankHost(
-                    activity = hostActivity,
-                    rows = rows,
-                    onRankClick = { clicks += it },
-                    onRankLongClick = { longClicks += it },
-                )
-            }
-            waitForIdle()
-
-            val rootCard = onAllNodesWithTag(RANK_CARD_TAG, useUnmergedTree = true)[0]
-            rootCard.assertIsDisplayed().assertHasClickAction()
-            rootCard.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
-            rootCard.performTouchInput { click(Offset(x = 12.dp.toPx(), y = center.y)) }
-            val rankTextView = findRichMarkdownTextViews(hostActivity.findViewById(android.R.id.content)).first()
-            runOnUiThread { rankTextView.performClick() }
-            rootCard.performTouchInput { longClick(Offset(x = 12.dp.toPx(), y = center.y)) }
-            runOnIdle {
-                assertEquals(listOf(rows.first(), rows.first()), clicks)
-                assertEquals(listOf(rows.first()), longClicks)
-            }
-        }
-    }
-
-    private fun installRankHost(
-        activity: ProgressLayoutTestActivity,
-        rows: List<MediaRank>,
-        onRankClick: (MediaRank) -> Unit,
-        onRankLongClick: (MediaRank) -> Unit,
-    ) {
-        activity.setContentView(
-            ComposeView(activity).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
-                        RankingsGrid(
-                            rankings = rows,
-                            onRankClick = onRankClick,
-                            onRankLongClick = onRankLongClick,
-                        )
-                    }
-                }
-            },
-        )
-    }
-
-    private fun findRichMarkdownTextViews(parent: ViewGroup): List<RichMarkdownTextView> = buildList {
-        for (index in 0 until parent.childCount) {
-            when (val child = parent.getChildAt(index)) {
-                is RichMarkdownTextView -> add(child)
-                is ViewGroup -> addAll(findRichMarkdownTextViews(child))
-            }
-        }
-    }
-
-    private fun rankFixtures(): List<MediaRank> = listOf(
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val rankings = listOf(
         MediaRank(
             rank = 64,
             type = KeyUtil.RATED,
@@ -149,9 +49,79 @@ class RankingsGridComposeTest {
         ),
     )
 
-    private companion object {
-        const val RANK_CARD_TAG = "rank-row-card"
-        const val RATED_ICON_TAG = "rank-row-rated-icon"
-        const val POPULAR_ICON_TAG = "rank-row-popular-icon"
+    @Test
+    fun rankRowsShowFormattedTextAndAccessibleTypeLabels() {
+        ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> installRankings(activity) }
+            compose.waitForIdle()
+
+            compose.onNodeWithContentDescription(context.getString(R.string.title_score), useUnmergedTree = true)
+                .assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.label_sort_popularity), useUnmergedTree = true)
+                .assertIsDisplayed()
+            scenario.onActivity { activity ->
+                val captions = findRankCaptions(activity)
+                assertEquals(2, captions.size)
+                assertEquals("#64 TOP RANK SUMMER 2015 (Manga )", captions[0].text.toString().trim())
+                assertEquals("#1 POPULAR (Anime )", captions[1].text.toString().trim())
+            }
+        }
+    }
+
+    @Test
+    fun cardAndCaptionClicksAndCardLongClickForwardTheSelectedRank() {
+        ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
+            val clicked = mutableListOf<MediaRank>()
+            val longClicked = mutableListOf<MediaRank>()
+            scenario.onActivity { activity ->
+                installRankings(
+                    activity = activity,
+                    onRankClick = { clicked += it },
+                    onRankLongClick = { longClicked += it },
+                )
+            }
+            compose.waitForIdle()
+
+            val ratedIcon = compose.onNodeWithContentDescription(
+                context.getString(R.string.title_score),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            ratedIcon.performTouchInput { click() }
+            scenario.onActivity { activity -> findRankCaptions(activity).first().performClick() }
+            ratedIcon.performTouchInput { longClick() }
+
+            compose.runOnIdle {
+                assertEquals(listOf(rankings.first(), rankings.first()), clicked)
+                assertEquals(listOf(rankings.first()), longClicked)
+            }
+        }
+    }
+
+    private fun installRankings(
+        activity: ProgressLayoutTestActivity,
+        onRankClick: (MediaRank) -> Unit = {},
+        onRankLongClick: (MediaRank) -> Unit = {},
+    ) {
+        val markwon = createPreviewMarkwon(activity)
+        activity.installComposeContent {
+            AniTrendTheme {
+                RankingsGrid(
+                    rankings = rankings,
+                    markwon = markwon,
+                    onRankClick = onRankClick,
+                    onRankLongClick = onRankLongClick,
+                )
+            }
+        }
+    }
+
+    private fun findRankCaptions(activity: ProgressLayoutTestActivity): List<RichMarkdownTextView> = buildList {
+        fun visit(view: View) {
+            if (view is RichMarkdownTextView) add(view)
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) visit(view.getChildAt(index))
+            }
+        }
+        visit(activity.window.decorView)
     }
 }

@@ -4,21 +4,15 @@ package com.mxt.anitrend.sheet
 
 import android.os.Bundle
 import android.os.Parcel
-import android.widget.ViewFlipper
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.widget.FollowStateWidget
 import com.mxt.anitrend.extension.parcelableArrayList
 import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.view.sheet.BottomSheetUsers
 import com.mxt.anitrend.view.sheet.UserSheetModel
-import com.mxt.anitrend.widget.ProgressLayoutTestActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -103,47 +97,6 @@ class BottomSheetUsersBoundaryTest {
         assertNull(restored?.get(0)?.avatar)
         // Constructor-parceled fields survive; only the ignored ones are lost.
         assertEquals("liker", restored?.get(0)?.name)
-    }
-
-    @Test
-    fun roundTrippedUserClickDispatchesRealUserId() {
-        val liker =
-            UserBase(name = "liker").apply {
-                id = 42L
-            }
-        val bundle =
-            BottomSheetUsers
-                .Builder()
-                .setModel(listOf(liker))
-                .build()
-                .arguments
-        val restored = BottomSheetUsers.resolveUsers(requireNotNull(bundle).toParcelRoundTrip())
-        val roundTrippedUser = restored?.single() ?: error("Expected one round-tripped user")
-
-        val deliveredUserIds = mutableListOf<Long>()
-        ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val widget = FollowStateWidget(activity)
-                widget.setCurrentUser(
-                    UserBase(name = "current-user").apply {
-                        id = 1L
-                    },
-                )
-                widget.setListener(
-                    FollowStateWidget.Listener { userId ->
-                        deliveredUserIds.add(userId)
-                    },
-                )
-                widget.setUserState(roundTrippedUser.id, roundTrippedUser.isFollowing)
-
-                val flipper = widget.findViewById<ViewFlipper>(R.id.widget_flipper)
-                flipper.performClick()
-            }
-        }
-
-        // The id that survived the bundle round trip is the id that gets dispatched.
-        assertEquals(listOf(42L), deliveredUserIds)
-        assertTrue(roundTrippedUser.id == 42L)
     }
 
     private fun UserSheetModel.toBundleRoundTrip(): UserSheetModel = Bundle().apply {

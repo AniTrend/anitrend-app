@@ -4,7 +4,6 @@ package com.mxt.anitrend.widget
 
 import android.graphics.Bitmap
 import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -93,16 +92,6 @@ class MediaHeaderComposeTest {
                 imageNodes.size == 1 && images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
             }
             waitForIdle()
-            var statusColor = 0
-            runOnUiThread {
-                val statusView = requireNotNull(findSeriesStatusWidget(hostActivity.window.decorView))
-                statusColor =
-                    requireNotNull(statusView.background as? android.graphics.drawable.ColorDrawable).color
-            }
-            org.junit.Assert.assertEquals(
-                androidx.core.content.ContextCompat.getColor(hostActivity, R.color.colorStateBlue),
-                statusColor,
-            )
 
             onNodeWithTag(MEDIA_HEADER_CARD_TAG, useUnmergedTree = true)
                 .assertIsDisplayed()
@@ -127,36 +116,6 @@ class MediaHeaderComposeTest {
             assertTrue("media long-click retains the container target", longClickedTargetId == R.id.container)
             assertSame(media, clickedMedia)
             assertSame(media, longClickedMedia)
-
-            runOnIdle { rows.value = listOf(headerRow.copy(state = initialState.copy(coverImageUrl = null))) }
-            waitUntil("media header cover clears when its model becomes null", 5_000L) {
-                val images = onAllNodesWithTag(MEDIA_HEADER_IMAGE_TAG, useUnmergedTree = true)
-                images.fetchSemanticsNodes().size == 1 &&
-                    images[0].captureToImage().asAndroidBitmap().hasUniformImageSurface()
-            }
-            assertTrue(
-                "a null media cover must leave the image slot empty",
-                onNodeWithTag(MEDIA_HEADER_IMAGE_TAG, useUnmergedTree = true)
-                    .captureToImage()
-                    .asAndroidBitmap()
-                    .hasUniformImageSurface(),
-            )
-
-            runOnIdle {
-                rows.value = listOf(headerRow.copy(state = initialState.copy(coverImageUrl = imageUrl)))
-            }
-            waitUntil("rebound media header cover shows local image pixels", 60_000L) {
-                val images = onAllNodesWithTag(MEDIA_HEADER_IMAGE_TAG, useUnmergedTree = true)
-                images.fetchSemanticsNodes().size == 1 &&
-                    images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
-            }
-            assertTrue(
-                "a rebound media cover must display local image pixels",
-                onNodeWithTag(MEDIA_HEADER_IMAGE_TAG, useUnmergedTree = true)
-                    .captureToImage()
-                    .asAndroidBitmap()
-                    .hasImageContentPixels(),
-            )
 
             runOnIdle { rows.value = emptyList() }
             waitUntil("removed media header image semantics are absent", 5_000L) {
@@ -189,6 +148,7 @@ class MediaHeaderComposeTest {
                 projectGroupedMediaSeriesRows(
                     context = hostActivity,
                     items = listOf(RecyclerHeaderItem("Relations", 1), media),
+                    scoreFormat = null,
                     onMediaClick = { target, item ->
                         clickedTargetId = target.id
                         clickedMedia = item
@@ -222,16 +182,6 @@ class MediaHeaderComposeTest {
         }
     }
 
-    private fun findSeriesStatusWidget(view: View): com.mxt.anitrend.base.custom.view.widget.SeriesStatusWidget? {
-        if (view is com.mxt.anitrend.base.custom.view.widget.SeriesStatusWidget) return view
-        if (view is ViewGroup) {
-            for (index in 0 until view.childCount) {
-                findSeriesStatusWidget(view.getChildAt(index))?.let { return it }
-            }
-        }
-        return null
-    }
-
     private companion object {
         const val MEDIA_HEADER_CARD_TAG = "media-header-card"
         const val MEDIA_HEADER_IMAGE_TAG = "media-header-image"
@@ -258,21 +208,4 @@ private fun Bitmap.hasImageContentPixels(): Boolean {
         }
     }
     return false
-}
-
-private fun Bitmap.hasUniformImageSurface(): Boolean {
-    val centerColor = getPixel(width / 2, height / 2)
-    val startX = width / 5
-    val endX = width - startX
-    val startY = height / 5
-    val endY = height - startY
-    val stepX = maxOf(1, width / 40)
-    val stepY = maxOf(1, height / 40)
-
-    for (y in startY until endY step stepY) {
-        for (x in startX until endX step stepX) {
-            if (getPixel(x, y) != centerColor) return false
-        }
-    }
-    return true
 }

@@ -1,6 +1,7 @@
 package com.mxt.anitrend.view.fragment.list
 
 import android.content.Intent
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
 import android.net.Uri
 import android.os.Bundle
 import android.os.Parcelable
@@ -9,10 +10,20 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -20,7 +31,6 @@ import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.fragment.FragmentBase
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.databinding.FragmentListBinding
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.extension.parcelableArrayList
 import com.mxt.anitrend.model.entity.anilist.ExternalLink
 import com.mxt.anitrend.model.entity.crunchy.Episode
@@ -28,13 +38,20 @@ import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.episode.EpisodeList
 import com.mxt.anitrend.ui.episode.EpisodeRowUiState
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.DialogUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.viewmodel.WatchListViewModel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
@@ -45,24 +62,20 @@ class WatchListFragment :
     FragmentBase<Episode, WatchListViewModel.UiState>(),
     CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
     private val watchListViewModel: WatchListViewModel by viewModel()
+    private val settings: Settings by inject()
 
     private var viewBinding: FragmentListBinding? = null
     private var composeView: ComposeView? = null
     private val episodes = mutableStateOf(emptyList<EpisodeRowUiState>())
     private val episodeListState = LazyGridState()
-
-    private val stateLayoutOnClick =
-        View.OnClickListener {
-            val binding = viewBinding ?: return@OnClickListener
-            if (binding.refreshLayout.isRefreshing()) {
-                binding.refreshLayout.setRefreshing(false)
-            }
-            if (binding.refreshLayout.isLoading()) {
-                binding.refreshLayout.setLoading(false)
-            }
-            binding.stateLayout.showLoading()
-            onRefresh()
-        }
+    private sealed interface SurfaceState {
+        data object Loading : SurfaceState
+        data object Content : SurfaceState
+        data class Empty(val message: String) : SurfaceState
+        data class Error(val message: String) : SurfaceState
+    }
+    private val surfaceState = mutableStateOf<SurfaceState>(SurfaceState.Loading)
+    private val inlineError = mutableStateOf<String?>(null)
 
     companion object {
         const val ARG_FEED_ROUTE = "navigation_watch_feed"
@@ -115,6 +128,7 @@ class WatchListFragment :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observeAdultContentChanges(::onRefresh)
         val args = arguments
         val mediaIdentity = fromBundle(args)
         watchListViewModel.configure(
@@ -145,34 +159,65 @@ class WatchListFragment :
         savedInstanceState: Bundle?,
     ) {
         super.onViewCreated(view, savedInstanceState)
-        val host =
-            ComposeView(requireContext()).apply {
-                // Preserve the legacy series-image action target for the row dialog.
-                id = R.id.series_image
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
-                        EpisodeList(
-                            items = episodes.value,
-                            listState = episodeListState,
-                            onEpisodeClick = ::dispatchEpisodeClick,
-                            onEpisodeLongClick = { _ ->
-                                // RSS episodes do not have a long-press action.
-                            },
-                        )
+        val host = requireNotNull(viewBinding).container.apply {
+            // Preserve the legacy series-image action target for the row dialog.
+            id = R.id.series_image
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Box(Modifier.fillMaxSize()) {
+                        when (val state = surfaceState.value) {
+                            SurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
+                            SurfaceState.Content -> {
+                                val error = inlineError.value
+                                if (error == null) {
+                                    EpisodeList(
+                                        items = episodes.value,
+                                        listState = episodeListState,
+                                        onEpisodeClick = ::dispatchEpisodeClick,
+                                        onEpisodeLongClick = {},
+                                    )
+                                } else {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Box(Modifier.weight(1f)) {
+                                            EpisodeList(
+                                                items = episodes.value,
+                                                listState = episodeListState,
+                                                onEpisodeClick = ::dispatchEpisodeClick,
+                                                onEpisodeLongClick = {},
+                                            )
+                                        }
+                                        InlineRetrySnackbar(
+                                            message = error,
+                                            onRetry = ::retryFailedRequest,
+                                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            is SurfaceState.Empty ->
+                                EmptyState(
+                                    title = state.message,
+                                    actionLabel = stringResource(R.string.try_again),
+                                    onAction = ::retryFailedRequest,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            is SurfaceState.Error ->
+                                ErrorState(
+                                    message = state.message,
+                                    onRetry = ::retryFailedRequest,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                        }
                     }
                 }
             }
+        }
         composeView = host
         val refreshLayout = requireNotNull(viewBinding).refreshLayout
         refreshLayout.scrollBoundary = { direction ->
             if (direction < 0) episodeListState.canScrollBackward else episodeListState.canScrollForward
         }
-        refreshLayout.addView(
-            host,
-            0,
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 watchListViewModel.state.collect { state -> onChanged(state) }
@@ -181,31 +226,38 @@ class WatchListFragment :
     }
 
     override fun onDestroyView() {
-        viewBinding?.refreshLayout?.scrollBoundary = null
+        viewBinding?.apply {
+            refreshLayout.scrollBoundary = null
+            container.disposeComposition()
+        }
         super.onDestroyView()
         composeView = null
         viewBinding = null
     }
 
     private fun dispatchEpisodeClick(index: Int) {
+        val host = context ?: return
         if (composeView?.id != R.id.series_image) return
         val episode = watchListViewModel.episodeActionAt(index) ?: return
-        val host = activity ?: return
         DialogUtil.createMessage(
-            host,
-            episode.title,
-            episode.description + "<br/><br/>" + (episode.copyright ?: ""),
-            R.string.Watch,
-            R.string.Dismiss,
-            R.string.action_search,
-        ) { _, _ ->
-            if (episode.link != null) {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(episode.link))
-                startActivity(intent)
-            } else {
-                NotifyUtil.makeText(host, R.string.text_premium_show, Toast.LENGTH_SHORT).show()
-            }
-        }
+            context = host,
+            title = episode.title,
+            content = episode.description + "<br/><br/>" + (episode.copyright ?: ""),
+            markwon = createRouteMarkwon(host),
+            positive = R.string.Watch,
+            negative = R.string.Dismiss,
+            neutral = R.string.action_search,
+            onPositive = {
+                if (episode.link != null) {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(episode.link))
+                    startActivity(intent)
+                } else {
+                    Toast.makeText(host, R.string.text_premium_show, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onNegative = {},
+            onNeutral = {},
+        )
     }
 
     override fun onChanged(value: WatchListViewModel.UiState?) {
@@ -213,14 +265,14 @@ class WatchListFragment :
             null, is WatchListViewModel.UiState.Loading -> {
                 if (!watchListViewModel.hasContent()) {
                     episodes.value = emptyList()
+                    showLoading()
                 }
-                showLoading()
             }
             is WatchListViewModel.UiState.Content -> {
                 episodes.value = value.rows
                 clearProgressIndicators()
-                if (value.sourceCount > 0) {
-                    viewBinding?.stateLayout?.showContent()
+                if (value.rows.isNotEmpty()) {
+                    showContent()
                 } else {
                     showEmpty(getString(R.string.layout_empty_response))
                 }
@@ -265,6 +317,8 @@ class WatchListFragment :
     }
 
     override fun onRefresh() {
+        inlineError.value = null
+        showLoading()
         watchListViewModel.refresh()
     }
 
@@ -274,29 +328,37 @@ class WatchListFragment :
     override fun showError(error: String) {
         super.showError(error)
         clearProgressIndicators()
-        viewBinding?.stateLayout?.showError(
-            context?.getCompatDrawable(R.drawable.ic_emoji_cry),
-            error,
-            getString(R.string.try_again),
-            stateLayoutOnClick,
-        )
+        if (episodes.value.isEmpty()) {
+            surfaceState.value = SurfaceState.Error(error)
+        } else {
+            surfaceState.value = SurfaceState.Content
+            inlineError.value = error
+        }
     }
 
     override fun showEmpty(message: String) {
         super.showEmpty(message)
         clearProgressIndicators()
-        viewBinding?.stateLayout?.showError(
-            context?.getCompatDrawable(R.drawable.ic_emoji_sweat),
-            message,
-            getString(R.string.try_again),
-            stateLayoutOnClick,
-        )
+        inlineError.value = null
+        surfaceState.value = SurfaceState.Empty(message)
     }
 
     private fun showLoading() {
-        viewBinding?.stateLayout?.showLoading()
+        if (episodes.value.isEmpty()) {
+            inlineError.value = null
+            surfaceState.value = SurfaceState.Loading
+        }
     }
 
+    private fun showContent() {
+        inlineError.value = null
+        surfaceState.value = SurfaceState.Content
+    }
+
+    private fun retryFailedRequest() {
+        inlineError.value = null
+        onRefresh()
+    }
     private fun clearProgressIndicators() {
         val refreshLayout = viewBinding?.refreshLayout ?: return
         if (refreshLayout.isRefreshing()) {

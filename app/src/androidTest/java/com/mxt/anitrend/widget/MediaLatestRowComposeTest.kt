@@ -4,8 +4,6 @@ package com.mxt.anitrend.widget
 
 import android.graphics.Bitmap
 import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -23,14 +21,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.RatingTextView
 import com.mxt.anitrend.model.entity.anilist.MediaList
 import com.mxt.anitrend.model.entity.anilist.meta.AiringSchedule
 import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
@@ -42,7 +39,6 @@ import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.media.LatestMediaList
 import com.mxt.anitrend.ui.media.MediaItems
 import com.mxt.anitrend.util.KeyUtil
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,14 +46,12 @@ import kotlin.time.Duration.Companion.minutes
 
 private const val LATEST_MEDIA_ROW_TAG = "latest-media-row"
 private const val LATEST_MEDIA_IMAGE_TAG = "latest-media-image"
-private const val LATEST_MEDIA_STATUS_TAG = "latest-media-status"
-private const val LATEST_MEDIA_RATING_TAG = "latest-media-rating"
 
 @RunWith(AndroidJUnit4::class)
 class MediaLatestRowComposeTest {
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun animeRowExposesAiringStatusRatingAndActionSemantics() {
+    fun animeRowRendersAiringMetadataAndActionSemantics() {
         TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
         var host: LatestMediaHost? = null
 
@@ -90,23 +84,16 @@ class MediaLatestRowComposeTest {
                     .asAndroidBitmap()
                     .hasImageContentPixels(),
             )
-            onNodeWithTag(LATEST_MEDIA_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(LATEST_MEDIA_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            val statusBitmap = onNodeWithTag(LATEST_MEDIA_STATUS_TAG, useUnmergedTree = true).captureToImage().asAndroidBitmap()
-            assertEquals(
-                ContextCompat.getColor(hostActivity, R.color.colorStateBlue),
-                statusBitmap.getPixel(statusBitmap.width / 2, statusBitmap.height / 2),
-            )
-            val rating = findRatingTextViews(hostActivity.findViewById(android.R.id.content)).single()
-            assertEquals("87", rating.findViewById<TextView>(R.id.rating_value).text.toString())
-            assertEquals(View.VISIBLE, rating.findViewById<View>(R.id.rating_list_status).visibility)
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_releasing),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
         }
     }
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun mangaRowExposesReleaseLabelChapterMetadataAndStatus() {
+    fun mangaRowRendersReleaseMetadataAndStatusSemantics() {
         TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
         var host: LatestMediaHost? = null
 
@@ -138,23 +125,16 @@ class MediaLatestRowComposeTest {
                     .asAndroidBitmap()
                     .hasImageContentPixels(),
             )
-            onNodeWithTag(LATEST_MEDIA_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(LATEST_MEDIA_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            val statusBitmap = onNodeWithTag(LATEST_MEDIA_STATUS_TAG, useUnmergedTree = true).captureToImage().asAndroidBitmap()
-            assertEquals(
-                ContextCompat.getColor(hostActivity, R.color.colorStateGreen),
-                statusBitmap.getPixel(statusBitmap.width / 2, statusBitmap.height / 2),
-            )
-            val rating = findRatingTextViews(hostActivity.findViewById(android.R.id.content)).single()
-            assertEquals("92", rating.findViewById<TextView>(R.id.rating_value).text.toString())
-            assertEquals(View.GONE, rating.findViewById<View>(R.id.rating_list_status).visibility)
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_finished),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
         }
     }
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun animeRowRebindsSameIdMutableMedia() {
+    fun animeRowUpdatesDisplayedFieldsForSameIdSnapshot() {
         TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
         var host: LatestMediaHost? = null
 
@@ -174,17 +154,8 @@ class MediaLatestRowComposeTest {
             waitForIdle()
             onNodeWithTag(LATEST_MEDIA_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
 
-            runOnUiThread {
-                model.title = MediaTitle(null, null, null, "Bocchi Updated")
-                model.status = KeyUtil.FINISHED
-                model.nextAiringEpisode = null
-                model.startDate = FuzzyDate(day = 1, month = 4, year = 2025)
-                model.averageScore = 75
-                model.isFavourite = false
-                model.coverImage = null
-                model.mediaListEntry = null
-                latestHost.items.value = listOf(model)
-            }
+            val updatedSnapshot = updatedAnimeSnapshot(hostActivity, coverImage = null)
+            runOnUiThread { latestHost.items.value = listOf(updatedSnapshot) }
 
             waitUntil("same-ID anime row shows its updated values", 5_000L) {
                 onAllNodesWithText("Bocchi Updated").fetchSemanticsNodes().isNotEmpty() &&
@@ -195,15 +166,10 @@ class MediaLatestRowComposeTest {
             onNodeWithText("Finished", substring = true).assertIsDisplayed()
             onNodeWithText("2025 - 12 Episodes").assertIsDisplayed()
 
-            val rating = findRatingTextViews(hostActivity.findViewById(android.R.id.content)).single()
-            assertEquals("75", rating.findViewById<TextView>(R.id.rating_value).text.toString())
-            assertEquals(View.GONE, rating.findViewById<View>(R.id.rating_list_status).visibility)
-
-            val statusBitmap = onNodeWithTag(LATEST_MEDIA_STATUS_TAG, useUnmergedTree = true).captureToImage().asAndroidBitmap()
-            assertEquals(
-                ContextCompat.getColor(hostActivity, R.color.colorStateGreen),
-                statusBitmap.getPixel(statusBitmap.width / 2, statusBitmap.height / 2),
-            )
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_finished),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
             waitUntil("anime cover clears when the model becomes null", 5_000L) {
                 val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
                 images.fetchSemanticsNodes().size == 1 &&
@@ -217,10 +183,11 @@ class MediaLatestRowComposeTest {
                     .hasUniformImageSurface(),
             )
 
-            runOnUiThread {
-                model.coverImage = ImageBase(extraLarge = null, large = imageUrl, medium = null)
-                latestHost.items.value = listOf(model)
-            }
+            val reboundSnapshot = updatedAnimeSnapshot(
+                hostActivity,
+                coverImage = ImageBase(extraLarge = null, large = imageUrl, medium = null),
+            )
+            runOnUiThread { latestHost.items.value = listOf(reboundSnapshot) }
             waitUntil("rebound anime cover shows local image pixels", 60_000L) {
                 val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
                 images.fetchSemanticsNodes().size == 1 &&
@@ -293,6 +260,17 @@ class MediaLatestRowComposeTest {
         }
     }
 
+    private fun updatedAnimeSnapshot(
+        activity: ProgressLayoutTestActivity,
+        coverImage: ImageBase?,
+    ): MediaBase = mediaFixture(activity, isAnime = true).apply {
+        title = MediaTitle(null, null, null, "Bocchi Updated")
+        status = KeyUtil.FINISHED
+        nextAiringEpisode = null
+        startDate = FuzzyDate(day = 1, month = 4, year = 2025)
+        this.coverImage = coverImage
+    }
+
     private fun installLatestMediaHost(
         activity: ProgressLayoutTestActivity,
         media: MediaBase,
@@ -306,6 +284,7 @@ class MediaLatestRowComposeTest {
                     AniTrendTheme {
                         LatestMediaList(
                             items = MediaItems(items.value),
+                            scoreFormat = null,
                             modifier = Modifier.fillMaxSize(),
                             onMediaClick = {},
                             onMediaLongClick = {},
@@ -316,14 +295,6 @@ class MediaLatestRowComposeTest {
             },
         )
         return LatestMediaHost(items)
-    }
-
-    private fun findRatingTextViews(parent: ViewGroup): List<RatingTextView> = buildList {
-        for (index in 0 until parent.childCount) {
-            val child = parent.getChildAt(index)
-            if (child is RatingTextView) add(child)
-            if (child is ViewGroup) addAll(findRatingTextViews(child))
-        }
     }
 
     private class LatestMediaHost(

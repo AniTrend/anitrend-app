@@ -2,10 +2,16 @@ package com.mxt.anitrend.view.sheet
 
 import android.app.Dialog
 import android.os.Bundle
-import android.view.View
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
@@ -14,50 +20,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.sheet.BottomSheetBase
-import com.mxt.anitrend.base.interfaces.event.ISearchDelegate
 import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.store.mutation.MutationResult
 import com.mxt.anitrend.data.store.user.UserStore
 import com.mxt.anitrend.databinding.BottomSheetListBinding
-import com.mxt.anitrend.domain.model.ToggleUserFollowCommand
-import com.mxt.anitrend.domain.user.interactor.ToggleUserFollowInteractor
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.extension.parcelableArrayList
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.state.EmptyState
 import com.mxt.anitrend.ui.user.UserList
 import com.mxt.anitrend.ui.user.UserRowUiState
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
+import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.viewmodel.BottomSheetUsersViewModel
-import com.mxt.anitrend.widget.ProgressLayout
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
-
 /** Bottom sheet displaying a supplied list of users. */
 class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
 
     private var onUserClick: ((UserScreenParam) -> Unit)? = null
     private var userRows by mutableStateOf<List<UserRowUiState>>(emptyList(), referentialEqualityPolicy())
-
-    private var stateLayout: ProgressLayout? = null
+    private var searchText by mutableStateOf("")
     private var userCount: Int = 0
 
     private val databaseHelper: DatabaseHelper by inject()
     private val userStore: UserStore by inject()
-    private val toggleUserFollowInteractor: ToggleUserFollowInteractor by inject()
     private val usersViewModel: BottomSheetUsersViewModel by viewModel()
+    private val settings: Settings by inject()
 
     /** Factory and argument helpers for the users sheet. */
     companion object {
+        private const val STATE_SEARCH_QUERY = "users_sheet_search_query"
+
         /** Creates a users sheet with the supplied arguments. */
         @JvmStatic
         fun newInstance(bundle: Bundle): BottomSheetUsers = BottomSheetUsers().apply {
@@ -82,7 +85,9 @@ class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
         super.onCreate(savedInstanceState)
         val users = resolveUsers(arguments).orEmpty()
         userCount = users.size
-        usersViewModel.setSourceUsers(users)
+        usersViewModel.setSourceUsers(users, userStore.state.value.usersById)
+        searchText = savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty()
+        usersViewModel.setQuery(searchText)
         userRows = usersViewModel.filteredRows.value
         observeUserStore()
         observeUserRows()
@@ -90,16 +95,12 @@ class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
 
     /** Launches a follow mutation; the committed [UserStore] record updates row state. */
     private fun toggleFollow(userId: Long) {
+        val operation = usersViewModel.toggleFollow(userId) ?: return
         lifecycleScope.launch {
-            val result = toggleUserFollowInteractor(ToggleUserFollowCommand(userId = userId))
+            val result = operation.await()
             if (result is MutationResult.Failure) {
                 context?.let {
-                    NotifyUtil
-                        .makeText(
-                            it,
-                            result.message,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(it, result.message, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -118,22 +119,8 @@ class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 usersViewModel.filteredRows.collect { rows ->
                     userRows = rows
-                    updateEmptyState(rows)
                 }
             }
-        }
-    }
-
-    private fun updateEmptyState(rows: List<UserRowUiState>) {
-        if (rows.isEmpty()) {
-            val drawable =
-                context?.getCompatDrawable(
-                    R.drawable.ic_new_releases_white_24dp,
-                    R.color.colorStateBlue,
-                ) ?: return
-            stateLayout?.showEmpty(drawable, getString(R.string.layout_empty_response))
-        } else {
-            stateLayout?.showContent()
         }
     }
 
@@ -141,24 +128,52 @@ class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
         val dialog = super.onCreateDialog(savedInstanceState)
         val sheetBinding = BottomSheetListBinding.inflate(layoutInflater)
         dialog.setContentView(sheetBinding.root)
-        bindToolbarViews(sheetBinding.root)
-        searchView = sheetBinding.customSheetToolbar.searchView
-        stateLayout = sheetBinding.stateLayout
         sheetBinding.userListComposeView.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val nestedScrollInterop = rememberNestedScrollInteropConnection()
-                AniTrendTheme {
-                    UserList(
-                        modifier = Modifier.nestedScroll(nestedScrollInterop),
-                        items = userRows,
-                        listState = rememberLazyGridState(),
-                        currentUser = databaseHelper.currentUser,
-                        onUserClick = { userId ->
-                            onUserClick?.invoke(UserScreenParam(userId))
-                        },
-                        onToggleFollow = ::toggleFollow,
-                    )
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.fillMaxSize()) {
+                            UserSheetHeader(
+                                title = getString(mTitle, userCount),
+                                query = searchText,
+                                onQueryChange = { value ->
+                                    searchText = value
+                                    usersViewModel.setQuery(value)
+                                },
+                                onSearch = {},
+                                onClose = { closeDialog() },
+                            )
+                            Box(
+                                Modifier.fillMaxWidth().weight(1f).nestedScroll(nestedScrollInterop),
+                            ) {
+                                if (userRows.isEmpty()) {
+                                    EmptyState(
+                                        title = stringResource(R.string.layout_empty_response),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    UserList(
+                                        modifier = Modifier.fillMaxSize(),
+                                        items = userRows,
+                                        listState = rememberLazyGridState(),
+                                        currentUser = databaseHelper.currentUser,
+                                        onUserClick = { userId ->
+                                            onUserClick?.let { openUser ->
+                                                openUser(UserScreenParam(userId))
+                                                dismiss()
+                                            }
+                                        },
+                                        onToggleFollow = ::toggleFollow,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -166,26 +181,9 @@ class BottomSheetUsers : BottomSheetBase<List<UserBase>>() {
         return dialog
     }
 
-    override fun onStart() {
-        super.onStart()
-        toolbarTitle?.text = getString(mTitle, userCount)
-        toolbarSearch?.visibility = View.VISIBLE
-        mSearchDelegate = object : ISearchDelegate {
-            override fun onQueryChanged(query: String?) {
-                usersViewModel.setQuery(query)
-            }
-
-            override fun onSearchSubmitted(query: String?) = Unit
-
-            override fun onSearchShown() {
-                bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
-            }
-
-            override fun onSearchClosed() {
-                usersViewModel.setQuery("")
-            }
-        }
-        updateEmptyState(userRows)
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SEARCH_QUERY, searchText)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroyView() {

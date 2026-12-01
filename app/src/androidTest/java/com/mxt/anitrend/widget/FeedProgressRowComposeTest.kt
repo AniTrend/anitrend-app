@@ -29,6 +29,7 @@ import com.mxt.anitrend.domain.model.FeedItemUiModel
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.feed.FeedItemLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.util.KeyUtil
 import java.util.concurrent.CopyOnWriteArrayList
@@ -214,12 +215,14 @@ class FeedProgressRowComposeTest {
 
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
+            val markwon = createPreviewMarkwon(hostActivity)
             hostActivity.installComposeContent {
                 AniTrendTheme {
                     FeedItemLazyList(
                         items = items.value,
                         listState = rememberLazyListState(),
                         callbacks = feedCallbacks(),
+                        markwon = markwon,
                         onLoadMore = {
                             if (appendGate.canRequestNextPage) {
                                 appendGate.onRequestStarted()
@@ -231,7 +234,6 @@ class FeedProgressRowComposeTest {
                     )
                 }
             }
-            waitForIdle()
             runOnIdle { assertEquals(listOf(61L), requestedTailIds.toList()) }
 
             runOnUiThread {
@@ -252,12 +254,14 @@ class FeedProgressRowComposeTest {
         items: MutableState<List<FeedItemUiModel>>,
         callbacks: FeedRowCallbacks = feedCallbacks(),
     ) {
+        val markwon = createPreviewMarkwon(activity)
         activity.installComposeContent {
             AniTrendTheme {
                 FeedItemLazyList(
                     items = items.value,
                     listState = androidx.compose.foundation.lazy.rememberLazyListState(),
                     callbacks = callbacks,
+                    markwon = markwon,
                     onLoadMore = {},
                     modifier = Modifier.fillMaxSize(),
                 )

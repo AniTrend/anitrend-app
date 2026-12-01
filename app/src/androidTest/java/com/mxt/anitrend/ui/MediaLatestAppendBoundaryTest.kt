@@ -7,20 +7,20 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
-import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.swipeDown
 import androidx.test.espresso.action.ViewActions.swipeUp
-import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
@@ -135,14 +135,16 @@ class MediaLatestAppendBoundaryTest {
                             state is MediaLatestViewModel.UiState.Error && state.page == 2
                         }
                 }
-                Espresso.onView(withText(R.string.try_again)).check(matches(isDisplayed()))
+                val retryLabel =
+                    InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.try_again)
+                composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
 
                 Espresso.onView(withId(R.id.refreshLayout)).perform(swipeDown())
                 Espresso.onView(withId(R.id.refreshLayout)).perform(swipeUp())
                 composeRule.waitForIdle()
                 assertEquals("a later near-end movement must not skip the failed page", listOf(1, 2), requestedPages.toList())
 
-                Espresso.onView(withText(R.string.try_again)).perform(click())
+                composeRule.onNodeWithText(retryLabel).performClick()
                 composeRule.waitUntil("explicit retry of page two", 20_000L) {
                     requestedPages.size == 3 &&
                         requestedPages.lastOrNull() == 2 &&

@@ -49,6 +49,9 @@ internal fun Project.configureDependencies() {
     dependencies.implementation(libs.androidx.compose.foundation)
     dependencies.implementation(libs.androidx.compose.material3)
     dependencies.implementation(libs.androidx.compose.animation)
+    dependencies.implementation(libs.androidx.media3.uiComposeMaterial3)
+    dependencies.implementation(libs.androidx.media3.exoplayer)
+    dependencies.implementation(libs.androidx.lifecycle.runtimeCompose)
     dependencies.implementation(libs.androidx.compose.ui.tooling.preview)
     dependencies.implementation(libs.androidx.activity.compose)
     /** Coil image loading for Compose surfaces */
@@ -102,6 +105,7 @@ internal fun Project.configureDependencies() {
 
     /** Rich Text Markdown Parser */
     dependencies.implementation(libs.markwon.core)
+    // support-markdown plugins call MarkwonEditorUtils while rendering, even without an editor view.
     dependencies.implementation(libs.markwon.editor)
     dependencies.implementation(libs.markwon.html)
     dependencies.implementation(libs.markwon.image)

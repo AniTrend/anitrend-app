@@ -17,6 +17,11 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -96,7 +101,6 @@ class MainNavigationDrawerComposeTest {
             .assertIsSelected()
             .assertHasClickAction()
             .assertHeightIsEqualTo(48.dp)
-        composeRule.onNodeWithTag(MAIN_NAV_DRAWER_HEADER_TAG).assertHeightIsEqualTo(150.dp)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.drawer_title_sign_in))
             .assertIsDisplayed()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.drawer_title_home))
@@ -137,6 +141,45 @@ class MainNavigationDrawerComposeTest {
     }
 
     @Test
+    fun largeRtlHeaderKeepsAvatarAndIdentitySeparate() {
+        composeRule.activity.installComposeContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                AniTrendTheme {
+                    MainNavigationDrawer(
+                        state = MainNavigationDrawerState(
+                            isAuthenticated = true,
+                            headerTitle = "AniTrend",
+                            avatarIndicatorState = AvatarIndicatorState(hasRenderedAvatar = true),
+                        ),
+                        onItemClick = {},
+                        onHeaderClick = {},
+                        onAvatarClick = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val avatar = composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.profile_avatar_description),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().boundsInRoot
+        val name = composeRule.onNodeWithText("AniTrend", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val provider = composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.app_provider),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "scaled profile name must not cover the avatar",
+            name.top >= avatar.bottom || name.bottom <= avatar.top || name.left >= avatar.right || name.right <= avatar.left,
+        )
+        assertTrue("provider text must remain below the name", provider.top >= name.bottom)
+    }
+
+    @Test
     fun headerAndUnreadAvatarUseTheirSeparateActions() {
         var headerClicks = 0
         var avatarClicks = 0
@@ -159,7 +202,7 @@ class MainNavigationDrawerComposeTest {
             .assertHasClickAction()
             .performClick()
         composeRule.onNodeWithContentDescription(
-            composeRule.activity.getString(R.string.profile_avatar_description),
+            composeRule.activity.getString(R.string.menu_title_notifications),
         ).assertHasClickAction().performClick()
         composeRule.runOnIdle {
             assertEquals(1, headerClicks)

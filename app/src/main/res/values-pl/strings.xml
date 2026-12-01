@@ -240,8 +240,10 @@
     <string name="tip_character_options_message">Przełącz ulubiony stan tej postaci. \n\nTapnij tutaj, aby oddalić</string>
     <string name="tip_messages_title">Wiadomości</string>
     <string name="tip_messages_text">Zobacz wszystkie wiadomości wysłane do Ciebie i te, które wysłałeś. \n\nTapnij tutaj, aby oddalić</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">Utwórz Wpis</string>
-    <string name="tip_status_post_text">Opublikuj wiadomość, którą będą widzieć wszyscy. \n\nTapnij tutaj, aby oddalić</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">Opublikuj wiadomość, którą będą widzieć wszyscy.</string>
     <string name="tip_notifications_title">Powiadomienia</string>
     <string name="tip_notifications_text">Uzyskaj dostęp do wszystkich powiadomień z jednego miejsca. \n\nTapnij tutaj, aby oddalić</string>
     <string name="tip_more_actions_title">Więcej akcji</string>
@@ -619,11 +621,7 @@
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">Wprowadź swój komentarz</string>
-    <string name="text_edit_mode">Tryb edycji Aktywny!</string>
-    <string name="text_preview_mode">Tryb podglądu aktywny!</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">Sukces, nie zapomnij odświeżyć swojej tablicy!</string>
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">Funkcja jest wyłączona w tym kontekście!</string>
@@ -762,12 +760,6 @@
     <string name="dialog_title_started_at">Data rozpoczęcia</string>
     <!-- Label for the finish date field in the manage list editor -->
     <string name="dialog_title_completed_at">Data zakończenia</string>
-    <!-- Settings section header for customization options -->
-    <string name="pref_header_customize">Personalizacja</string>
-    <!-- Summary under the customize settings section header -->
-    <string name="pref_header_customize_summary">Dostosuj wygląd i działanie aplikacji</string>
-    <!-- Message shown after changing settings that require an app restart -->
-    <string name="text_application_restart_required">Uruchom ponownie aplikację, aby zmiany zostały zastosowane</string>
     <!-- Button that clears a date field in the manage list editor -->
     <string name="dialog_button_clear">Wyczyść</string>
 
@@ -845,18 +837,14 @@
 
     <!-- Settings row to allow adult content -->
     <string name="pref_title_display_adult_content">Wyświetlaj treści dla dorosłych</string>
-    <!-- Summary under the adult content setting -->
-    <string name="pref_summary_display_adult_content">Zezwól aplikacji na wyświetlanie treści NSFW. Aby to działało, treści +18 muszą być włączone w AniList</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">Określa, czy to urządzenie wysyła żądania treści dla dorosłych. Nie zmienia ustawienia konta AniList.</string>
 
     <!-- Summary under the mark-read-on-dismiss setting -->
     <string name="pref_summary_clear_notification_on_dismiss">Oznacza powiadomienia jako przeczytane po odrzuceniu ich z paska statusu</string>
     <!-- Settings row to mark notifications read when dismissed -->
     <string name="pref_title_clear_notification_on_dismiss">Oznacz wszystkie powiadomienia jako przeczytane po odrzuceniu</string>
 
-    <!-- Summary under the notification workaround setting -->
-    <string name="pref_summary_notification_work_around">Włącz tę opcję tylko wtedy, gdy nie otrzymujesz powiadomień</string>
-    <!-- Settings row enabling the notification workaround -->
-    <string name="pref_title_notification_work_around">Obejście problemu z powiadomieniami</string>
     <string name="title_bottom_sheet_spoiler">Spoiler</string>
     <!-- Settings row to choose the list view style -->
     <string name="pref_title_list_view_style">Styl widoku listy</string>
@@ -939,8 +927,6 @@
     <!-- Screen-reader description for the add GIF button in the status composer -->
     <string name="composer_add_gif_description">Dodaj GIF</string>
 
-    <!-- Screen-reader description for the add emoticon button in the status composer -->
-    <string name="composer_add_emoticon_description">Dodaj emotikonę</string>
 
     <!-- Screen-reader description for the more actions button in the status composer -->
     <string name="composer_more_actions_description">Więcej akcji kompozytora</string>
@@ -948,8 +934,6 @@
     <!-- Button that publishes the status post in the composer -->
     <string name="composer_post">Opublikuj</string>
 
-    <!-- Screen-reader description of the reply recipient chip in the composer -->
-    <string name="composer_reply_recipient_description">Odbiorca odpowiedzi</string>
 
     <!-- Composer header showing who is being replied to; %s is the user name -->
     <string name="composer_reply_to">Odpowiadasz na %s</string>
@@ -1095,11 +1079,6 @@
     <!-- About screen row that opens the AniTrend website -->
     <string name="text_about_website">Strona internetowa</string>
 
-    <!-- Settings section header for accessibility options -->
-    <string name="pref_header_accessibility">Dostępność</string>
-
-    <!-- Summary under the accessibility settings section header -->
-    <string name="pref_header_accessibility_summary">Dostosuj wyświetlanie do potrzeb dostępności</string>
 
     <!-- Settings section header for appearance options -->
     <string name="pref_header_appearance">Wygląd</string>
@@ -1107,41 +1086,14 @@
     <!-- Summary under the appearance settings section header -->
     <string name="pref_header_appearance_summary">Dostosuj wygląd wizualny i gęstość</string>
 
-    <!-- Settings section header for content options -->
-    <string name="pref_header_content">Treść</string>
-
-    <!-- Summary under the content settings section header -->
-    <string name="pref_header_content_summary">Kontroluj sposób wyświetlania treści</string>
-
-    <!-- Settings row to choose the app accent color -->
-    <string name="pref_title_accent_color">Kolor akcentu</string>
-
-    <!-- Settings row to toggle auto-playing trailers -->
-    <string name="pref_title_autoplay">Automatyczne odtwarzanie zwiastunów</string>
-
-    <!-- Settings row to adjust the font scale -->
-    <string name="pref_title_font_scale">Skala czcionki</string>
-
-    <!-- Settings row to enable high contrast mode -->
-    <string name="pref_title_high_contrast">Tryb wysokiego kontrastu</string>
-
-    <!-- Settings row to choose the list density -->
-    <string name="pref_title_list_density">Gęstość listy</string>
-
-    <!-- Settings row to reduce animations and motion -->
-    <string name="pref_title_reduce_motion">Ogranicz ruch</string>
 
     <!-- Settings row to choose how scores are displayed -->
     <string name="pref_title_score_format">Format oceny</string>
 
-    <!-- Settings row to choose how spoilers are handled -->
-    <string name="pref_title_spoiler_behavior">Zachowanie względem spoilerów</string>
 
     <!-- Settings row to choose the preferred language for series titles -->
     <string name="pref_title_title_language">Preferowany język tytułów</string>
 
-    <!-- Placeholder summary shown for settings that are not implemented yet -->
-    <string name="pref_summary_placeholder">Wkrótce</string>
 
     <!-- Hint text in the search field -->
     <string name="search_hint">Szukaj</string>
@@ -1149,11 +1101,9 @@
     <!-- Patreon campaign URL used for the support page; do not translate -->
     <string name="patreon">https://www.patreon.com/wax911</string>
 
-    <!-- Settings section header for the signed-in AniList account -->
-    <string name="pref_header_account">Konto</string>
 
-    <!-- Summary under the account settings section header -->
-    <string name="pref_header_account_summary">Zarządzaj profilem konta AniList i preferencjami list</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">Zarządzaj profilem konta AniList i preferencjami list</string>
 
     <!-- Section header for profile fields on the account settings screen -->
     <string name="account_section_profile">Profil</string>
@@ -1188,8 +1138,8 @@
     <!-- Label for the server-side adult content switch on the account settings screen -->
     <string name="account_title_display_adult_content">Treści dla dorosłych (konto AniList)</string>
 
-    <!-- Helper text clarifying the adult content switch edits the AniList account, separate from the app local setting -->
-    <string name="account_summary_display_adult_content">Określa, czy treści dla dorosłych są wyświetlane na Twoim koncie AniList. To ustawienie jest oddzielne od lokalnego ustawienia treści dla dorosłych w aplikacji.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">Określa wyświetlanie treści dla dorosłych na Twoim koncie AniList. Po pomyślnym zapisaniu lub odświeżeniu to urządzenie użyje wartości zwróconej przez serwer.</string>
 
     <!-- Value shown for list row order when the server has not set a custom order -->
     <string name="account_row_order_default">Domyślne</string>
@@ -1223,4 +1173,17 @@
 
     <!-- Screen-reader description for the account settings saving indicator -->
     <string name="account_saving_content_description">Zapisywanie ustawień konta</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">Powiadomienia na tym urządzeniu</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">Ta aplikacja może wyświetlać powiadomienia na tym urządzeniu.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">Powiadomienia są zablokowane. Zarządzaj uprawnieniem w ustawieniach systemu.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">Włącz</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">Otwórz ustawienia</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">Ustawienie tylko na tym urządzeniu. Zaloguj się, aby zmienić preferencje konta AniList.</string>
+
 </resources>

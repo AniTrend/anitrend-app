@@ -50,11 +50,12 @@ internal fun projectGroupedDetailRows(
 internal fun projectGroupedMediaSeriesRows(
     context: Context,
     items: List<RecyclerItem>,
+    scoreFormat: String?,
     onMediaClick: (View, MediaBase) -> Unit,
     onMediaLongClick: (View, MediaBase) -> Unit,
 ): List<DetailGridRow> = projectGroupedDetailRows(items) { item, groupKey ->
     val media = item as? MediaBase ?: return@projectGroupedDetailRows null
-    mediaSeriesRow(context, media, groupKey, onMediaClick, onMediaLongClick)
+    mediaSeriesRow(context, media, groupKey, scoreFormat, onMediaClick, onMediaLongClick)
 }
 
 internal fun projectGroupedCharacterRows(
@@ -132,7 +133,7 @@ internal fun projectCharacterActorRows(
                 ),
                 state =
                 CharacterMediaHeaderUiState.from(media).copy(
-                    subGroupTitle = edge.characterRole?.takeIf(String::isNotBlank) ?: media.subGroupTitle,
+                    characterRole = edge.characterRole,
                 ),
                 onClick = { target -> onMediaClick(target, media) },
                 onLongClick = { target -> onMediaLongClick(target, media) },
@@ -157,11 +158,12 @@ private fun mediaSeriesRow(
     context: Context,
     media: MediaBase,
     groupKey: String,
+    scoreFormat: String?,
     onMediaClick: (View, MediaBase) -> Unit,
     onMediaLongClick: (View, MediaBase) -> Unit,
 ) = DetailGridRow.MediaSeries(
     key = scopedRowKey(groupKey, "media", "${media.id}:${media.type.orEmpty()}"),
-    state = MediaSeriesCardUiState.from(context, media),
+    state = MediaSeriesCardUiState.from(context, media, scoreFormat),
     onClick = { target -> onMediaClick(target, media) },
     onLongClick = { target -> onMediaLongClick(target, media) },
 )

@@ -14,7 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.character.CharacterMediaHeaderRow
 import com.mxt.anitrend.ui.character.CharacterMediaHeaderUiState
@@ -206,7 +206,7 @@ internal fun DetailListGrid(
         }
     }
 
-    val columns = GridCells.Fixed(integerResource(R.integer.grid_giphy_x3))
+    val columns = GridCells.Adaptive(148.dp)
     LazyVerticalGrid(
         columns = columns,
         state = gridState,
@@ -241,7 +241,7 @@ internal fun DetailListGrid(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(dimensionResource(R.dimen.lg_margin)),
+                            .padding(horizontal = 16.dp, vertical = 24.dp),
                     )
                 }
                 is DetailGridRow.MediaSeries -> {

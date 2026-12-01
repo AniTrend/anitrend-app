@@ -1,25 +1,35 @@
 package com.mxt.anitrend.view.fragment.list
 
 import android.os.Bundle
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.snackbar.Snackbar
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.databinding.FragmentMediaLatestBinding
-import com.mxt.anitrend.extension.getCompatDrawable
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToMedia
@@ -29,9 +39,13 @@ import com.mxt.anitrend.ui.media.LatestMediaList
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.ui.media.MediaItems
 import com.mxt.anitrend.ui.paging.ManualPageState
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.viewmodel.MediaLatestViewModel
@@ -48,6 +62,7 @@ open class MediaLatestList :
     CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
 
     private val settings: Settings by inject()
+    private val databaseHelper: DatabaseHelper by inject()
     private val mediaLatestViewModel: MediaLatestViewModel by viewModel()
 
     private var _binding: FragmentMediaLatestBinding? = null
@@ -64,22 +79,17 @@ open class MediaLatestList :
     private var hasMorePages = true
     private var requestInFlight = false
     private var appendGate = ManualGridAppendGate()
-    private var snackbar: Snackbar? = null
+    private var failedPage = 1
 
-    private val stateLayoutOnClick =
-        View.OnClickListener {
-            if (binding.refreshLayout.isRefreshing()) {
-                binding.refreshLayout.setRefreshing(false)
-            }
-            binding.stateLayout.showLoading()
-            onRefresh()
-        }
+    private sealed interface ListSurfaceState {
+        data object Loading : ListSurfaceState
+        data object Content : ListSurfaceState
+        data class Empty(val message: String) : ListSurfaceState
+        data class Error(val message: String) : ListSurfaceState
+    }
 
-    private val snackBarOnClick =
-        View.OnClickListener {
-            snackbar?.dismiss()
-            makeRequest()
-        }
+    private val surfaceState = mutableStateOf<ListSurfaceState>(ListSurfaceState.Loading)
+    private val inlineError = mutableStateOf<String?>(null)
 
     companion object {
         @JvmStatic
@@ -93,6 +103,7 @@ open class MediaLatestList :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observeAdultContentChanges(::resetAndLoad)
         requestArgs =
             Bundle(arguments ?: Bundle()).apply {
                 if (!containsKey(KeyUtil.arg_page_limit)) {
@@ -122,18 +133,61 @@ open class MediaLatestList :
             if (direction < 0) gridState.canScrollBackward else gridState.canScrollForward
         }
         activity?.let { CompatUtil.configureSwipeRefreshLayout(listBinding.refreshLayout, it) }
+        val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
         listBinding.mediaListView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
         listBinding.mediaListView.setContent {
-            AniTrendTheme {
-                LatestMediaList(
-                    items = MediaItems(renderedItems),
-                    listState = gridState,
-                    onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
-                    onMediaLongClick = ::onMediaLongClick,
-                    onLoadMore = ::loadMore,
-                )
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Box(Modifier.fillMaxSize()) {
+                    when (val state = surfaceState.value) {
+                        ListSurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
+                        ListSurfaceState.Content -> {
+                            val error = inlineError.value
+                            if (error == null) {
+                                LatestMediaList(
+                                    items = MediaItems(renderedItems),
+                                    scoreFormat = scoreFormat,
+                                    listState = gridState,
+                                    onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
+                                    onMediaLongClick = ::onMediaLongClick,
+                                    onLoadMore = ::loadMore,
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) {
+                                        LatestMediaList(
+                                            items = MediaItems(renderedItems),
+                                            scoreFormat = scoreFormat,
+                                            listState = gridState,
+                                            onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
+                                            onMediaLongClick = ::onMediaLongClick,
+                                            onLoadMore = ::loadMore,
+                                        )
+                                    }
+                                    InlineRetrySnackbar(
+                                        message = error,
+                                        onRetry = ::retryFailedPage,
+                                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                    )
+                                }
+                            }
+                        }
+                        is ListSurfaceState.Empty ->
+                            EmptyState(
+                                title = state.message,
+                                actionLabel = stringResource(R.string.try_again),
+                                onAction = ::retryFailedPage,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is ListSurfaceState.Error ->
+                            ErrorState(
+                                message = state.message,
+                                onRetry = ::retryFailedPage,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                    }
+                }
             }
         }
     }
@@ -145,7 +199,7 @@ open class MediaLatestList :
         super.onViewCreated(view, savedInstanceState)
         observeViewModel()
         if (renderedItems.isEmpty()) {
-            binding.stateLayout.showLoading()
+            showLoading()
             onRefresh()
         }
     }
@@ -155,7 +209,7 @@ open class MediaLatestList :
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 mediaLatestViewModel.state.collect { state ->
                     when (state) {
-                        is MediaLatestViewModel.UiState.Loading -> Unit
+                        is MediaLatestViewModel.UiState.Loading -> if (renderedItems.isEmpty()) showLoading()
                         is MediaLatestViewModel.UiState.Success -> {
                             if (state.page != pageState.currentPage) return@collect
                             requestInFlight = false
@@ -166,7 +220,7 @@ open class MediaLatestList :
                             if (state.items.isEmpty()) {
                                 showEmptyState()
                             } else {
-                                binding.stateLayout.showContent()
+                                showContent()
                                 if (state.page > 1 && state.itemsInPage == 0) showLoadMoreError()
                             }
                         }
@@ -186,6 +240,8 @@ open class MediaLatestList :
         pageState.onRefreshPage()
         hasMorePages = true
         appendGate = ManualGridAppendGate()
+        inlineError.value = null
+        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
         makeRequest()
     }
 
@@ -213,12 +269,15 @@ open class MediaLatestList :
         hasMorePages = true
         appendGate = ManualGridAppendGate()
         renderedItems = emptyList()
-        binding.stateLayout.showLoading()
+        inlineError.value = null
+        surfaceState.value = ListSurfaceState.Loading
         makeRequest()
     }
 
     protected fun makeRequest() {
         requestInFlight = true
+        inlineError.value = null
+        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
         if (pageState.currentPage > 1) appendGate.onRequestStarted()
         val type = NavigationArgs.resolveMediaType(requestArgs.getString(KeyUtil.arg_mediaType))
         val sort = NavigationArgs.optionalString(requestArgs.containsKey(KeyUtil.arg_sort), requestArgs.getString(KeyUtil.arg_sort))
@@ -247,13 +306,7 @@ open class MediaLatestList :
                 .startSeriesAction()
         } else {
             context?.let {
-                NotifyUtil
-                    .makeText(
-                        it,
-                        R.string.info_login_req,
-                        R.drawable.ic_group_add_grey_600_18dp,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -272,43 +325,55 @@ open class MediaLatestList :
         if (pageState.currentPage > 1) {
             showLoadMoreError()
         } else {
-            binding.stateLayout.showError(
-                context?.getCompatDrawable(R.drawable.ic_emoji_sweat),
-                getString(R.string.layout_empty_response),
-                getString(R.string.try_again),
-                stateLayoutOnClick,
-            )
+            inlineError.value = null
+            surfaceState.value = ListSurfaceState.Empty(getString(R.string.layout_empty_response))
         }
     }
 
     private fun showErrorState(error: String) {
+        failedPage = pageState.currentPage
         stopRefreshIndicators()
-        if (pageState.currentPage > 1) {
-            showLoadMoreError()
+        if (pageState.currentPage > 1 && renderedItems.isNotEmpty()) {
+            showLoadMoreError(error)
+        } else if (renderedItems.isNotEmpty()) {
+            surfaceState.value = ListSurfaceState.Content
+            inlineError.value = error
         } else {
-            binding.stateLayout.showError(
-                context?.getCompatDrawable(R.drawable.ic_emoji_cry),
-                error,
-                getString(R.string.try_again),
-                stateLayoutOnClick,
-            )
+            surfaceState.value = ListSurfaceState.Error(error)
         }
     }
 
-    private fun showLoadMoreError() {
-        if (binding.stateLayout.isLoading) {
-            binding.stateLayout.showContent()
+    private fun showLoading() {
+        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
+    }
+    private fun showContent() {
+        inlineError.value = null
+        surfaceState.value = ListSurfaceState.Content
+    }
+
+    private fun showLoadMoreError(message: String = getString(R.string.text_unable_to_load_next_page)) {
+        failedPage = pageState.currentPage
+        if (renderedItems.isNotEmpty()) {
+            surfaceState.value = ListSurfaceState.Content
+            inlineError.value = message
+        } else {
+            surfaceState.value = ListSurfaceState.Error(message)
         }
-        snackbar =
-            NotifyUtil
-                .make(binding.stateLayout, R.string.text_unable_to_load_next_page, Snackbar.LENGTH_INDEFINITE)
-                .setAction(R.string.try_again, snackBarOnClick)
-        snackbar?.show()
+    }
+
+    private fun retryFailedPage() {
+        inlineError.value = null
+        if (failedPage > 1) {
+            pageState.currentPage = failedPage
+            binding.refreshLayout.setLoading(true)
+            makeRequest()
+        } else {
+            onRefresh()
+        }
     }
 
     override fun onDestroyView() {
-        snackbar?.dismiss()
-        snackbar = null
+        binding.mediaListView.disposeComposition()
         _binding = null
         super.onDestroyView()
     }

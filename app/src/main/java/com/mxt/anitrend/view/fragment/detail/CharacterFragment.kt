@@ -8,30 +8,42 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.tabs.TabLayout
 import com.mxt.anitrend.R
+import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.model.entity.anilist.edge.MediaEdge
 import com.mxt.anitrend.base.custom.view.widget.FavouriteToolbarWidget
 import com.mxt.anitrend.base.custom.view.widget.FavouriteWidgetRenderState
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.databinding.FragmentCharacterBinding
 import com.mxt.anitrend.ui.detail.projectCharacterActorRows
 import com.mxt.anitrend.ui.detail.projectGroupedMediaSeriesRows
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.base.StaffBase
+import com.mxt.anitrend.model.entity.group.RecyclerItem
 import com.mxt.anitrend.navigation.extension.navigateToStaff
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.CharacterScreenParam
 import com.mxt.anitrend.navigation.model.StaffScreenParam
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.media.MediaActionUtil
+import com.mxt.anitrend.view.SingleChoiceFilterChips
 import com.mxt.anitrend.viewmodel.CharacterActorsViewModel
 import com.mxt.anitrend.viewmodel.CharacterOverviewViewModel
 import com.mxt.anitrend.viewmodel.CharacterViewModel
@@ -62,6 +74,7 @@ class CharacterFragment : Fragment() {
     /** Argument helpers for the character destination. */
     companion object {
         private const val KEY_SECTION = "character.section"
+        private const val KEY_SECTION_VIEWPORTS = "character.section_viewports"
 
         /** Reads the character identity from typed or legacy arguments. */
         fun fromBundle(bundle: Bundle?): CharacterScreenParam? = resolve(
@@ -81,12 +94,14 @@ class CharacterFragment : Fragment() {
 
     private var characterId = 0L
     private var model: com.mxt.anitrend.domain.model.CharacterRecord? = null
-    private var selectedSection = Section.OVERVIEW
-    private var activeMediaSection = Section.ANIME_ROLES
+    private var selectedSection by mutableStateOf(Section.OVERVIEW)
+
+    private var retainedSectionState: Bundle? = null
     private var favouriteWidget: FavouriteToolbarWidget? = null
     private var mediaActionUtil: MediaActionUtil? = null
 
     private val settings: Settings by inject()
+    private val databaseHelper: DatabaseHelper by inject()
     private val characterViewModel: CharacterViewModel by viewModel()
     private val overviewViewModel: CharacterOverviewViewModel by viewModel()
     private val actorsViewModel: CharacterActorsViewModel by viewModel()
@@ -103,6 +118,7 @@ class CharacterFragment : Fragment() {
         selectedSection = savedInstanceState?.getString(KEY_SECTION)
             ?.let { runCatching { Section.valueOf(it) }.getOrNull() }
             ?: Section.OVERVIEW
+        retainedSectionState = savedInstanceState?.getBundle(KEY_SECTION_VIEWPORTS)
         setHasOptionsMenu(true)
     }
 
@@ -112,9 +128,15 @@ class CharacterFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         _binding = FragmentCharacterBinding.inflate(inflater, container, false)
-        overviewSection = CharacterOverviewSection(::retryOverview)
-        animeSection = createMediaSection(Section.ANIME_ROLES, KeyUtil.ANIME)
-        mangaSection = createMediaSection(Section.MANGA_ROLES, KeyUtil.MANGA)
+        overviewSection = CharacterOverviewSection(
+            onRetry = ::retryOverview,
+            markwon = createRouteMarkwon(requireActivity()),
+            onImagePreview = { image, error ->
+                com.mxt.anitrend.util.CompatUtil.imagePreview(binding.root, image, error)
+            },
+        )
+        animeSection = createMediaSection(characterMediaQuery(MediaType.ANIME))
+        mangaSection = createMediaSection(characterMediaQuery(MediaType.MANGA))
         actorsSection = createActorsSection()
 
         addSectionView(overviewSection.createView(inflater, binding.characterSectionContainer))
@@ -122,32 +144,35 @@ class CharacterFragment : Fragment() {
         addSectionView(mangaSection.createView(inflater, binding.characterSectionContainer))
         addSectionView(actorsSection.createView(inflater, binding.characterSectionContainer))
 
-        binding.characterSectionTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                selectSection(Section.entries[tab.position])
+        binding.characterSectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    val titles = stringArrayResource(R.array.character_page_titles)
+                    SingleChoiceFilterChips(
+                        options = Section.entries,
+                        selected = selectedSection,
+                        label = { titles[it.ordinal] },
+                        onSelected = ::selectSection,
+                    )
+                }
             }
-
-            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-            override fun onTabReselected(tab: TabLayout.Tab) {
-                selectSection(Section.entries[tab.position])
-            }
-        })
+        }
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val titles = resources.getStringArray(R.array.character_page_titles)
-        titles.forEach { binding.characterSectionTabs.addTab(binding.characterSectionTabs.newTab().setText(it)) }
-        binding.characterSectionTabs.getTabAt(selectedSection.ordinal)?.select()
+
         observeCharacter()
         observeOverview()
         observeMedia()
         observeActors()
-        animeSection.restoreState(savedInstanceState, "character.anime")
-        mangaSection.restoreState(savedInstanceState, "character.manga")
-        actorsSection.restoreState(savedInstanceState, "character.actors")
+        val restoredState = retainedSectionState
+        animeSection.restoreState(restoredState, "character.anime")
+        mangaSection.restoreState(restoredState, "character.manga")
+        actorsSection.restoreState(restoredState, "character.actors")
+        retainedSectionState = null
         selectSection(selectedSection)
     }
 
@@ -160,10 +185,9 @@ class CharacterFragment : Fragment() {
                             is CharacterViewModel.UiState.Loading -> Unit
                             is CharacterViewModel.UiState.Success -> {
                                 model = state.character
-                                (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = state.character.name
                             }
                             is CharacterViewModel.UiState.Error -> {
-                                NotifyUtil.makeText(requireContext(), state.message, android.widget.Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), state.message, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -202,32 +226,20 @@ class CharacterFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 mediaFormatViewModel.state.collect { state ->
+                    val selectedMediaSection =
+                        when (selectedSection) {
+                            Section.ANIME_ROLES -> animeSection to characterMediaQuery(MediaType.ANIME)
+                            Section.MANGA_ROLES -> mangaSection to characterMediaQuery(MediaType.MANGA)
+                            else -> return@collect
+                        }
+                    val (section, query) = selectedMediaSection
+                    val currentQueryState = mediaFormatViewModel.currentSectionState(query)
+                    if (currentQueryState?.emissionIdentity !== state) return@collect
                     when (state) {
-                        is MediaFormatViewModel.UiState.Loading -> {
-                            if (selectedSection == activeMediaSection) {
-                                if (activeMediaSection == Section.ANIME_ROLES) animeSection.renderLoading()
-                                if (activeMediaSection == Section.MANGA_ROLES) mangaSection.renderLoading()
-                            }
-                        }
-                        is MediaFormatViewModel.UiState.Success -> {
-                            if (selectedSection == activeMediaSection) {
-                                val section = if (activeMediaSection == Section.MANGA_ROLES) mangaSection else animeSection
-                                val rows =
-                                    projectGroupedMediaSeriesRows(
-                                        context = requireContext(),
-                                        items = state.items,
-                                        onMediaClick = ::openMedia,
-                                        onMediaLongClick = { _, media -> longPressMedia(media) },
-                                    )
-                                section.renderSnapshot(rows, state.pageInfo, state.isEmpty, state)
-                            }
-                        }
-                        is MediaFormatViewModel.UiState.Error -> {
-                            if (selectedSection == activeMediaSection) {
-                                if (activeMediaSection == Section.ANIME_ROLES) animeSection.renderError(state.message)
-                                if (activeMediaSection == Section.MANGA_ROLES) mangaSection.renderError(state.message)
-                            }
-                        }
+                        is MediaFormatViewModel.UiState.Loading -> section.renderLoading()
+                        is MediaFormatViewModel.UiState.Success ->
+                            section.renderSnapshot(projectMediaRows(state.items), state.pageInfo, state.isEmpty, state)
+                        is MediaFormatViewModel.UiState.Error -> section.renderError(state.message)
                     }
                 }
             }
@@ -238,27 +250,22 @@ class CharacterFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 actorsViewModel.state.collect { state ->
+                    val current = actorsViewModel.currentSectionState(actorsQuery())
+                    if (
+                        selectedSection != Section.ACTOR_ROLES ||
+                        current?.emissionIdentity !== state
+                    ) {
+                        return@collect
+                    }
                     when (state) {
                         is CharacterActorsViewModel.UiState.Loading -> actorsSection.renderLoading()
-                        is CharacterActorsViewModel.UiState.Success -> {
-                            if (state.content.isEmpty) {
-                                actorsSection.renderPage(emptyList(), null, true, state)
-                            } else {
-                                val page = state.content.connection
-                                val rows =
-                                    projectCharacterActorRows(
-                                        edges = page.edges,
-                                        onMediaClick = { target, media ->
-                                            if (target.id == R.id.container) openMedia(target, media)
-                                        },
-                                        onMediaLongClick = { target, media ->
-                                            if (target.id == R.id.container) longPressMedia(media)
-                                        },
-                                        onStaffClick = ::openStaff,
-                                    )
-                                actorsSection.renderPage(rows, page.pageInfo, page.isEmpty, state)
-                            }
-                        }
+                        is CharacterActorsViewModel.UiState.Success ->
+                            actorsSection.renderSnapshot(
+                                projectActorRows(state.content.connection?.edges.orEmpty()),
+                                current.pageInfo,
+                                state.isEmpty,
+                                state,
+                            )
                         is CharacterActorsViewModel.UiState.Error -> actorsSection.renderError(state.message)
                     }
                 }
@@ -274,12 +281,10 @@ class CharacterFragment : Fragment() {
                 if (index == section.ordinal) View.VISIBLE else View.GONE
         }
         when (section) {
-            Section.OVERVIEW -> {
-                overviewViewModel.load(characterId)
-            }
-            Section.ANIME_ROLES -> animeSection.select()
-            Section.MANGA_ROLES -> mangaSection.select()
-            Section.ACTOR_ROLES -> actorsSection.select()
+            Section.OVERVIEW -> overviewViewModel.load(characterId)
+            Section.ANIME_ROLES -> bindMediaSection(animeSection, characterMediaQuery(MediaType.ANIME))
+            Section.MANGA_ROLES -> bindMediaSection(mangaSection, characterMediaQuery(MediaType.MANGA))
+            Section.ACTOR_ROLES -> bindActorsSection()
         }
     }
 
@@ -287,25 +292,79 @@ class CharacterFragment : Fragment() {
         binding.characterSectionContainer.addView(view)
     }
 
-    private fun createMediaSection(section: Section, mediaType: String): DetailListSection = DetailListSection(
-        context = requireContext(),
-        onLoadPage = { page ->
-            activeMediaSection = section
-            mediaFormatViewModel.load(
-                id = characterId,
-                onList = null,
-                mediaType = mediaType,
-                page = page,
-                requestType = KeyUtil.CHARACTER_MEDIA_REQ,
+    private fun currentScoreFormat(): String? = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
+
+    private fun characterMediaQuery(mediaType: MediaType) = MediaFormatViewModel.Query(
+        owner = MediaFormatViewModel.Owner.Character(characterId),
+        mediaType = mediaType,
+    )
+
+    private fun bindMediaSection(section: DetailListSection, query: MediaFormatViewModel.Query) {
+        val state = mediaFormatViewModel.currentSectionState(query)
+        if (state == null) {
+            section.resetForQuery()
+        } else {
+            section.bindQueryState(
+                items = projectMediaRows(state.content.orEmpty()),
+                pageInfo = state.pageInfo,
+                currentPage = state.currentPage,
+                hasLoaded = state.hasLoaded,
+                isLoading = state.isLoading,
+                errorMessage = state.errorMessage,
+                canRequestNextPage = state.canRequestNextPage,
+                emissionIdentity = state.emissionIdentity,
             )
+        }
+        section.select()
+    }
+
+    private fun projectMediaRows(items: List<RecyclerItem>) = projectGroupedMediaSeriesRows(
+        context = requireContext(),
+        scoreFormat = currentScoreFormat(),
+        items = items,
+        onMediaClick = ::openMedia,
+        onMediaLongClick = { _, media -> longPressMedia(media) },
+    )
+
+    private fun actorsQuery() = CharacterActorsViewModel.Query(characterId)
+
+    private fun bindActorsSection() {
+        val state = actorsViewModel.currentSectionState(actorsQuery())
+        if (state == null) {
+            actorsSection.resetForQuery()
+        } else {
+            actorsSection.bindQueryState(
+                items = projectActorRows(state.content?.connection?.edges.orEmpty()),
+                pageInfo = state.pageInfo,
+                currentPage = state.currentPage,
+                hasLoaded = state.hasLoaded,
+                isLoading = state.isLoading,
+                errorMessage = state.errorMessage,
+                canRequestNextPage = state.canRequestNextPage,
+                emissionIdentity = state.emissionIdentity,
+            )
+        }
+        actorsSection.select()
+    }
+
+    private fun projectActorRows(edges: List<MediaEdge>) = projectCharacterActorRows(
+        edges = edges,
+        onMediaClick = { target, media ->
+            if (target.id == R.id.container) openMedia(target, media)
         },
+        onMediaLongClick = { target, media ->
+            if (target.id == R.id.container) longPressMedia(media)
+        },
+        onStaffClick = ::openStaff,
+    )
+
+    private fun createMediaSection(query: MediaFormatViewModel.Query): DetailListSection = DetailListSection(
+        onLoadPage = { page -> mediaFormatViewModel.load(query, page) },
     )
 
     private fun createActorsSection(): DetailListSection = DetailListSection(
-        context = requireContext(),
-        onLoadPage = { page -> actorsViewModel.load(characterId, page) },
+        onLoadPage = { page -> actorsViewModel.load(actorsQuery(), page) },
     )
-
     private fun openMedia(target: View, media: MediaBase) {
         navigateToMedia(MediaScreenParam(media.id, media.type))
     }
@@ -316,7 +375,7 @@ class CharacterFragment : Fragment() {
 
     private fun longPressMedia(media: MediaBase) {
         if (!settings.isAuthenticated) {
-            NotifyUtil.makeText(requireContext(), R.string.info_login_req, android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.info_login_req, android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         mediaActionUtil = MediaActionUtil.Builder().setId(media.id).build(requireActivity())
@@ -336,6 +395,7 @@ class CharacterFragment : Fragment() {
         favourite.isVisible = settings.isAuthenticated
         if (favourite.isVisible) {
             favouriteWidget = favourite.actionView as? FavouriteToolbarWidget
+            favouriteWidget?.setTheme(settings.theme)
             favouriteWidget?.setOnToggleAction { characterViewModel.toggleFavouriteCharacter(characterId) }
             favouriteWidget?.render(
                 FavouriteWidgetRenderState.fromFlag(
@@ -363,10 +423,17 @@ class CharacterFragment : Fragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SECTION, selectedSection.name)
+        outState.putBundle(
+            KEY_SECTION_VIEWPORTS,
+            if (_binding != null) Bundle().also(::saveSectionViewports) else retainedSectionState,
+        )
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun saveSectionViewports(outState: Bundle) {
         animeSection.saveState(outState, "character.anime")
         mangaSection.saveState(outState, "character.manga")
         actorsSection.saveState(outState, "character.actors")
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroyView() {
@@ -374,6 +441,7 @@ class CharacterFragment : Fragment() {
         mediaActionUtil = null
         favouriteWidget?.setOnToggleAction(null)
         favouriteWidget = null
+        retainedSectionState = Bundle().also(::saveSectionViewports)
         overviewSection.destroyView()
         animeSection.destroyView()
         mangaSection.destroyView()

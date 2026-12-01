@@ -45,9 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.widget.StatusDeleteWidgetState
 import com.mxt.anitrend.domain.model.FeedItemUiModel
-import com.mxt.anitrend.extension.getCompatColorAttr
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.designsystem.aniTrendPlatformTextStyle
 import com.mxt.anitrend.ui.image.AniTrendAvatarImage
 import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.ui.favourite.FavouriteAction
@@ -73,17 +71,11 @@ internal fun FeedProgressRow(
 ) {
     val context = LocalContext.current
     val typography = MaterialTheme.typography
-    val rowTextStyle =
-        remember(typography) {
-            typography.bodyMedium.copy(platformStyle = aniTrendPlatformTextStyle)
-        }
-    val smallTextStyle =
-        remember(typography) {
-            typography.bodySmall.copy(platformStyle = aniTrendPlatformTextStyle)
-        }
-    val cardColor = remember(context) { Color(context.getCompatColorAttr(R.attr.colorSurfaceContainer)) }
-    val coverColor = remember(context) { Color(context.getCompatColorAttr(R.attr.colorSurfaceContainerHighest)) }
-    val accentColor = remember(context) { Color(context.getCompatColorAttr(R.attr.colorAccent)) }
+    val rowTextStyle = typography.bodyMedium
+    val smallTextStyle = typography.bodySmall
+    val cardColor = MaterialTheme.colorScheme.surfaceContainer
+    val coverColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val accentColor = MaterialTheme.colorScheme.primary
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val profileDescription =
         if (model.userName.isNullOrBlank()) {

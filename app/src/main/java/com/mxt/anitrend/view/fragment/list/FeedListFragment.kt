@@ -3,13 +3,18 @@ package com.mxt.anitrend.view.fragment.list
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -35,9 +40,9 @@ import com.mxt.anitrend.ui.feed.FeedRowCallbacks
 import com.mxt.anitrend.ui.feed.countNewFeedItems
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
-import com.mxt.anitrend.util.TapTargetUtil
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.view.sheet.BottomSheetComposer
 import com.mxt.anitrend.view.sheet.BottomSheetUsers
@@ -69,6 +74,7 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
         mutableStateOf<List<FeedItemUiModel>>(emptyList(), referentialEqualityPolicy())
     private val feedListState = LazyListState()
     private val pageSuccessRevision = mutableStateOf(0)
+    private val postTipVisible = mutableStateOf(false)
     private val appendGate = ManualGridAppendGate()
     private var activeRequestPage: Int? = null
     private var requestStartFeedIds: Set<Long> = emptySet()
@@ -124,30 +130,41 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
         }
     }
     private fun installComposeList() {
-        val host =
-            ComposeView(requireContext()).apply {
-                id = R.id.container
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
+        val markwon = createRouteMarkwon(requireActivity())
+        val host = listComposeView.apply {
+            id = R.id.container
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    ListSurfaceContent {
                         FeedItemLazyList(
                             items = feedItems.value,
                             listState = feedListState,
                             callbacks = feedRowCallbacks,
+                            markwon = markwon,
                             loadMoreRevision = pageSuccessRevision.value,
                             onLoadMore = ::loadNextPage,
                         )
                     }
+                    if (postTipVisible.value) {
+                        AlertDialog(
+                            onDismissRequest = ::acknowledgePostTip,
+                            title = { Text(stringResource(R.string.tip_status_post_title)) },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.tip_status_post_text),
+                                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = ::acknowledgePostTip) {
+                                    Text(stringResource(R.string.Ok))
+                                }
+                            },
+                        )
+                    }
                 }
             }
-        swipeRefreshLayout.addView(
-            host,
-            0,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        }
         swipeRefreshLayout.scrollBoundary = { direction ->
             if (direction < 0) feedListState.canScrollBackward else feedListState.canScrollForward
         }
@@ -156,6 +173,7 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
 
     override fun onDestroyView() {
         swipeRefreshLayout.scrollBoundary = null
+        postTipVisible.value = false
         composeView = null
         super.onDestroyView()
     }
@@ -189,24 +207,12 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
         } else {
             showEmpty(getString(R.string.layout_empty_response))
         }
-        if (!TapTargetUtil.isActive(KeyUtil.KEY_POST_TYPE_TIP) && isFeed) {
-            if (settings.shouldShowTipFor(KeyUtil.KEY_POST_TYPE_TIP)) {
-                val host = activity ?: return
-                TapTargetUtil
-                    .buildDefault(host, R.string.tip_status_post_title, R.string.tip_status_post_text, R.id.action_post)
-                    .setPromptStateChangeListener { _, state ->
-                        if (state == uk.co.samuelwall.materialtaptargetprompt.MaterialTapTargetPrompt.STATE_NON_FOCAL_PRESSED ||
-                            state == uk.co.samuelwall.materialtaptargetprompt.MaterialTapTargetPrompt.STATE_FOCAL_PRESSED
-                        ) {
-                            settings.disableTipFor(KeyUtil.KEY_POST_TYPE_TIP)
-                        }
-                        if (state == uk.co.samuelwall.materialtaptargetprompt.MaterialTapTargetPrompt.STATE_DISMISSED) {
-                            TapTargetUtil.setActive(KeyUtil.KEY_POST_TYPE_TIP, true)
-                        }
-                    }.show()
-                TapTargetUtil.setActive(KeyUtil.KEY_POST_TYPE_TIP, false)
-            }
-        }
+        postTipVisible.value = isFeed && settings.shouldShowTipFor(KeyUtil.KEY_POST_TYPE_TIP)
+    }
+
+    private fun acknowledgePostTip() {
+        settings.disableTipFor(KeyUtil.KEY_POST_TYPE_TIP)
+        postTipVisible.value = false
     }
 
     override fun makeRequest() {
@@ -299,6 +305,7 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
 
     protected fun clearRenderedFeedItems() {
         feedItems.value = emptyList()
+        clearListContent()
         if (composeView != null) {
             viewLifecycleOwner.lifecycleScope.launch {
                 feedListState.scrollToItem(0)
@@ -357,7 +364,7 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
             showBottomSheet()
         } else {
             activity?.let {
-                NotifyUtil.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show()
+                Toast.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -375,13 +382,7 @@ open class FeedListFragment : FragmentBaseList<FeedList, PageContainer<FeedList>
     ): Boolean {
         if (!settings.isAuthenticated) {
             context?.let {
-                NotifyUtil
-                    .makeText(
-                        it,
-                        R.string.info_login_req,
-                        R.drawable.ic_group_add_grey_600_18dp,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
             }
             return false
         }

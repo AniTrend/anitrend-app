@@ -12,6 +12,14 @@ import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.mxt.anitrend.R
 import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
@@ -25,6 +33,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.hamcrest.Matchers.not
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +96,33 @@ class MediaBrowseRouteComposeTest {
                 assertEquals(501L, host.navController.currentBackStackEntry?.arguments?.getLong(KeyUtil.arg_id))
                 assertEquals(KeyUtil.ANIME, host.navController.currentBackStackEntry?.arguments?.getString(KeyUtil.arg_mediaType))
             }
+        }
+    }
+
+    @Test
+    fun rootDiscoveryKeepsResultsVisibleBelowSeasonChips() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
+            composeRule.waitUntil(60_000L) {
+                composeRule.onAllNodesWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).assertIsDisplayed()
+            onView(withId(R.id.action_search)).perform(click())
+            onView(withId(R.id.searchTextView)).perform(replaceText("native-filter"))
+            scenario.recreate()
+            composeRule.waitForIdle()
+            onView(withId(R.id.search_layout)).check(matches(isDisplayed()))
+            onView(withId(R.id.searchTextView)).check(matches(withText("native-filter")))
+            closeSoftKeyboard()
+            composeRule.onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            scenario.onActivity { activity ->
+                val host = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
+                assertEquals(R.id.mediaFragment, host.navController.currentDestination?.id)
+                assertEquals(501L, host.navController.currentBackStackEntry?.arguments?.getLong(KeyUtil.arg_id))
+            }
+            onView(withId(R.id.search_layout)).check(matches(not(isDisplayed())))
         }
     }
 

@@ -1,11 +1,10 @@
 package com.mxt.anitrend.ui.mediasearch
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,30 +24,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
-import com.mxt.anitrend.R
-import com.mxt.anitrend.ui.paging.LoadStateFooter
-import com.mxt.anitrend.ui.paging.LoadStateFooterUiState
-import com.mxt.anitrend.base.custom.view.text.RatingTextView
-import com.mxt.anitrend.base.custom.view.text.SeriesYearTypeTextView
-import com.mxt.anitrend.base.custom.view.widget.SeriesStatusWidget
-import com.mxt.anitrend.binding.setAverageRating
+import com.mxt.anitrend.ui.format.MediaCaptions
 import com.mxt.anitrend.domain.model.MediaSearchItemRenderModel
 import com.mxt.anitrend.domain.model.MediaSearchItemUiModel
-import com.mxt.anitrend.domain.model.toRenderModel
 import com.mxt.anitrend.domain.model.RecommendationItemUiModel
-import com.mxt.anitrend.extension.getCompatColorAttr
+import com.mxt.anitrend.domain.model.toRenderModel
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.image.AniTrendImage
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.media.MediaRatingOverlay
+import com.mxt.anitrend.ui.media.MediaScorePresentation
+import com.mxt.anitrend.ui.media.SeriesStatusIndicator
+import com.mxt.anitrend.ui.paging.LoadStateFooter
+import com.mxt.anitrend.ui.paging.LoadStateFooterUiState
 import com.mxt.anitrend.util.KeyUtil
-import java.util.Locale
 
 internal const val MEDIA_SERIES_CARD_TAG = "media-series-card"
 internal const val MEDIA_SERIES_COVER_TAG = "media-series-cover"
@@ -63,31 +56,38 @@ internal data class MediaSeriesCardUiState(
     val id: Long,
     val title: String,
     val coverImage: String?,
-    val statusColorResource: Int,
-    val yearTypeText: String,
+    val mediaStatus: String?,
+    val yearTypeText: String?,
     val renderModel: MediaSearchItemRenderModel,
     val hasMediaListEntry: Boolean,
     val mediaListStatus: String?,
+    val scorePresentation: MediaScorePresentation,
 ) {
     companion object {
         fun from(
             context: Context,
             model: MediaSearchItemUiModel,
+            scoreFormat: String?,
         ): MediaSeriesCardUiState {
             val renderModel = model.toRenderModel()
             return MediaSeriesCardUiState(
                 id = model.id,
                 title = model.title,
                 coverImage = model.coverImage,
-                statusColorResource = statusColorResource(model.mediaStatus),
-                yearTypeText = yearTypeText(context, renderModel),
+                mediaStatus = model.mediaStatus,
+                yearTypeText = MediaCaptions.yearType(context, renderModel),
                 renderModel = renderModel,
                 hasMediaListEntry = false,
                 mediaListStatus = null,
+                scorePresentation = MediaScorePresentation.forAverageScore(renderModel.averageScore, scoreFormat),
             )
         }
 
-        fun from(context: Context, model: RecommendationItemUiModel): MediaSeriesCardUiState {
+        fun from(
+            context: Context,
+            model: RecommendationItemUiModel,
+            scoreFormat: String?,
+        ): MediaSeriesCardUiState {
             val renderModel = MediaSearchItemRenderModel(
                 mediaStartDate = model.mediaStartDate,
                 mediaType = model.mediaType,
@@ -101,21 +101,19 @@ internal data class MediaSeriesCardUiState(
                 id = model.mediaId,
                 title = model.title,
                 coverImage = model.coverImage,
-                statusColorResource = statusColorResource(model.mediaStatus),
-                yearTypeText = yearTypeText(context, renderModel),
+                mediaStatus = model.mediaStatus,
+                yearTypeText = MediaCaptions.yearType(context, renderModel),
                 renderModel = renderModel,
                 hasMediaListEntry = false,
                 mediaListStatus = null,
+                scorePresentation = MediaScorePresentation.forAverageScore(renderModel.averageScore, scoreFormat),
             )
         }
 
-        /**
-         * Reuses the search card's adapter-series fields for legacy media rows.
-         * Year/type text comes from the same helper used by the XML-bound card.
-         */
         fun from(
             context: Context,
             model: MediaBase,
+            scoreFormat: String?,
         ): MediaSeriesCardUiState {
             val renderModel = MediaSearchItemRenderModel(
                 mediaStartDate = null,
@@ -130,54 +128,20 @@ internal data class MediaSeriesCardUiState(
                 id = model.id,
                 title = model.title?.userPreferred.orEmpty(),
                 coverImage = model.coverImage?.extraLarge ?: model.coverImage?.large,
-                statusColorResource = statusColorResource(model.status),
-                yearTypeText = SeriesYearTypeTextView.formatText(context, model).orEmpty(),
+                mediaStatus = model.status,
+                yearTypeText = MediaCaptions.yearType(context, model),
                 renderModel = renderModel,
                 hasMediaListEntry = model.mediaListEntry != null,
                 mediaListStatus = model.mediaListEntry?.status,
+                scorePresentation = MediaScorePresentation.forAverageScore(renderModel.averageScore, scoreFormat),
             )
-        }
-
-        private fun statusColorResource(mediaStatus: String?): Int = SeriesStatusWidget.statusColorResource(mediaStatus)
-
-        private fun yearTypeText(
-            context: Context,
-            model: MediaSearchItemRenderModel,
-        ): String {
-            val startDate = model.mediaStartDate
-            val year =
-                if (startDate?.isValidDate == true) {
-                    String.format(Locale.getDefault(), "%d", startDate.year ?: 0)
-                } else {
-                    context.getString(R.string.tba_placeholder)
-                }
-            val typeText =
-                when (model.mediaType) {
-                    KeyUtil.ANIME ->
-                        if (CompatUtil.equals(model.mediaFormat, KeyUtil.MOVIE)) {
-                            CompatUtil.capitalizeWords(model.mediaFormat)
-                        } else if (model.mediaEpisodes > 0) {
-                            context.getString(R.string.text_anime_episodes, model.mediaEpisodes)
-                        } else {
-                            CompatUtil.capitalizeWords(model.mediaFormat)
-                        }
-                    KeyUtil.MANGA ->
-                        if (model.mediaChapters > 0) {
-                            context.getString(R.string.text_manga_chapters, model.mediaChapters)
-                        } else {
-                            CompatUtil.capitalizeWords(model.mediaFormat)
-                        }
-                    else -> return ""
-                }
-            return String.format(Locale.getDefault(), "%s - %s", year, typeText)
         }
     }
 }
 
 /**
- * Stateless series card reproducing adapter_series.xml: aspect cover, coloured
- * status strip, title, year/type caption, and the RatingTextView rating/favourite
- * and list-status overlay kept through interop for score-format parity.
+ * status strip, title, year/type caption, and a Compose rating/favourite/list
+ * status overlay.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -187,23 +151,18 @@ internal fun MediaSeriesCard(
     onMediaLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     Card(
         modifier = modifier
             .testTag(MEDIA_SERIES_CARD_TAG)
-            .padding(dimensionResource(R.dimen.lg_margin))
-            .combinedClickable(onClick = onMediaClick, onLongClick = onMediaLongClick),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
-        colors =
-        CardDefaults.cardColors(
-            containerColor = androidx.compose.ui.graphics.Color(
-                context.getCompatColorAttr(R.attr.cardColor),
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onMediaClick,
+                onLongClick = onMediaLongClick,
             ),
-        ),
-        elevation =
-        CardDefaults.cardElevation(
-            defaultElevation = dimensionResource(R.dimen.sm_margin),
-        ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box {
             Column {
@@ -220,48 +179,44 @@ internal fun MediaSeriesCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                Box(
+                SeriesStatusIndicator(
+                    mediaStatus = state.mediaStatus,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(dimensionResource(R.dimen.sm_margin))
-                        .background(colorResource(state.statusColorResource))
+                        .height(4.dp)
                         .testTag(MEDIA_SERIES_STATUS_TAG),
                 )
-                Column(modifier = Modifier.padding(dimensionResource(R.dimen.lg_margin))) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
                         text = state.title,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
-                    Text(
-                        text = state.yearTypeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    state.yearTypeText?.let { yearType ->
+                        Text(
+                            text = yearType,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            AndroidView(
-                factory = { ratingContext ->
-                    RatingTextView(ratingContext).apply { id = R.id.custom_rating_widget }
-                },
-                modifier = Modifier
-                    .padding(
-                        start = dimensionResource(R.dimen.lg_margin),
-                        top = dimensionResource(R.dimen.lg_margin),
-                    )
-                    .testTag(MEDIA_SERIES_RATING_TAG),
-                update = { ratingView ->
-                    ratingView.setAverageRating(state.renderModel)
-                    ratingView.setListStatus(state.hasMediaListEntry, state.mediaListStatus)
-                },
-                onRelease = { ratingView -> ratingView.onViewRecycled() },
+            MediaRatingOverlay(
+                score = state.scorePresentation,
+                isFavourite = state.renderModel.isFavourite,
+                hasMediaListEntry = state.hasMediaListEntry,
+                mediaListStatus = state.mediaListStatus,
+                testTag = MEDIA_SERIES_RATING_TAG,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
             )
         }
     }
@@ -274,13 +229,14 @@ internal fun MediaSeriesCard(
 @Composable
 internal fun MediaSearchPagingList(
     lazyPagingItems: LazyPagingItems<MediaSearchItemUiModel>,
+    scoreFormat: String?,
     modifier: Modifier = Modifier,
     listState: LazyGridState = rememberLazyGridState(),
     onMediaClick: (MediaSearchItemUiModel) -> Unit,
     onMediaLongClick: (MediaSearchItemUiModel) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(integerResource(R.integer.grid_giphy_x3)),
+        columns = GridCells.Adaptive(148.dp),
         modifier = modifier.fillMaxSize(),
         state = listState,
     ) {
@@ -293,7 +249,7 @@ internal fun MediaSearchPagingList(
             if (item != null) {
                 val context = LocalContext.current
                 MediaSeriesCard(
-                    state = MediaSeriesCardUiState.from(context, item),
+                    state = MediaSeriesCardUiState.from(context, item, scoreFormat),
                     onMediaClick = { onMediaClick(item) },
                     onMediaLongClick = { onMediaLongClick(item) },
                 )

@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,9 +30,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.widget.StatusContentWidget
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.media.FeedSlideRow
+import com.mxt.anitrend.ui.media.FeedAttachment
+import com.mxt.anitrend.ui.media.FeedAttachmentCarousel
+import androidx.compose.ui.test.swipeRight
 import com.mxt.anitrend.util.markdown.RegexUtil
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -50,22 +51,17 @@ class FeedSlideComposeTest {
             val hostActivity = requireNotNull(activity)
             val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
             val expectedCenterColor = resourceCenterPixel(hostActivity)
-            lateinit var statusWidget: StatusContentWidget
-            runOnUiThread {
-                statusWidget = StatusContentWidget(hostActivity)
-                val margin = hostActivity.resources.getDimensionPixelSize(R.dimen.lg_margin)
-                hostActivity.setContentView(
-                    FrameLayout(hostActivity).apply {
-                        addView(
-                            statusWidget,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { setMargins(margin, margin, margin, margin) },
-                        )
-                    },
-                )
-                statusWidget.setTextData("IMG250($imageUrl)")
+            var selected: String? = null
+            hostActivity.installComposeContent {
+                AniTrendTheme {
+                    FeedSlideRow(
+                        imageUrl = imageUrl,
+                        centerCrop = false,
+                        showPlayback = false,
+                        roundedCorners = true,
+                        onClick = { selected = imageUrl },
+                    )
+                }
             }
             waitUntil("local feed image pixels are visible", 5_000L) {
                 val images =
@@ -82,8 +78,6 @@ class FeedSlideComposeTest {
             onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed().assertHasClickAction()
             onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true).assertIsDisplayed()
             assertEquals(0, onAllNodesWithTag(FEED_SLIDE_PLAY_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
-            var selected: String? = null
-            runOnUiThread { statusWidget.onImagePreviewRequested = { selected = it } }
             onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).performClick()
             assertEquals(imageUrl, selected)
         }
@@ -118,53 +112,6 @@ class FeedSlideComposeTest {
 
             onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed().assertHasClickAction()
             onNodeWithTag(FEED_SLIDE_PLAY_TAG, useUnmergedTree = true).assertIsDisplayed()
-        }
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun imageSlideUsesWideImageHeightFormula() {
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
-            lateinit var statusWidget: StatusContentWidget
-            lateinit var pagerView: ComposeView
-            runOnUiThread {
-                statusWidget = StatusContentWidget(hostActivity)
-                val margin = hostActivity.resources.getDimensionPixelSize(R.dimen.lg_margin)
-                hostActivity.setContentView(
-                    FrameLayout(hostActivity).apply {
-                        addView(
-                            statusWidget,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { setMargins(margin, margin, margin, margin) },
-                        )
-                    },
-                )
-                pagerView = statusWidget.findViewById(R.id.widget_status_compose_view)
-                statusWidget.setTextData(RegexUtil.createImageStandard(imageUrl))
-            }
-            waitUntil("feed image row attaches", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .size == 1
-            }
-            waitForIdle()
-
-            val expectedHeight = wideImageHeightPixels(hostActivity)
-            val imageHeight =
-                onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .boundsInRoot
-                    .height
-            assertEquals(expectedHeight.toFloat(), imageHeight, 1f)
-            var rowHeight = 0
-            runOnUiThread {
-                rowHeight = pagerView.height
-            }
-            assertEquals("Feed row retains the legacy wide-image sizing formula", expectedHeight, rowHeight)
         }
     }
 
@@ -265,60 +212,32 @@ class FeedSlideComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun reusedStatusClearsAttachmentsWhenTheNextTextHasNone() {
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
-            lateinit var widget: StatusContentWidget
-            runOnUiThread {
-                widget = StatusContentWidget(hostActivity)
-                hostActivity.setContentView(widget)
-                widget.setTextData(RegexUtil.createImageStandard(imageUrl))
-            }
-            waitUntil("initial attachment is visible", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-            }
-            runOnUiThread { widget.setTextData(null) }
-            waitUntil("a status without attachments cannot retain the previous image", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
-            }
-            runOnUiThread { widget.setTextData(RegexUtil.createImageStandard(imageUrl)) }
-            waitUntil("attachments can render again after a clear", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-            }
-            runOnUiThread { widget.onViewRecycled() }
-            waitUntil("recycling also clears attachment content", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
-            }
-        }
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
     fun swipingTheAttachmentPagerUpdatesTheIndicatorAndOpensTheSelectedImage() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
             val firstUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
             val secondUrl = "android.resource://${hostActivity.packageName}/${R.drawable.empty_icon}"
-            lateinit var widget: StatusContentWidget
             var selected: String? = null
-            runOnUiThread {
-                widget = StatusContentWidget(hostActivity)
-                hostActivity.setContentView(widget)
-                widget.onImagePreviewRequested = { selected = it }
-                widget.setTextData(RegexUtil.createImageStandard(firstUrl) + " " + RegexUtil.createImageStandard(secondUrl))
+            var selectedPage = 0
+            hostActivity.installComposeContent {
+                AniTrendTheme {
+                    FeedAttachmentCarousel(
+                        attachments = listOf(firstUrl, secondUrl).map { FeedAttachment.from(RegexUtil.KEY_IMG, it) },
+                        onOpen = { selected = it.url },
+                        onPageChanged = { selectedPage = it },
+                    )
+                }
             }
             waitForIdle()
             val pager = onNodeWithTag("feed-attachment-pager", useUnmergedTree = true)
             pager.performTouchInput { click(center) }
             assertEquals(firstUrl, selected)
-            pager.performTouchInput { swipeLeft() }
+            val rtl = hostActivity.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+            pager.performTouchInput { if (rtl) swipeRight() else swipeLeft() }
             waitForIdle()
             pager.performTouchInput { click(center) }
             assertEquals(secondUrl, selected)
-            runOnUiThread {
-                assertEquals("2 / 2", widget.findViewById<android.widget.TextView>(R.id.widget_status_indicator).text.toString())
-            }
+            assertEquals(1, selectedPage)
         }
     }
 
@@ -338,12 +257,6 @@ class FeedSlideComposeTest {
         } finally {
             bitmap.recycle()
         }
-    }
-
-    private fun wideImageHeightPixels(context: Context): Int {
-        val maximumHeight = context.resources.getDimensionPixelSize(R.dimen.app_bar_height)
-        val defaultMargin = context.resources.getDimensionPixelSize(R.dimen.sm_margin)
-        return ((maximumHeight - defaultMargin) * 0.95f).toInt()
     }
 
     private fun isColorNear(

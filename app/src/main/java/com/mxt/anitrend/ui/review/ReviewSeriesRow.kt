@@ -2,38 +2,41 @@
 
 package com.mxt.anitrend.ui.review
 
-import android.view.ContextThemeWrapper
-import android.graphics.Typeface
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
@@ -45,41 +48,36 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.google.android.material.textview.MaterialTextView
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.RichMarkdownTextView
-import com.mxt.anitrend.base.custom.view.widget.CustomRatingBar
-import com.mxt.anitrend.binding.markDown
 import com.mxt.anitrend.domain.model.MediaSummaryRecord
 import com.mxt.anitrend.domain.model.ReviewRecord
 import com.mxt.anitrend.domain.model.UserSummaryRecord
 import com.mxt.anitrend.graphql.generated.ReviewRating
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.designsystem.aniTrendPlatformTextStyle
 import com.mxt.anitrend.ui.image.AniTrendAvatarImage
 import com.mxt.anitrend.ui.image.AniTrendImage
+import com.mxt.anitrend.ui.media.RatingStars
+import com.mxt.anitrend.ui.markdown.MarkdownText
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.date.DateUtil
-
+import io.noties.markwon.Markwon
 private const val REVIEW_SERIES_COVER_TAG = "review-series-cover"
 
 /** Stateless series-review row with actions and vote state supplied by its screen owner. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReviewSeriesRow(
     review: ReviewRecord,
+    markwon: Markwon,
     voteState: ReviewVoteRowState,
     onUpVoteClick: () -> Unit,
     onDownVoteClick: () -> Unit,
     onProfileClick: () -> Unit,
     onReadMoreClick: () -> Unit,
-    onReadMoreViewCreated: (MaterialTextView) -> Unit,
-    onReadMoreViewReleased: (MaterialTextView) -> Unit,
     onCoverLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -92,8 +90,8 @@ internal fun ReviewSeriesRow(
             stringResource(R.string.profile_avatar_description)
         }
     val readMoreLabel = stringResource(R.string.text_read_more)
+    val actionSpacing = dimensionResource(R.dimen.spacing_small)
     val coverDescription = review.media?.titleUserPreferred?.takeIf(String::isNotBlank)
-    val ratingDescription = stringResource(R.string.description_review_rating, review.score * 5f / 100f)
     val coverImageUrl = review.media?.coverImage
     val coverSemantics =
         Modifier
@@ -159,13 +157,13 @@ internal fun ReviewSeriesRow(
                     Text(
                         text = userName,
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall.copy(platformStyle = aniTrendPlatformTextStyle),
+                        style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
                         text = DateUtil.convertDate(review.createdAt).orEmpty(),
                         modifier = Modifier.padding(top = dimensionResource(R.dimen.md_margin)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall.copy(platformStyle = aniTrendPlatformTextStyle),
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
@@ -185,135 +183,26 @@ internal fun ReviewSeriesRow(
                     Text(
                         text = review.media?.titleUserPreferred.orEmpty(),
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, platformStyle = aniTrendPlatformTextStyle),
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
                     Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
 
-                    if (isPreview) {
-                        Text(
-                            text = review.summary ?: "No content available",
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                fontStyle = FontStyle.Italic,
-                                platformStyle = aniTrendPlatformTextStyle,
-                            ),
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        AndroidView(
-                            factory = { context ->
-                                RichMarkdownTextView(context).apply {
-                                    id = R.id.review_summary
-                                    layoutParams =
-                                        ViewGroup.LayoutParams(
-                                            ViewGroup.LayoutParams.MATCH_PARENT,
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                        )
-                                    maxLines = 4
-                                    setTypeface(typeface, Typeface.ITALIC)
-                                    tag = review.summary
-                                    markDown(review.summary)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            update = { textView ->
-                                if (textView.tag != review.summary) {
-                                    textView.tag = review.summary
-                                    textView.markDown(review.summary)
-                                }
-                            },
-                            onRelease = RichMarkdownTextView::onViewRecycled,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
-
-                    AndroidView(
-                        factory = { ratingContext ->
-                            CustomRatingBar(ContextThemeWrapper(ratingContext, R.style.SmallRating)).apply {
-                                id = R.id.series_rating
-                                layoutParams =
-                                    ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    )
-                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                                contentDescription = ratingDescription
-                                CustomRatingBar.setAverageScore(this, review.score)
-                            }
-                        },
-                        modifier = Modifier.wrapContentSize(),
-                        update = { ratingView ->
-                            ratingView.contentDescription = ratingDescription
-                            CustomRatingBar.setAverageScore(ratingView, review.score)
-                        },
-                        onRelease = CustomRatingBar::onViewRecycled,
-                    )
-
-                    Row(
+                    MarkdownText(
+                        markdown = review.summary?.let { "<i>$it</i>" }.orEmpty(),
+                        markwon = markwon,
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = dimensionResource(R.dimen.spacing_small)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isPreview) {
-                            Text(
-                                text = readMoreLabel,
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .padding(vertical = dimensionResource(R.dimen.md_margin))
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = readMoreLabel
-                                        role = Role.Button
-                                        onClick(label = readMoreLabel) {
-                                            onReadMoreClick()
-                                            true
-                                        }
-                                    },
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelLarge.copy(platformStyle = aniTrendPlatformTextStyle),
-                            )
-                        } else {
-                            AndroidView(
-                                factory = { context ->
-                                    createReviewReadMoreView(context).apply {
-                                        onReadMoreViewCreated(this)
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = readMoreLabel
-                                        role = Role.Button
-                                        onClick(label = readMoreLabel) {
-                                            onReadMoreClick()
-                                            true
-                                        }
-                                    },
-                                update = { view ->
-                                    view.setOnClickListener { onReadMoreClick() }
-                                },
-                                onRelease = { view ->
-                                    view.setOnClickListener(null)
-                                    onReadMoreViewReleased(view)
-                                },
-                            )
-                        }
-                        ReviewVoteRow(
-                            state = voteState,
-                            onUpVoteClick = onUpVoteClick,
-                            onDownVoteClick = onDownVoteClick,
-                        )
-                    }
+                            .heightIn(max = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() * 4f })
+                            .testTag(R.id.review_summary.toString()),
+                    )
+
+                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
+
+                    RatingStars(score = review.score)
                 }
 
                 Box(
@@ -342,6 +231,22 @@ internal fun ReviewSeriesRow(
                     }
                 }
             }
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = actionSpacing),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                verticalArrangement = Arrangement.spacedBy(actionSpacing),
+            ) {
+                TextButton(onClick = onReadMoreClick) {
+                    Text(readMoreLabel)
+                }
+                ReviewVoteRow(
+                    state = voteState,
+                    onUpVoteClick = onUpVoteClick,
+                    onDownVoteClick = onDownVoteClick,
+                )
+            }
         }
     }
 }
@@ -352,7 +257,7 @@ private fun ReviewSeriesRowPreview() {
     val review =
         ReviewRecord(
             id = 42L,
-            summary = "An engaging story with a memorable cast and excellent pacing.",
+            summary = "An engaging story with **memorable characters** and excellent pacing.",
             mediaType = "ANIME",
             body = "Review body",
             rating = 80,
@@ -381,9 +286,12 @@ private fun ReviewSeriesRowPreview() {
             ),
             revision = 1L,
         )
+    val context = LocalContext.current
+    val markwon = remember(context) { createPreviewMarkwon(context) }
     AniTrendTheme {
         ReviewSeriesRow(
             review = review,
+            markwon = markwon,
             voteState =
             ReviewVoteRowState(
                 upVoteCount = 80,
@@ -394,8 +302,6 @@ private fun ReviewSeriesRowPreview() {
             onDownVoteClick = {},
             onProfileClick = {},
             onReadMoreClick = {},
-            onReadMoreViewCreated = {},
-            onReadMoreViewReleased = {},
             onCoverLongClick = {},
         )
     }

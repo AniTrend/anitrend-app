@@ -150,7 +150,8 @@
 
     <string name="pref_selected_theme_title_light">Light</string>
     <string name="pref_selected_theme_title_dark">Dark</string>
-    <string name="pref_selected_theme_title_black">Black</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 
     <string name="pref_selected_language_title_en" translatable="false">English</string>
     <string name="pref_selected_language_title_ar" translatable="false">العربية</string>

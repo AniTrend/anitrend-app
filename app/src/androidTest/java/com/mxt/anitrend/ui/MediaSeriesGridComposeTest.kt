@@ -2,16 +2,21 @@
 
 package com.mxt.anitrend.ui
 
-import android.view.View
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,15 +35,15 @@ import com.mxt.anitrend.ui.favourite.FavouriteGridSection
 import com.mxt.anitrend.ui.media.MediaSeriesGrid
 import com.mxt.anitrend.ui.media.StudioRowUiState
 import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_CARD_TAG
+import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_COVER_TAG
-import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_RATING_TAG
 import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_STATUS_TAG
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCardUiState
 import com.mxt.anitrend.ui.staff.StaffRowUiState
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
-import java.util.Locale
 import kotlin.time.Duration.Companion.minutes
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +52,7 @@ import org.junit.runner.RunWith
 class MediaSeriesGridComposeTest {
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun mediaSeriesCardProjectsLegacyFieldsAndRoutesRowClicks() {
+    fun mediaSeriesCardRendersIdentityAndRoutesRowClicks() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
             val media = mediaFixture().apply {
@@ -58,42 +63,39 @@ class MediaSeriesGridComposeTest {
                 )
             }
             var clicked: MediaSeriesCardUiState? = null
+            val releaseStatusColor = AtomicInteger()
 
             runOnUiThread {
-                installMediaGrid(hostActivity, media) { clicked = it }
+                installMediaGrid(
+                    activity = hostActivity,
+                    media = media,
+                    onMediaClick = { clicked = it },
+                    onStatusColor = releaseStatusColor::set,
+                )
             }
             waitForIdle()
 
-            val projection = MediaSeriesCardUiState.from(hostActivity, media)
-            assertEquals(
-                "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}",
-                projection.coverImage,
-            )
-            assertEquals(R.color.colorStateBlue, projection.statusColorResource)
-            assertEquals("Series Title", projection.title)
-            assertEquals(
-                String.format(
-                    Locale.getDefault(),
-                    "%s - %s",
-                    "2024",
-                    hostActivity.getString(R.string.text_anime_episodes, 12),
-                ),
-                projection.yearTypeText,
-            )
-            assertEquals(85, projection.renderModel.averageScore)
-            assertEquals(true, projection.hasMediaListEntry)
-            assertEquals(KeyUtil.CURRENT, projection.mediaListStatus)
-
             onNodeWithTag(MEDIA_SERIES_COVER_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_SERIES_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_SERIES_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-            var listStatusVisibility = View.GONE
-            runOnUiThread {
-                listStatusVisibility = hostActivity.findViewById<View>(R.id.rating_list_status).visibility
-            }
-            assertEquals(View.VISIBLE, listStatusVisibility)
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_releasing),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            val ratingDescription = listOf(
+                "${hostActivity.getString(R.string.title_score)} 85",
+                hostActivity.getString(R.string.text_item_not_in_favourites),
+                hostActivity.getString(EnumLabels.mediaListStatus(KeyUtil.CURRENT) ?: EnumLabels.unknown),
+            ).joinToString(", ")
+            onNodeWithContentDescription(ratingDescription, useUnmergedTree = true).assertIsDisplayed()
+            val statusStrip = onNodeWithTag(MEDIA_SERIES_STATUS_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .captureToImage()
+                .asAndroidBitmap()
+            val renderedStatusColor = statusStrip.getPixel(statusStrip.width / 2, statusStrip.height / 2)
+            statusStrip.recycle()
+            assertEquals(releaseStatusColor.get(), renderedStatusColor)
             onNodeWithText("Series Title").assertIsDisplayed()
-            onNodeWithText(projection.yearTypeText).assertIsDisplayed()
+            onNodeWithText("2024", substring = true).assertIsDisplayed()
+            onNodeWithText("12 Episodes", substring = true).assertIsDisplayed()
             onNodeWithTag(MEDIA_SERIES_CARD_TAG, useUnmergedTree = true).performClick()
             assertEquals(501L, clicked?.id)
             assertEquals(KeyUtil.ANIME, clicked?.renderModel?.mediaType)
@@ -106,7 +108,7 @@ class MediaSeriesGridComposeTest {
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
             val selectedSection = mutableStateOf(FavouriteGridSection.ANIME)
-            val media = MediaSeriesCardUiState.from(hostActivity, mediaFixture())
+            val media = MediaSeriesCardUiState.from(hostActivity, mediaFixture(), null)
             var clicked: MediaSeriesCardUiState? = null
             runOnUiThread {
                 installFavouriteGrid(hostActivity, selectedSection, media) { clicked = it }
@@ -143,14 +145,17 @@ class MediaSeriesGridComposeTest {
         activity: ProgressLayoutTestActivity,
         media: MediaBase,
         onMediaClick: (MediaSeriesCardUiState) -> Unit,
+        onStatusColor: (Int) -> Unit = {},
     ) {
         activity.setContentView(
             ComposeView(activity).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
                     AniTrendTheme {
+                        val statusColor = MaterialTheme.colorScheme.primary.toArgb()
+                        SideEffect { onStatusColor(statusColor) }
                         MediaSeriesGrid(
-                            items = listOf(MediaSeriesCardUiState.from(activity, media)),
+                            items = listOf(MediaSeriesCardUiState.from(activity, media, null)),
                             listState = rememberLazyGridState(),
                             onMediaClick = onMediaClick,
                             onMediaLongClick = {},

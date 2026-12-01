@@ -5,23 +5,26 @@ package com.mxt.anitrend.ui
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import androidx.test.espresso.Espresso
-import androidx.test.espresso.assertion.ViewAssertions
-import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.hamcrest.CoreMatchers
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mxt.anitrend.R
 import com.mxt.anitrend.domain.model.FuzzyDateRecord
 import com.mxt.anitrend.domain.model.MediaListItemUiModel
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
@@ -52,14 +55,9 @@ class MediaListGridComposeTest {
             }
             waitForIdle()
             onNodeWithText("Media List Title").assertIsDisplayed()
-            // Year/type and airing captions are native interop views
-            // (SeriesYearTypeTextView / AiringTextView) inside AndroidView, so
-            // Compose semantics cannot see their text: assert through the native
-            // tree, tolerating styled spans from htmlText.
-            Espresso.onView(ViewMatchers.withText(CoreMatchers.containsString("12 Episodes")))
-                .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
-            Espresso.onView(ViewMatchers.withText(CoreMatchers.containsString("Releasing")))
-                .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
+            // Metadata and airing labels are Compose text and expose semantics.
+            onNodeWithText("12 Episodes", substring = true).assertIsDisplayed()
+            onNodeWithText("Releasing", substring = true).assertIsDisplayed()
 
             runOnUiThread {
                 installMediaListGrid(hostActivity, KeyUtil.LIST_VIEW_STYLE_COMPACT_X1)
@@ -124,30 +122,89 @@ class MediaListGridComposeTest {
         }
     }
 
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun largeRtlCardsReserveSpaceForProgressMetadataAndRating() {
+        TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
+        for (style in listOf(KeyUtil.LIST_VIEW_STYLE_DEFAULT, KeyUtil.LIST_VIEW_STYLE_COMPACT_X1)) {
+            runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+                runOnUiThread {
+                    installMediaListGrid(
+                        activity = requireNotNull(activity),
+                        style = style,
+                        fontScale = 2f,
+                        layoutDirection = LayoutDirection.Rtl,
+                        item = mediaListItem().copy(
+                            progress = 500,
+                            mediaEpisodes = 500,
+                            mediaStatus = KeyUtil.FINISHED,
+                            canIncrement = false,
+                        ),
+                    )
+                }
+                waitForIdle()
+                val progress = onNodeWithTag(MEDIA_LIST_PROGRESS_CONTROL_TAG, useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                val rating = onNodeWithContentDescription(
+                    requireNotNull(activity).getString(R.string.title_score),
+                    substring = true,
+                    useUnmergedTree = true,
+                )
+                    .fetchSemanticsNode().boundsInRoot
+                val title = onNodeWithText("Media List Title", useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                val metadata = onNodeWithText("500 Episodes", substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "progress and rating must not overlap in style $style",
+                    progress.top >= rating.bottom || progress.bottom <= rating.top || progress.left >= rating.right || progress.right <= rating.left,
+                )
+                assertTrue(
+                    "progress must not obscure the title in style $style",
+                    progress.top >= title.bottom || progress.bottom <= title.top || progress.left >= title.right || progress.right <= title.left,
+                )
+                assertTrue(
+                    "rating must not obscure metadata in style $style",
+                    rating.top >= metadata.bottom || rating.bottom <= metadata.top || rating.left >= metadata.right || rating.right <= metadata.left,
+                )
+            }
+        }
+    }
+
     private fun installMediaListGrid(
         activity: ProgressLayoutTestActivity,
         style: Int,
         onIncrement: (MediaListItemUiModel) -> Unit = {},
         onOpenMedia: (MediaListItemUiModel) -> Unit = {},
         onOpenManage: (MediaListItemUiModel) -> Unit = {},
+        fontScale: Float = 1f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        item: MediaListItemUiModel = mediaListItem(),
     ) {
         activity.setContentView(
             ComposeView(activity).apply {
                 id = View.generateViewId()
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
-                    AniTrendTheme {
-                        MediaListGrid(
-                            items = listOf(mediaListItem()),
-                            style = style,
-                            modifier = Modifier.fillMaxSize(),
-                            listState = LazyGridState(),
-                            onIncrement = onIncrement,
-                            onIncrementBusy = {},
-                            onIncrementLimit = {},
-                            onOpenMedia = onOpenMedia,
-                            onOpenManage = onOpenManage,
-                        )
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density.density, fontScale = fontScale),
+                        LocalLayoutDirection provides layoutDirection,
+                    ) {
+                        AniTrendTheme {
+                            MediaListGrid(
+                                items = listOf(item),
+                                style = style,
+                                scoreFormat = null,
+                                modifier = Modifier.fillMaxSize(),
+                                listState = LazyGridState(),
+                                onIncrement = onIncrement,
+                                onIncrementBusy = {},
+                                onIncrementLimit = {},
+                                onOpenMedia = onOpenMedia,
+                                onOpenManage = onOpenManage,
+                            )
+                        }
                     }
                 }
             },

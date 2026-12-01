@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -32,8 +31,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.designsystem.aniTrendCondensedFontFamily
-import com.mxt.anitrend.ui.designsystem.aniTrendPlatformTextStyle
 
 @Composable
 internal fun MediaListNumericControl(
@@ -43,14 +40,13 @@ internal fun MediaListNumericControl(
     onValueChange: (TextFieldValue) -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val controlTextStyle =
         MaterialTheme.typography.bodyMedium.copy(
             color = MaterialTheme.colorScheme.onSurface,
-            fontFamily = aniTrendCondensedFontFamily,
-            platformStyle = aniTrendPlatformTextStyle,
             textAlign = TextAlign.Center,
         )
     Row(
@@ -60,15 +56,17 @@ internal fun MediaListNumericControl(
         StepperButton(
             contentDescription = stringResource(R.string.action_decrement),
             iconResource = R.drawable.ic_stepper_remove_24dp,
+            enabled = enabled,
             onClick = onDecrement,
         )
         BasicTextField(
             value = value,
+            enabled = enabled,
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
                 .widthIn(min = 72.dp)
-                .height(45.dp)
+                .height(48.dp)
                 .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
                 .padding(horizontal = 12.dp),
             singleLine = true,
@@ -88,11 +86,8 @@ internal fun MediaListNumericControl(
         if (maximumLabel != null) {
             Text(
                 text = maximumLabel,
-                modifier = Modifier.padding(horizontal = dimensionResource(R.dimen.lg_margin)),
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = aniTrendCondensedFontFamily,
-                    platformStyle = aniTrendPlatformTextStyle,
-                ),
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
@@ -100,6 +95,7 @@ internal fun MediaListNumericControl(
         }
         StepperButton(
             contentDescription = stringResource(R.string.action_increment),
+            enabled = enabled,
             iconResource = R.drawable.ic_stepper_add_24dp,
             onClick = onIncrement,
         )
@@ -110,10 +106,12 @@ internal fun MediaListNumericControl(
 private fun StepperButton(
     contentDescription: String,
     iconResource: Int,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.size(48.dp),
     ) {
         Icon(

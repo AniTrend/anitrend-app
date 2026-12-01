@@ -2,14 +2,13 @@
 
 package com.mxt.anitrend.widget
 
-import android.view.View
 import android.content.Context
-import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.text.Spanned
 import android.text.style.ClickableSpan
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.MutableState
@@ -23,6 +22,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,13 +33,8 @@ import com.mxt.anitrend.domain.model.FeedItemUiModel
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.feed.FeedItemLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
-import com.mxt.anitrend.util.DialogUtil
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.util.KeyUtil
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.slot
-import io.mockk.unmockkStatic
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -104,7 +100,11 @@ class FeedStatusRowComposeTest {
 
             var markdownView: RichMarkdownTextView? = null
             waitUntil("status Markdown view is composed", 5_000L) {
-                runOnUiThread { markdownView = activity.findViewById(R.id.widget_status_text) }
+                runOnUiThread {
+                    markdownView =
+                        findMarkdownTextViews(activity.findViewById(android.R.id.content))
+                            .firstOrNull { it.text.toString().contains("A status with bold text") }
+                }
                 markdownView != null
             }
             val markdown = requireNotNull(markdownView)
@@ -133,9 +133,8 @@ class FeedStatusRowComposeTest {
             onNodeWithContentDescription(activity.getString(R.string.dialog_title_delete_activity))
                 .assertIsDisplayed()
                 .assertIsEnabled()
-            var emptyBody: RichMarkdownTextView? = null
-            runOnUiThread { emptyBody = activity.findViewById(R.id.widget_status_text) }
-            assertEquals("No content available", requireNotNull(emptyBody).text.toString())
+            val emptyBody = findMarkdownTextViews(activity.findViewById(android.R.id.content)).first()
+            assertEquals("", emptyBody.text.toString())
 
             val favouriteDescription = activity.getString(R.string.description_favourite_action_add)
             val busyDescription = activity.getString(R.string.busy_please_wait)
@@ -155,43 +154,31 @@ class FeedStatusRowComposeTest {
     @OptIn(ExperimentalTestApi::class)
     fun deleteConfirmationCannotActAfterItsFeedLeavesTheComposeSnapshot() {
         val deletedFeedIds = CopyOnWriteArrayList<Long>()
-        val confirmation = slot<DialogInterface.OnClickListener>()
-        mockkStatic(DialogUtil::class)
-        try {
-            every { DialogUtil.createMessage(any(), any(), any(), capture(confirmation)) } returns Unit
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val activity = requireNotNull(activity)
+            val items = mutableStateOf(listOf(statusItem(id = 42L, canDelete = true)))
+            installStatusList(activity, items, onDeleteFeed = deletedFeedIds::add)
+            waitForIdle()
 
-            runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-                val activity = requireNotNull(activity)
-                val items = mutableStateOf(listOf(statusItem(id = 42L, canDelete = true)))
-                installStatusList(activity, items, onDeleteFeed = deletedFeedIds::add)
-                waitForIdle()
+            val deleteDescription = activity.getString(R.string.dialog_title_delete_activity)
+            val deleteLabel = activity.getString(R.string.Delete)
+            onNodeWithContentDescription(deleteDescription).performClick()
+            onNodeWithText(deleteLabel).assertIsDisplayed()
 
-                val deleteDescription = activity.getString(R.string.dialog_title_delete_activity)
-                onNodeWithContentDescription(deleteDescription).performClick()
-                val oldConfirmation = confirmation.captured
+            runOnUiThread { items.value = listOf(statusItem(id = 43L, canDelete = true)) }
+            waitForIdle()
+            onNodeWithText(deleteLabel).assertDoesNotExist()
 
-                runOnUiThread { items.value = listOf(statusItem(id = 43L, canDelete = true)) }
-                waitForIdle()
-                runOnUiThread {
-                    oldConfirmation.onClick(mockk(relaxed = true), DialogInterface.BUTTON_POSITIVE)
-                }
-                runOnIdle { assertTrue("stale confirmation cannot delete the removed status", deletedFeedIds.isEmpty()) }
-
-                onNodeWithContentDescription(deleteDescription).performClick()
-                runOnUiThread {
-                    confirmation.captured.onClick(mockk(relaxed = true), DialogInterface.BUTTON_POSITIVE)
-                }
-                runOnIdle { assertEquals(listOf(43L), deletedFeedIds.toList()) }
-            }
-        } finally {
-            unmockkStatic(DialogUtil::class)
+            onNodeWithContentDescription(deleteDescription).performClick()
+            onNodeWithText(deleteLabel).performClick()
+            runOnIdle { assertEquals(listOf(43L), deletedFeedIds.toList()) }
         }
     }
 
     @Test
     @OptIn(ExperimentalTestApi::class)
     fun messageListKeepsMarkdownIdentityLikesCommentsAndEditActions() {
-        val openedProfiles = CopyOnWriteArrayList<Pair<Int, Long>>()
+        val openedProfiles = CopyOnWriteArrayList<Long>()
         val likesFeedIds = CopyOnWriteArrayList<Long>()
         val commentedFeedIds = CopyOnWriteArrayList<Long>()
         val editedFeedIds = CopyOnWriteArrayList<Long>()
@@ -217,31 +204,47 @@ class FeedStatusRowComposeTest {
                     onOpenComments = { commentedFeedIds.add(it) },
                     onEdit = { editedFeedIds.add(it.id) },
                     onShowLikes = { likesFeedIds.add(it.id) },
-                    onOpenProfile = { target, userId -> openedProfiles.add(target.id to userId) },
+                    onOpenProfile = { _, userId -> openedProfiles.add(userId) },
                     onLongPressMedia = { _, _ -> false },
                 ),
             )
             waitForIdle()
 
-            val markdown = activity.findViewById<RichMarkdownTextView>(R.id.widget_status_text)
+            val markdown =
+                findMarkdownTextViews(activity.findViewById(android.R.id.content))
+                    .first { it.text.toString().contains("A message link") }
             assertEquals("A message link", markdown.text.toString())
             assertTrue((markdown.text as Spanned).getSpans(0, markdown.text.length, ClickableSpan::class.java).isNotEmpty())
-            assertEquals("Recipient", activity.findViewById<android.widget.TextView>(R.id.recipient_user_name).text.toString())
-            assertEquals("Sender", activity.findViewById<android.widget.TextView>(R.id.messenger_user_name).text.toString())
-            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.messenger_user_name).visibility)
+            onNodeWithText("Recipient").assertIsDisplayed()
+            onNodeWithText("Sender").assertIsDisplayed()
 
-            runOnUiThread {
-                activity.findViewById<View>(R.id.messenger_avatar).performClick()
-                activity.findViewById<View>(R.id.recipient_avatar).performClick()
-                activity.findViewById<View>(R.id.widget_users).performClick()
-                activity.findViewById<View>(R.id.widget_comment).performClick()
-                activity.findViewById<View>(R.id.widget_edit).performClick()
-            }
+            val senderIdentity = onNodeWithContentDescription(
+                activity.getString(R.string.description_comment_open_profile, "Sender"),
+            )
+            val recipientIdentity = onNodeWithContentDescription(
+                activity.getString(R.string.description_comment_open_profile, "Recipient"),
+            )
+            val senderAvatar = senderIdentity.fetchSemanticsNode().boundsInRoot.center
+            val recipientAvatar = recipientIdentity.fetchSemanticsNode().boundsInRoot.center
+            val senderName = onNodeWithText("Sender").fetchSemanticsNode().boundsInRoot.center
+            val recipientName = onNodeWithText("Recipient").fetchSemanticsNode().boundsInRoot.center
+            assertTrue(
+                "The visible sender name must stay with the sender profile target",
+                abs(senderName.x - senderAvatar.x) + abs(senderName.y - senderAvatar.y) <
+                    abs(senderName.x - recipientAvatar.x) + abs(senderName.y - recipientAvatar.y),
+            )
+            assertTrue(
+                "The visible recipient name must stay with the recipient profile target",
+                abs(recipientName.x - recipientAvatar.x) + abs(recipientName.y - recipientAvatar.y) <
+                    abs(recipientName.x - senderAvatar.x) + abs(recipientName.y - senderAvatar.y),
+            )
+            senderIdentity.performClick()
+            recipientIdentity.performClick()
+            onNodeWithTag("feed-message-likes").performClick()
+            onNodeWithTag("feed-message-comments").performClick()
+            onNodeWithTag("feed-message-edit").performClick()
             runOnIdle {
-                assertEquals(
-                    listOf(R.id.messenger_avatar to 11L, R.id.recipient_avatar to 12L),
-                    openedProfiles.toList(),
-                )
+                assertEquals(listOf(11L, 12L), openedProfiles.toList())
                 assertEquals(listOf(44L), likesFeedIds.toList())
                 assertEquals(listOf(44L), commentedFeedIds.toList())
                 assertEquals(listOf(44L), editedFeedIds.toList())
@@ -255,6 +258,7 @@ class FeedStatusRowComposeTest {
         onDeleteFeed: (Long) -> Unit = {},
         callbacks: FeedRowCallbacks? = null,
     ) {
+        val markwon = createPreviewMarkwon(activity)
         activity.installComposeContent {
             AniTrendTheme {
                 FeedItemLazyList(
@@ -270,9 +274,18 @@ class FeedStatusRowComposeTest {
                         onOpenProfile = { _, _ -> },
                         onLongPressMedia = { _, _ -> false },
                     ),
+                    markwon = markwon,
                     onLoadMore = {},
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+        }
+    }
+    private fun findMarkdownTextViews(parent: ViewGroup): List<RichMarkdownTextView> = buildList {
+        for (index in 0 until parent.childCount) {
+            when (val child = parent.getChildAt(index)) {
+                is RichMarkdownTextView -> add(child)
+                is ViewGroup -> addAll(findMarkdownTextViews(child))
             }
         }
     }

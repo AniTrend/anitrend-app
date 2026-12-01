@@ -9,14 +9,21 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mxt.anitrend.R
+import com.mxt.anitrend.model.entity.anilist.MediaList
+import com.mxt.anitrend.model.entity.anilist.meta.AiringSchedule
+import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
+import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.KeyUtil
 
 /**
  * Identity-keyed batch of latest-media models for one emission. Callers build a
@@ -33,6 +40,7 @@ internal class MediaItems(val value: List<MediaBase>)
 @Composable
 internal fun LatestMediaList(
     items: MediaItems,
+    scoreFormat: String?,
     modifier: Modifier = Modifier,
     listState: LazyGridState = rememberLazyGridState(),
     onMediaClick: (MediaBase) -> Unit,
@@ -56,7 +64,7 @@ internal fun LatestMediaList(
             contentType = { _, _ -> "media" },
         ) { _, media ->
             val context = LocalContext.current
-            val rowState = LatestMediaRowUiState.from(context, media)
+            val rowState = LatestMediaRowUiState.from(context, media, scoreFormat)
             Box(
                 modifier =
                 Modifier.padding(
@@ -78,9 +86,29 @@ internal fun LatestMediaList(
 @Preview(name = "Latest media list", showBackground = true)
 @Composable
 private fun LatestMediaListPreview() {
+    val context = LocalContext.current
+    val imageUrl = "android.resource://${context.packageName}/${R.drawable.reg_bg}"
+    val media = remember(imageUrl) {
+        MediaBase().apply {
+            id = 501L
+            type = KeyUtil.ANIME
+            format = KeyUtil.TV
+            status = KeyUtil.RELEASING
+            title = MediaTitle(null, null, null, "Bocchi the Rock!")
+            startDate = FuzzyDate(day = 1, month = 4, year = 2024)
+            averageScore = 87
+            coverImage = ImageBase(extraLarge = null, large = imageUrl, medium = null)
+            episodes = 12
+            nextAiringEpisode = AiringSchedule(timeUntilAiring = 4L * 24 * 60 * 60, episode = 8)
+            isFavourite = true
+            mediaListEntry = MediaList().apply { status = KeyUtil.CURRENT }
+        }
+    }
+
     AniTrendTheme {
         LatestMediaList(
-            items = MediaItems(emptyList()),
+            items = MediaItems(listOf(media)),
+            scoreFormat = null,
             onMediaClick = {},
             onMediaLongClick = {},
             onLoadMore = {},

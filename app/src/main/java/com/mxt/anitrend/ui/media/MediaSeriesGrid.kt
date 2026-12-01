@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCard
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCardUiState
@@ -26,7 +27,11 @@ internal fun MediaSeriesGrid(
 ) {
     LazyGridLoadMoreEffect(listState, onLoadMore)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(integerResource(columnsResource)),
+        columns = if (integerResource(columnsResource) == 1) {
+            GridCells.Fixed(1)
+        } else {
+            GridCells.Adaptive(148.dp)
+        },
         modifier = modifier.fillMaxSize(),
         state = listState,
     ) {

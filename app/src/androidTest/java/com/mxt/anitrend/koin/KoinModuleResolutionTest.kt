@@ -1,5 +1,6 @@
 package com.mxt.anitrend.koin
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkerParameters
 import io.mockk.mockk
@@ -31,6 +32,7 @@ class KoinModuleResolutionTest {
             modules(appModules)
         }.checkModules {
             withInstance(workerParameters)
+            withInstance(SavedStateHandle())
         }
     }
 }

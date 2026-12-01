@@ -83,7 +83,7 @@ class MediaListViewModelImmutableStateTest {
 
     @Test
     fun `success state exposes immutable domain snapshots only`() = runTest(testDispatcher) {
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
         doReturn(Result.success(collectionResult(entry))).`when`(browseRepository).getMediaListCollection(
             userId = 42L,
             userName = null,
@@ -104,8 +104,9 @@ class MediaListViewModelImmutableStateTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
@@ -123,7 +124,7 @@ class MediaListViewModelImmutableStateTest {
 
     @Test
     fun `previously emitted snapshot is not mutated by later store upserts`() = runTest(testDispatcher) {
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
         doReturn(Result.success(collectionResult(entry))).`when`(browseRepository).getMediaListCollection(
             userId = 42L,
             userName = null,
@@ -144,8 +145,9 @@ class MediaListViewModelImmutableStateTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
@@ -157,9 +159,8 @@ class MediaListViewModelImmutableStateTest {
 
         mediaListStore.apply(
             MediaListStoreChange.EntryUpserted(
-                aMediaList(id = 1L, mediaId = 100L, progress = 9).toMediaListRecord(
+                aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 9).toMediaListRecord(
                     revision = 2L,
-                    ownerUserId = 42L,
                     ownerUserName = "max",
                 ),
             ),
@@ -187,6 +188,8 @@ class MediaListViewModelImmutableStateTest {
     )
 
     private fun collectionResult(vararg entries: MediaList): MediaListCollectionPageResult = MediaListCollectionPageResult(
-        entries = entries.map { it.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max") },
+        entries = entries.map { it.toMediaListRecord(revision = 1L, ownerUserName = "max") },
+        ownerUserId = 42L,
+        ownerUserName = "max",
     )
 }

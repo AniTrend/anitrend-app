@@ -62,10 +62,10 @@ open class AiringListFragment : MediaListFragment() {
                 airingListViewModel.state.collect { state ->
                     when (state) {
                         is AiringListViewModel.UiState.Loading -> {
-                            // Loading is handled by swipeRefreshLayout in the base class
+                            // Compose renders initial loading; the refresh host keeps loaded rows visible.
                         }
                         is AiringListViewModel.UiState.Success -> {
-                            handleSuccess(state)
+                            state.pageInfo?.let(pageState::setPageInfo)
                         }
                         is AiringListViewModel.UiState.Error -> {
                             showError(state.message)
@@ -88,14 +88,17 @@ open class AiringListFragment : MediaListFragment() {
             } else {
                 KeyUtil.MEDIA_ID + settings.sortOrder
             }
-        val scoreFormat: ScoreFormat? =
-            runCatching { ScoreFormat.valueOf(currentUser.mediaListOptions.scoreFormat) }.getOrNull()
+        val scoreFormatValue = currentUser.mediaListOptions.scoreFormat.takeIf { settings.isAuthenticated }
+        val scoreFormat: ScoreFormat? = scoreFormatValue?.let {
+            runCatching { ScoreFormat.valueOf(it) }.getOrNull()
+        }
         airingListViewModel.load(
             type = MediaType.ANIME,
             userId = userId.toInt(),
             sort = sortString,
             statusIn = statusIn,
             scoreFormat = scoreFormat,
+            scoreFormatValue = scoreFormatValue,
         )
     }
 
@@ -112,17 +115,6 @@ open class AiringListFragment : MediaListFragment() {
             record.id == item.id || record.mediaId == item.mediaId
         } ?: return
         dispatchIncrement(entry)
-    }
-
-    private fun handleSuccess(state: AiringListViewModel.UiState.Success) {
-        // Rows and entries arrive through the inherited display collector as one
-        // snapshot; this handler only owns page info and the surface decision.
-        state.pageInfo?.let(pageState::setPageInfo)
-        if (state.renderedItems.isNotEmpty()) {
-            updateUI()
-        } else {
-            showEmpty(getString(com.mxt.anitrend.R.string.layout_empty_response))
-        }
     }
 
     override fun onSharedPreferenceChanged(

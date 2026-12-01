@@ -1,6 +1,5 @@
 package com.mxt.anitrend.ui.navigation
 
-import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.StringRes
@@ -13,10 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,8 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
+
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,12 +45,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.bumptech.glide.Glide
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.image.HeaderImageView
+import com.mxt.anitrend.ui.designsystem.ArtworkColors
 import com.mxt.anitrend.ui.profile.AvatarIndicator
 import com.mxt.anitrend.ui.profile.AvatarIndicatorState
+import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.util.KeyUtil
 
 internal data class MainNavigationDrawerState(
@@ -195,69 +194,47 @@ private fun DrawerHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(headerHeight)
+            .heightIn(min = headerHeight)
             .clickable(role = Role.Button, onClick = onHeaderClick)
             .semantics { contentDescription = headerDescription }
             .testTag(MAIN_NAV_DRAWER_HEADER_TAG),
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                HeaderImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setImageResource(R.drawable.reg_bg)
-                }
-            },
-            update = { imageView ->
-                if (imageView.tag != state.bannerImageUrl) {
-                    if (state.bannerImageUrl == null) {
-                        Glide.with(imageView).clear(imageView)
-                        imageView.setImageResource(R.drawable.reg_bg)
-                    } else {
-                        imageView.setImage(state.bannerImageUrl)
-                    }
-                    imageView.tag = state.bannerImageUrl
-                }
-            },
+        AniTrendImage(
+            model = state.bannerImageUrl?.takeIf(String::isNotBlank) ?: R.drawable.reg_bg,
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+            errorResource = R.drawable.reg_bg,
         )
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, colorResource(R.color.colorGradientShadowEnd)),
+                        colors = listOf(Color.Transparent, ArtworkColors.scrim),
                     ),
                 ),
-        )
-        AvatarIndicator(
-            state = state.avatarIndicatorState,
-            onAvatarClick = onAvatarClick,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = dimensionResource(R.dimen.xl_margin))
-                .offset(y = (-12).dp),
         )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(
-                    start = dimensionResource(R.dimen.xl_margin),
-                    bottom = dimensionResource(R.dimen.xl_margin),
-                ),
+                .statusBarsPadding()
+                .padding(dimensionResource(R.dimen.xl_margin)),
         ) {
+            AvatarIndicator(
+                state = state.avatarIndicatorState,
+                onAvatarClick = onAvatarClick,
+            )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = state.headerTitle ?: stringResource(R.string.app_name),
-                color = Color.White,
+                color = ArtworkColors.foreground,
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.app_provider),
-                color = Color.White,
+                color = ArtworkColors.foreground,
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -358,9 +335,9 @@ private fun DrawerActionItem(
                 text = trailingText,
                 modifier = Modifier
                     .padding(end = 8.dp)
-                    .background(colorResource(R.color.colorDarker), CircleShape)
+                    .background(MaterialTheme.colorScheme.inverseSurface, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.inverseOnSurface,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
             )

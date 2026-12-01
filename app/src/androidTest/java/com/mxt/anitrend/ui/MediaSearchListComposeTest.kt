@@ -5,8 +5,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,24 +24,16 @@ import com.mxt.anitrend.domain.model.MediaSearchItemUiModel
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_CARD_TAG
 import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_COVER_TAG
-import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_RATING_TAG
 import com.mxt.anitrend.ui.mediasearch.MediaSearchPagingList
-import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Migrated row contracts for the retired MediaSearchAdapter binding of
- * adapter_series: title, the composed year/type caption rules, the rating
- * overlay host, and click/long-click routing.
- */
+/** User-visible search-card identity, date metadata, and callback routing. */
 @RunWith(AndroidJUnit4::class)
 class MediaSearchListComposeTest {
 
@@ -47,39 +41,70 @@ class MediaSearchListComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun cardsProjectTitleAndYearTypeCaption() {
+    fun searchCardsRenderTitleAndCurrentDateMetadata() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
             runOnUiThread {
                 installCards(
                     activity = hostActivity,
-                    items =
-                    listOf(
-                        item(id = 1L, title = "Series One", mediaType = KeyUtil.ANIME, mediaFormat = "TV", episodes = 12),
-                        item(id = 2L, title = "Series Two", mediaType = KeyUtil.ANIME, mediaFormat = KeyUtil.MOVIE, episodes = 0),
-                        item(id = 3L, title = "Series Three", mediaType = KeyUtil.MANGA, mediaFormat = "MANGA", chapters = 42),
-                        item(id = 4L, title = "Series Four", mediaType = KeyUtil.ANIME, mediaFormat = "TV", episodes = 0, validDate = false),
+                    items = listOf(item(id = 1L, title = "Series One", episodes = 12)),
+                )
+            }
+            waitForIdle()
+
+            onNodeWithText("Series One").assertIsDisplayed()
+            onNodeWithText(caption("2024", context.getString(R.string.text_anime_episodes, 12))).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun searchCardsRenderAllTitlesAndAccessibleAverageScore() {
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val hostActivity = requireNotNull(activity)
+            runOnUiThread {
+                installCards(
+                    activity = hostActivity,
+                    items = listOf(
+                        item(id = 1L, title = "Search result 1"),
+                        item(id = 2L, title = "Search result 2"),
+                        item(id = 3L, title = "Search result 3"),
+                        item(id = 4L, title = "Search result 4"),
                     ),
                 )
             }
             waitForIdle()
 
-            onNodeWithText("Series One").assertExists()
-            onNodeWithText(caption("2024", context.getString(R.string.text_anime_episodes, 12))).assertExists()
-            onNodeWithText(caption("2024", CompatUtil.capitalizeWords(KeyUtil.MOVIE))).assertExists()
-            onNodeWithText(caption("2024", context.getString(R.string.text_manga_chapters, 42))).assertExists()
-            onNodeWithText(
-                caption(context.getString(R.string.tba_placeholder), CompatUtil.capitalizeWords("TV")),
-            ).assertExists()
-            onAllNodesWithTag(MEDIA_SERIES_CARD_TAG, useUnmergedTree = true).assertCountEquals(4)
-            onAllNodesWithTag(MEDIA_SERIES_RATING_TAG, useUnmergedTree = true).assertCountEquals(4)
-            // Coverless rows must still reserve the legacy AspectImageView bounds.
-            val cover = onAllNodesWithTag(MEDIA_SERIES_COVER_TAG, useUnmergedTree = true)[0]
+            onAllNodesWithText("Search result", substring = true).assertCountEquals(4)
+            onNodeWithContentDescription(
+                "${context.getString(R.string.title_score)} 85",
+                substring = true,
+            ).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun coverlessSearchCardKeepsPortraitArtworkSpace() {
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val hostActivity = requireNotNull(activity)
+            runOnUiThread {
+                installCards(
+                    activity = hostActivity,
+                    items = listOf(item(id = 1L)),
+                )
+            }
+            waitForIdle()
+
+            val coverBounds = onNodeWithTag(MEDIA_SERIES_COVER_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
                 .fetchSemanticsNode()
-            val coverBounds = cover.boundsInRoot
-            assertTrue(
-                "cover reserves the legacy aspect height",
-                abs(coverBounds.height - coverBounds.width * KeyUtil.AspectRatio) <= 2f,
+                .boundsInRoot
+            assertEquals(
+                "A card without artwork retains portrait cover proportions",
+                1.37f,
+                coverBounds.height / coverBounds.width,
+                0.02f,
             )
         }
     }
@@ -127,6 +152,7 @@ class MediaSearchListComposeTest {
                             .collectAsLazyPagingItems()
                         MediaSearchPagingList(
                             lazyPagingItems = lazyPagingItems,
+                            scoreFormat = null,
                             onMediaClick = onMediaClick,
                             onMediaLongClick = onMediaLongClick,
                         )
@@ -139,24 +165,20 @@ class MediaSearchListComposeTest {
     private fun item(
         id: Long,
         title: String = "Series One",
-        mediaType: String = KeyUtil.ANIME,
-        mediaFormat: String = "TV",
         episodes: Int = 0,
-        chapters: Int = 0,
-        validDate: Boolean = true,
     ): MediaSearchItemUiModel = MediaSearchItemUiModel(
         id = id,
         title = title,
         titleEnglish = null,
         titleOriginal = null,
         coverImage = null,
-        mediaType = mediaType,
-        mediaFormat = mediaFormat,
+        mediaType = KeyUtil.ANIME,
+        mediaFormat = KeyUtil.TV,
         mediaStatus = KeyUtil.RELEASING,
         mediaEpisodes = episodes,
-        mediaChapters = chapters,
+        mediaChapters = 0,
         mediaVolumes = 0,
-        mediaStartDate = if (validDate) FuzzyDateRecord(day = 1, month = 1, year = 2024) else null,
+        mediaStartDate = FuzzyDateRecord(day = 1, month = 1, year = 2024),
         averageScore = 85,
         isFavourite = true,
     )

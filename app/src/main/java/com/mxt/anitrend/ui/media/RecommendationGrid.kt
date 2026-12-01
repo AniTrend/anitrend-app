@@ -8,26 +8,26 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
-import com.mxt.anitrend.R
-import com.mxt.anitrend.ui.paging.LoadStateFooter
-import com.mxt.anitrend.ui.paging.LoadStateFooterUiState
 import com.mxt.anitrend.domain.model.RecommendationItemUiModel
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCard
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCardUiState
+import com.mxt.anitrend.ui.paging.LoadStateFooter
+import com.mxt.anitrend.ui.paging.LoadStateFooterUiState
 
 @Composable
 internal fun RecommendationGrid(
     items: LazyPagingItems<RecommendationItemUiModel>,
+    scoreFormat: String?,
     modifier: Modifier = Modifier,
     listState: LazyGridState = rememberLazyGridState(),
     onOpenMedia: (RecommendationItemUiModel) -> Unit,
     onLongPressMedia: (RecommendationItemUiModel) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(integerResource(R.integer.grid_giphy_x3)),
+        columns = GridCells.Adaptive(148.dp),
         state = listState,
         modifier = modifier.fillMaxSize(),
     ) {
@@ -38,7 +38,7 @@ internal fun RecommendationGrid(
         ) { index ->
             items[index]?.let { item ->
                 MediaSeriesCard(
-                    state = MediaSeriesCardUiState.from(LocalContext.current, item),
+                    state = MediaSeriesCardUiState.from(LocalContext.current, item, scoreFormat),
                     onMediaClick = { onOpenMedia(item) },
                     onMediaLongClick = { onLongPressMedia(item) },
                 )

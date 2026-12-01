@@ -91,6 +91,7 @@ class MediaListViewModelStoreObservationTest {
         val entries = listOf(
             aMediaListRecord(
                 id = 1L,
+                ownerUserId = 42L,
                 mediaId = 100L,
                 media = MediaSummaryRecord(
                     id = 100L,
@@ -109,6 +110,7 @@ class MediaListViewModelStoreObservationTest {
             ),
             aMediaListRecord(
                 id = 2L,
+                ownerUserId = 42L,
                 mediaId = 200L,
                 media = MediaSummaryRecord(
                     id = 200L,
@@ -126,7 +128,7 @@ class MediaListViewModelStoreObservationTest {
                 ),
             ),
         )
-        doReturn(Result.success(MediaListCollectionPageResult(entries)))
+        doReturn(Result.success(MediaListCollectionPageResult(entries = entries, ownerUserId = 42L)))
             .`when`(browseRepository)
             .getMediaListCollection(
                 userId = 42L,
@@ -157,6 +159,7 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
                 entries = entries,
                 pageInfo = null,
@@ -165,6 +168,7 @@ class MediaListViewModelStoreObservationTest {
         advanceUntilIdle()
 
         assertEquals(2, viewModel.display.value?.rows.orEmpty().size)
+        assertEquals(ScoreFormat.POINT_100.name, viewModel.display.value?.scoreFormat)
         viewModel.onSearchQueryChanged(" preferred name ")
         advanceUntilIdle()
         assertEquals(listOf(1L), viewModel.display.value?.rows.orEmpty().map { it.id })
@@ -207,9 +211,9 @@ class MediaListViewModelStoreObservationTest {
             siteUrl = null,
         )
 
-        val anchor = aMediaListRecord(id = 1L, mediaId = 100L, media = summary(100L, "Anchor Title"))
-        val neighbour = aMediaListRecord(id = 2L, mediaId = 200L, media = summary(200L, "Neighbour Title"))
-        doReturn(Result.success(MediaListCollectionPageResult(listOf(anchor, neighbour))))
+        val anchor = aMediaListRecord(id = 1L, ownerUserId = 42L, mediaId = 100L, media = summary(100L, "Anchor Title"))
+        val neighbour = aMediaListRecord(id = 2L, ownerUserId = 42L, mediaId = 200L, media = summary(200L, "Neighbour Title"))
+        doReturn(Result.success(MediaListCollectionPageResult(entries = listOf(anchor, neighbour), ownerUserId = 42L)))
             .`when`(browseRepository)
             .getMediaListCollection(
                 userId = 42L,
@@ -244,6 +248,7 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
                 entries = listOf(anchor, neighbour),
                 pageInfo = null,
@@ -258,6 +263,7 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 2L,
                 entries = listOf(neighbour, anchor),
                 pageInfo = null,
@@ -272,6 +278,7 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 3L,
                 entries = listOf(anchor),
                 pageInfo = null,
@@ -316,8 +323,9 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
@@ -344,7 +352,7 @@ class MediaListViewModelStoreObservationTest {
 
     @Test
     fun `success state exposes store pageInfo as immutable PageInfoRecord`() = runTest(testDispatcher) {
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
         val pageInfo = PageInfoRecord(
             currentPage = 1,
             lastPage = 2,
@@ -381,8 +389,9 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = pageInfo,
             ),
         )
@@ -399,8 +408,8 @@ class MediaListViewModelStoreObservationTest {
 
     @Test
     fun `entry upsert updates rendered state without repository mutation events`() = runTest(testDispatcher) {
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
-        val updatedEntry = aMediaList(id = 1L, mediaId = 100L, progress = 9)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
+        val updatedEntry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 9)
         doReturn(Result.success(collectionResult(entry))).`when`(browseRepository).getMediaListCollection(
             userId = 42L,
             userName = null,
@@ -429,14 +438,15 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
         mediaListStore.apply(
             MediaListStoreChange.EntryUpserted(
-                updatedEntry.toMediaListRecord(revision = 2L, ownerUserId = 42L, ownerUserName = "max"),
+                updatedEntry.toMediaListRecord(revision = 2L, ownerUserName = "max"),
             ),
         )
         advanceUntilIdle()
@@ -449,7 +459,7 @@ class MediaListViewModelStoreObservationTest {
 
     @Test
     fun `entry delete and status changes update query membership from store`() = runTest(testDispatcher) {
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
         doReturn(Result.success(collectionResult(entry))).`when`(browseRepository).getMediaListCollection(
             userId = 42L,
             userName = null,
@@ -478,16 +488,16 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
-                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 1L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
         mediaListStore.apply(
             MediaListStoreChange.EntryUpserted(
-                aMediaList(id = 1L, mediaId = 100L, status = KeyUtil.COMPLETED, progress = 5).toMediaListRecord(
+                aMediaList(id = 1L, userId = 42L, mediaId = 100L, status = KeyUtil.COMPLETED, progress = 5).toMediaListRecord(
                     revision = 2L,
-                    ownerUserId = 42L,
                     ownerUserName = "max",
                 ),
             ),
@@ -499,9 +509,8 @@ class MediaListViewModelStoreObservationTest {
 
         mediaListStore.apply(
             MediaListStoreChange.EntryUpserted(
-                aMediaList(id = 1L, mediaId = 100L, status = KeyUtil.CURRENT, progress = 5).toMediaListRecord(
+                aMediaList(id = 1L, userId = 42L, mediaId = 100L, status = KeyUtil.CURRENT, progress = 5).toMediaListRecord(
                     revision = 3L,
-                    ownerUserId = 42L,
                     ownerUserName = "max",
                 ),
             ),
@@ -514,6 +523,7 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.EntryDeleted(
                 entryId = 1L,
+                ownerUserId = 42L,
                 mediaId = 100L,
                 revision = 4L,
             ),
@@ -532,7 +542,7 @@ class MediaListViewModelStoreObservationTest {
         val firstStarted = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
         val secondStarted = CountDownLatch(1)
-        val entry = aMediaList(id = 1L, mediaId = 100L, progress = 5)
+        val entry = aMediaList(id = 1L, userId = 42L, mediaId = 100L, progress = 5)
 
         doReturn(KeyUtil.PROGRESS).`when`(settings).mediaListSort
         doReturn(KeyUtil.DESC).`when`(settings).sortOrder
@@ -594,8 +604,9 @@ class MediaListViewModelStoreObservationTest {
         mediaListStore.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 2L,
-                entries = listOf(entry.toMediaListRecord(revision = 2L, ownerUserId = 42L, ownerUserName = "max")),
+                entries = listOf(entry.toMediaListRecord(revision = 2L, ownerUserName = "max")),
                 pageInfo = null,
             ),
         )
@@ -629,7 +640,9 @@ class MediaListViewModelStoreObservationTest {
     }
 
     private fun collectionResult(vararg entries: MediaList): MediaListCollectionPageResult = MediaListCollectionPageResult(
-        entries = entries.map { it.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max") },
+        entries = entries.map { it.toMediaListRecord(revision = 1L, ownerUserName = "max") },
+        ownerUserId = 42L,
+        ownerUserName = "max",
     )
 
     private fun mediaListEntity(
@@ -638,6 +651,7 @@ class MediaListViewModelStoreObservationTest {
         progress: Int,
     ): MediaList = MediaList().apply {
         this.id = id
+        this.userId = 42L
         this.mediaId = mediaId
         this.status = KeyUtil.CURRENT
         this.progress = progress

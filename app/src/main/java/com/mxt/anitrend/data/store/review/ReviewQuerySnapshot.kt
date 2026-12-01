@@ -33,6 +33,25 @@ data class ReviewQuerySnapshot(
     val staleSinceRevision: Long? = null,
     val lastUpdatedAtMillis: Long,
 ) {
+    /**
+     * Number of reviews the last loaded server page added beyond the query's
+     * preceding canonical rows. The projection uses this to restore the
+     * productive-append gate without retaining review entities in a ViewModel.
+     */
+    internal val lastPageAddedReviewCount: Int
+        get() {
+            val lastPage = loadedPages.maxOrNull() ?: return 0
+            if (lastPage == 1) return orderedReviewIds.size
+
+            val earlierReviewIds = HashSet<Long>()
+            earlierReviewIds.addAll(prependedReviewIds)
+            earlierReviewIds.addAll(appendedReviewIds)
+            pageReviewIds.forEach { (page, reviewIds) ->
+                if (page < lastPage) earlierReviewIds.addAll(reviewIds)
+            }
+            return pageReviewIds[lastPage].orEmpty().count { reviewId -> reviewId !in earlierReviewIds }
+        }
+
     val orderedReviewIds: List<Long>
         get() = (
             prependedReviewIds +

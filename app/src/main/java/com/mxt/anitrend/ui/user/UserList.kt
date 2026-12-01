@@ -9,12 +9,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.widget.FollowStateWidget
 import com.mxt.anitrend.model.entity.base.UserBase
 
 /** Stateless responsive list host for user rows. Paging and state remain with each owner. */
@@ -27,10 +25,6 @@ internal fun UserList(
     onUserClick: (Long) -> Unit,
     onToggleFollow: (Long) -> Unit,
 ) {
-    val followListener = remember(onToggleFollow) {
-        FollowStateWidget.Listener(onToggleFollow)
-    }
-
     LazyVerticalGrid(
         columns = GridCells.Fixed(integerResource(R.integer.single_list_x1)),
         modifier = modifier.fillMaxSize(),
@@ -44,7 +38,7 @@ internal fun UserList(
                 UserRow(
                     state = item,
                     currentUser = currentUser,
-                    followListener = followListener,
+                    onToggleFollow = onToggleFollow,
                     onClick = { onUserClick(item.model.id) },
                 )
             }

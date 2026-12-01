@@ -7,6 +7,7 @@
         android:orderInCategory="100"
         android:icon="@drawable/ic_notifications_none_white_24dp"
         android:title="@string/menu_title_notifications"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always" />
 
     <item
@@ -14,6 +15,7 @@
         android:orderInCategory="101"
         android:icon="@drawable/ic_mail_outline_white_24dp"
         android:title="@string/menu_title_messages"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="ifRoom" />
 
     <item
@@ -21,6 +23,7 @@
         android:orderInCategory="102"
         android:title="@string/series_share"
         android:icon="@drawable/ic_share_white_24dp"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always"/>
 
     <!-- Current-user only: visibility is gated in ProfileFragment so it never
@@ -30,6 +33,7 @@
         android:orderInCategory="103"
         android:title="@string/title_activity_settings"
         android:icon="@drawable/ic_build_grey_600_24dp"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="never" />
 
 </menu>

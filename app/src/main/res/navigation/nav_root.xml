@@ -2,7 +2,7 @@
 <navigation xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/nav_root"
-    app:startDestination="@id/animeFragment">
+    app:startDestination="@id/navigationAnchorFragment">
 
     <!--
         Keep migrated application destinations direct children of the primary
@@ -12,6 +12,10 @@
         source, but its root destinations are registered here for one-host
         navigation and restoration.
     -->
+    <fragment
+        android:id="@+id/navigationAnchorFragment"
+        android:name="com.mxt.anitrend.navigation.NavigationAnchorFragment" />
+
     <fragment
         android:id="@+id/mediaBrowseFragment"
         android:name="com.mxt.anitrend.view.fragment.list.MediaBrowseFragment"
@@ -138,12 +142,12 @@
         android:label="@string/title_activity_settings">
 
         <action
-            android:id="@+id/action_settings_hub_to_account"
+            android:id="@+id/action_settings_hub_to_anilist"
             app:destination="@id/accountSettingsFragment" />
 
         <action
-            android:id="@+id/action_settings_hub_to_customize"
-            app:destination="@id/customizeSettingsFragment" />
+            android:id="@+id/action_settings_hub_to_appearance"
+            app:destination="@id/appearanceSettingsFragment" />
 
         <action
             android:id="@+id/action_settings_hub_to_category"
@@ -153,12 +157,12 @@
     <fragment
         android:id="@+id/accountSettingsFragment"
         android:name="com.mxt.anitrend.view.fragment.settings.AccountSettingsFragment"
-        android:label="@string/pref_header_account" />
+        android:label="@string/label_onboarding_anilist" />
 
     <fragment
-        android:id="@+id/customizeSettingsFragment"
-        android:name="com.mxt.anitrend.view.fragment.settings.CustomizeSettingsFragment"
-        android:label="@string/pref_header_customize" />
+        android:id="@+id/appearanceSettingsFragment"
+        android:name="com.mxt.anitrend.view.fragment.settings.AppearanceSettingsFragment"
+        android:label="@string/pref_header_appearance" />
 
     <fragment
         android:id="@+id/settingsCategoryFragment"
@@ -171,6 +175,9 @@
             app:argType="string" />
     </fragment>
 
+    <action android:id="@+id/action_global_accountSettingsFragment" app:destination="@id/accountSettingsFragment" />
+    <action android:id="@+id/action_global_appearanceSettingsFragment" app:destination="@id/appearanceSettingsFragment" />
+    <action android:id="@+id/action_global_settingsCategoryFragment" app:destination="@id/settingsCategoryFragment" />
     <action android:id="@+id/action_global_aboutFragment" app:destination="@id/aboutFragment" />
     <action android:id="@+id/action_global_changelogFragment" app:destination="@id/changelogFragment" />
     <action android:id="@+id/action_global_loggingFragment" app:destination="@id/loggingFragment" />

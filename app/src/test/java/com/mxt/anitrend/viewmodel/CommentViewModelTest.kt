@@ -1,5 +1,8 @@
 package com.mxt.anitrend.viewmodel
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.SavedStateHandle
 import com.mxt.anitrend.data.mapper.toFeedRecord
 import com.mxt.anitrend.data.mapper.toFeedReplyRecord
 import com.mxt.anitrend.data.store.feed.FeedStoreChange
@@ -24,6 +27,9 @@ import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.repository.BaseRepository
 import com.mxt.anitrend.repository.FeedDetailResult
+import com.mxt.anitrend.ui.composer.ComposerError
+import io.wax911.emojify.EmojiManager
+import com.mxt.anitrend.fixture.EmojiFixtures
 import com.mxt.anitrend.repository.FeedRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +63,16 @@ class CommentViewModelTest {
     private lateinit var baseRepository: BaseRepository
     private lateinit var store: InMemoryFeedStore
     private lateinit var registry: DefaultMutationRegistry
+    private lateinit var applicationScope: CoroutineScope
+    private lateinit var mutationExecutor: DefaultMutationExecutor
+    private lateinit var toggleLikeInteractor: ToggleLikeInteractor
+    private lateinit var saveReplyInteractor: SaveReplyInteractor
+    private lateinit var deleteReplyInteractor: DeleteReplyInteractor
+    private lateinit var deleteFeedInteractor: DeleteFeedInteractor
+    private lateinit var saveFeedInteractor: SaveFeedInteractor
+    private lateinit var requestSequence: RequestSequence
+    private lateinit var savedStateHandle: SavedStateHandle
+    private lateinit var emojiManager: EmojiManager
     private lateinit var viewModel: CommentViewModel
 
     @Before
@@ -66,20 +82,23 @@ class CommentViewModelTest {
         baseRepository = mock(BaseRepository::class.java)
         store = InMemoryFeedStore()
         registry = DefaultMutationRegistry()
-
-        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
-        val mutationExecutor = DefaultMutationExecutor(applicationScope = applicationScope, keyedMutex = KeyedMutex(applicationScope), mutationRegistry = registry, operationIdGenerator = DefaultOperationIdGenerator(), sessionEpoch = SessionEpoch())
-        viewModel = CommentViewModel(
-            feedStore = store,
-            feedRepository = feedRepository,
+        applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        mutationExecutor = DefaultMutationExecutor(
+            applicationScope = applicationScope,
+            keyedMutex = KeyedMutex(applicationScope),
             mutationRegistry = registry,
-            toggleLikeInteractor = ToggleLikeInteractor(baseRepository, mutationExecutor, store, RequestSequence()),
-            saveReplyInteractor = SaveReplyInteractor(feedRepository, mutationExecutor, store, RequestSequence()),
-            deleteReplyInteractor = DeleteReplyInteractor(feedRepository, mutationExecutor, store, RequestSequence()),
-            deleteFeedInteractor = DeleteFeedInteractor(feedRepository, mutationExecutor, store, RequestSequence()),
-            saveFeedInteractor = SaveFeedInteractor(feedRepository, mutationExecutor, store, RequestSequence()),
-            requestSequence = RequestSequence(),
+            operationIdGenerator = DefaultOperationIdGenerator(),
+            sessionEpoch = SessionEpoch(),
         )
+        toggleLikeInteractor = ToggleLikeInteractor(baseRepository, mutationExecutor, store, RequestSequence())
+        saveReplyInteractor = SaveReplyInteractor(feedRepository, mutationExecutor, store, RequestSequence())
+        deleteReplyInteractor = DeleteReplyInteractor(feedRepository, mutationExecutor, store, RequestSequence())
+        deleteFeedInteractor = DeleteFeedInteractor(feedRepository, mutationExecutor, store, RequestSequence())
+        saveFeedInteractor = SaveFeedInteractor(feedRepository, mutationExecutor, store, RequestSequence())
+        requestSequence = RequestSequence()
+        savedStateHandle = SavedStateHandle()
+        emojiManager = EmojiFixtures.managerWithoutEmojiEntries()
+        viewModel = createViewModel(savedStateHandle)
     }
 
     @After
@@ -406,6 +425,85 @@ class CommentViewModelTest {
         assertNull(viewModel.state.value.errorMessage)
         collector.cancel()
     }
+
+    @Test
+    fun `restored thread draft keeps parent identity mode and selection`() {
+        viewModel.beginReply(feedId = 71L, replyTo = "Parent")
+        viewModel.onComposerValueChange(TextFieldValue("reply draft", selection = TextRange(2, 7)))
+
+        val restored = createViewModel(savedStateHandle)
+        restored.beginReply(feedId = 71L, replyTo = "Different parent")
+
+        val draft = restored.composerState.value
+        assertEquals(CommentViewModel.ComposerMode.Reply, draft.mode)
+        assertEquals(71L, draft.feedId)
+        assertEquals("Parent", draft.replyTo)
+        assertEquals("reply draft", draft.value.text)
+        assertEquals(TextRange(2, 7), draft.value.selection)
+    }
+
+    @Test
+    fun `failed reply save retains draft parent mode and selection`() = runTest {
+        val collector = backgroundScope.launch { viewModel.state.collect {} }
+        stubDetailLoad(feed(1L, replyCount = 0), emptyList())
+        viewModel.load(1L)
+        advanceUntilIdle()
+        doReturn(Result.failure<FeedReply>(IllegalStateException("Offline")))
+            .`when`(feedRepository)
+            .saveActivityReply(null, 1L, "draft", false, false, 1L)
+        viewModel.beginReply(feedId = 1L, replyTo = "Parent")
+        viewModel.onComposerValueChange(TextFieldValue("draft", selection = TextRange(2)))
+
+        viewModel.submitComposer()
+        advanceUntilIdle()
+
+        val draft = viewModel.composerState.value
+        assertEquals(CommentViewModel.ComposerMode.Reply, draft.mode)
+        assertEquals(1L, draft.feedId)
+        assertEquals("draft", draft.value.text)
+        assertEquals(TextRange(2), draft.value.selection)
+        assertFalse(draft.isSubmitting)
+        assertEquals(ComposerError.SubmissionFailed, draft.error)
+        collector.cancel()
+    }
+
+    @Test
+    fun `pending reply save ignores a duplicate submit and success returns to reply mode`() = runTest {
+        val collector = backgroundScope.launch { viewModel.state.collect {} }
+        stubDetailLoad(feed(1L, replyCount = 0), emptyList())
+        viewModel.load(1L)
+        advanceUntilIdle()
+        doReturn(Result.success(reply(12L, activityId = 1L, text = "draft")))
+            .`when`(feedRepository)
+            .saveActivityReply(null, 1L, "draft", false, false, 1L)
+        viewModel.beginReply(feedId = 1L, replyTo = "Parent")
+        viewModel.onComposerValueChange(TextFieldValue("draft", selection = TextRange(2)))
+
+        viewModel.submitComposer()
+        viewModel.submitComposer()
+        advanceUntilIdle()
+
+        verify(feedRepository, org.mockito.Mockito.times(1))
+            .saveActivityReply(null, 1L, "draft", false, false, 1L)
+        assertEquals(CommentViewModel.ComposerMode.Reply, viewModel.composerState.value.mode)
+        assertEquals("", viewModel.composerState.value.value.text)
+        assertFalse(viewModel.composerState.value.isSubmitting)
+        collector.cancel()
+    }
+
+    private fun createViewModel(handle: SavedStateHandle): CommentViewModel = CommentViewModel(
+        feedStore = store,
+        feedRepository = feedRepository,
+        mutationRegistry = registry,
+        toggleLikeInteractor = toggleLikeInteractor,
+        saveReplyInteractor = saveReplyInteractor,
+        deleteReplyInteractor = deleteReplyInteractor,
+        deleteFeedInteractor = deleteFeedInteractor,
+        saveFeedInteractor = saveFeedInteractor,
+        requestSequence = requestSequence,
+        savedStateHandle = handle,
+        emojiManager = emojiManager,
+    )
 
     private fun stubDetailLoad(feed: FeedList, replies: List<FeedReply>) {
         runBlocking {

@@ -4,17 +4,22 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.fragment.findNavController
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import com.mxt.anitrend.R
 import com.mxt.anitrend.databinding.FragmentListBinding
 import com.mxt.anitrend.navigation.extension.navigateToWatchList
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.view.SingleChoiceFilterChips
+import org.koin.android.ext.android.inject
 
 /** Root-host entry for airing content and its independently navigable feed page. */
 class AiringFragment : AiringListFragment() {
-    private lateinit var sectionSelector: ChipGroup
+    private lateinit var sectionChips: ComposeView
+    private val routeSettings: Settings by inject()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -22,31 +27,32 @@ class AiringFragment : AiringListFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val root = inflater.inflate(R.layout.fragment_media_sections, container, false)
-        sectionSelector = root.findViewById(R.id.media_section_selector)
+        sectionChips = root.findViewById(R.id.media_section_chips)
         val listContainer = root.findViewById<ViewGroup>(R.id.media_list_container)
         val binding = FragmentListBinding.inflate(inflater, listContainer, true)
-        swipeRefreshLayout = binding.refreshLayout
-        stateLayout = binding.stateLayout
-        swipeRefreshLayout.setOnRefreshAndLoadListener(this)
-        activity?.let { CompatUtil.configureSwipeRefreshLayout(swipeRefreshLayout, it) }
+        setupListHost(binding)
         buildSectionSelector()
         return root
     }
 
     private fun buildSectionSelector() {
-        val airingChip = Chip(requireContext()).apply {
-            id = View.generateViewId()
-            text = getString(R.string.airing_title_anime)
-            isCheckable = true
+        val sectionLabels = listOf(R.string.airing_title_anime, R.string.airing_title_latest_episodes)
+        sectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = routeSettings.theme) {
+                    SingleChoiceFilterChips(
+                        options = sectionLabels,
+                        selected = R.string.airing_title_anime,
+                        label = { stringResource(it) },
+                        onSelected = { label ->
+                            if (label == R.string.airing_title_latest_episodes) {
+                                findNavController().navigateToWatchList(popular = false)
+                            }
+                        },
+                    )
+                }
+            }
         }
-        val feedChip = Chip(requireContext()).apply {
-            id = View.generateViewId()
-            text = getString(R.string.airing_title_latest_episodes)
-            isCheckable = true
-            setOnClickListener { findNavController().navigateToWatchList(popular = false) }
-        }
-        sectionSelector.addView(airingChip)
-        sectionSelector.addView(feedChip)
-        sectionSelector.check(airingChip.id)
     }
 }

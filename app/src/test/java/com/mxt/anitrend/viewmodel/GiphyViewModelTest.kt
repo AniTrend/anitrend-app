@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -58,22 +57,45 @@ class GiphyViewModelTest {
     }
 
     @Test
-    fun `failed append cannot advance and refresh replaces with empty result`() = runTest {
+    fun `failed append retains rows and retries the same page`() = runTest {
         `when`(service.getTrending(BuildConfig.GIPHY_KEY, KeyUtil.PAGING_LIMIT, 0, "PG"))
             .thenReturn(Response.success(page(0, 4, "a", "b")))
-            .thenReturn(Response.success(page(0, 0)))
         `when`(service.getTrending(BuildConfig.GIPHY_KEY, KeyUtil.PAGING_LIMIT, 2, "PG"))
             .thenAnswer { throw IOException("Offline") }
+            .thenReturn(Response.success(page(2, 4, "c")))
         val viewModel = GiphyViewModel(service, dispatcher)
 
         viewModel.refresh(null)
         viewModel.loadMore()
-        assertEquals("Offline", (viewModel.state.value as GiphyViewModel.UiState.Error).message)
+
+        val failedAppend = viewModel.state.value as GiphyViewModel.UiState.Success
+        assertEquals(listOf("a", "b"), failedAppend.container.data.map { it.id })
+        assertEquals("Offline", failedAppend.appendError)
+
         viewModel.loadMore()
         verify(service, times(1)).getTrending(BuildConfig.GIPHY_KEY, KeyUtil.PAGING_LIMIT, 2, "PG")
+
+        viewModel.retry()
+
+        val retried = viewModel.state.value as GiphyViewModel.UiState.Success
+        assertEquals(listOf("a", "b", "c"), retried.container.data.map { it.id })
+        assertEquals(null, retried.appendError)
+        verify(service, times(2)).getTrending(BuildConfig.GIPHY_KEY, KeyUtil.PAGING_LIMIT, 2, "PG")
+    }
+
+    @Test
+    fun `failed refresh keeps previously loaded rows for the same query`() = runTest {
+        `when`(service.getTrending(BuildConfig.GIPHY_KEY, KeyUtil.PAGING_LIMIT, 0, "PG"))
+            .thenReturn(Response.success(page(0, 4, "a")))
+            .thenAnswer { throw IOException("Offline") }
+        val viewModel = GiphyViewModel(service, dispatcher)
+
+        viewModel.refresh(null)
         viewModel.refresh(null)
 
-        assertTrue((viewModel.state.value as GiphyViewModel.UiState.Success).container.data.isEmpty())
+        val retained = viewModel.state.value as GiphyViewModel.UiState.Success
+        assertEquals(listOf("a"), retained.container.data.map { it.id })
+        assertEquals("Offline", retained.refreshError)
     }
 
     @Test

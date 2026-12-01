@@ -7,18 +7,17 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
-import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ViewFlipper
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.ExperimentalTestApi
+
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -28,10 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.material.button.MaterialButton
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.widget.FollowStateWidget
 import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
@@ -109,7 +105,7 @@ class UserListComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun followControlTracksCommittedProjectionAndHidesForSelf() {
+    fun followControlUsesCommittedComposeProjectionAndHidesForSelf() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
             val imageUrl = avatarUrl(hostActivity, Color.BLUE)
@@ -141,21 +137,13 @@ class UserListComposeTest {
             waitForIdle()
 
             onNodeWithTag(USER_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true).assertIsDisplayed()
-            lateinit var followWidget: FollowStateWidget
-            lateinit var button: MaterialButton
-            runOnIdle {
-                followWidget = requireNotNull(findFollowStateWidget(hostActivity))
-                assertEquals(View.VISIBLE, followWidget.visibility)
-                button = followButton(followWidget)
-                assertEquals(hostActivity.getString(R.string.follow), button.text.toString())
-            }
-
-            runOnUiThread { button.performClick() }
+            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .performClick()
             runOnIdle {
                 assertFalse(user.isFollowing)
                 assertEquals(listOf(2L), followClicks)
-                assertEquals(FollowStateWidget.LOADING_STATE, followFlipper(followWidget).displayedChild)
             }
 
             lateinit var oldProjection: UserRowUiState
@@ -178,53 +166,34 @@ class UserListComposeTest {
                         .centerColor()
                         .isNearColor(expectedReboundCenterColor)
             }
-            runOnIdle {
-                followWidget = requireNotNull(findFollowStateWidget(hostActivity))
-                button = followButton(followWidget)
-                assertEquals(hostActivity.getString(R.string.follow), button.text.toString())
-                assertEquals(FollowStateWidget.CONTENT_STATE, followFlipper(followWidget).displayedChild)
-            }
 
-            lateinit var uncommittedProjection: UserRowUiState
-            runOnIdle { uncommittedProjection = host.rows.value.single() }
+            lateinit var pendingProjection: UserRowUiState
             runOnUiThread {
-                host.rows.value = listOf(uncommittedProjection.copy(isFollowing = true))
+                val projection = host.rows.value.single()
+                pendingProjection = projection.copy(isFollowPending = true)
+                host.rows.value = listOf(pendingProjection)
             }
-            runOnIdle { assertNotSame(uncommittedProjection, host.rows.value.single()) }
+            runOnIdle { assertNotSame(oldProjection, pendingProjection) }
+            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true).assertIsNotEnabled()
+
+            runOnUiThread {
+                host.rows.value = listOf(pendingProjection.copy(isFollowing = true, isFollowPending = false))
+            }
             waitUntil("committed following projection rebinds", 5_000L) {
-                var committed = false
-                runOnUiThread {
-                    findFollowStateWidget(hostActivity)?.let { widget ->
-                        followWidget = widget
-                        button = followButton(widget)
-                        committed =
-                            widget.visibility == View.VISIBLE &&
-                            button.text.toString() == hostActivity.getString(R.string.following) &&
-                            followFlipper(widget).displayedChild == FollowStateWidget.CONTENT_STATE
-                    }
-                }
-                committed
+                onAllNodesWithText(hostActivity.getString(R.string.following)).fetchSemanticsNodes().isNotEmpty()
             }
             runOnIdle {
                 assertFalse("rendering committed state must not mutate the submitted entity", user.isFollowing)
-                assertEquals(hostActivity.getString(R.string.following), button.text.toString())
-                assertEquals(FollowStateWidget.CONTENT_STATE, followFlipper(followWidget).displayedChild)
             }
 
             runOnUiThread { host.currentUser.value = user }
-            waitUntil("follow control hides when current user becomes the listed user", 5_000L) {
-                findFollowStateWidget(hostActivity)?.visibility == View.GONE
-            }
+            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true).assertDoesNotExist()
             runOnUiThread { host.currentUser.value = currentUser }
-            waitUntil("follow control returns when current user changes", 5_000L) {
-                findFollowStateWidget(hostActivity)?.visibility == View.VISIBLE
-            }
+            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true).assertIsDisplayed()
 
             val selfUser = userFixture(1L, "current-user", false, null)
             runOnUiThread { host.replaceUsers(listOf(selfUser)) }
-            waitUntil("follow control hides for the current user's own row", 5_000L) {
-                findFollowStateWidget(hostActivity)?.visibility == View.GONE
-            }
+            onNodeWithTag(USER_FOLLOW_TAG, useUnmergedTree = true).assertDoesNotExist()
             waitUntil("self row shows the missing-avatar fallback", 5_000L) {
                 val avatarNodes = onAllNodesWithTag(USER_AVATAR_TAG, useUnmergedTree = true).fetchSemanticsNodes()
                 avatarNodes.isNotEmpty() &&
@@ -343,31 +312,6 @@ class UserListComposeTest {
         this.id = id
         avatar = avatarUrl?.let { ImageBase(extraLarge = null, large = it, medium = null) }
     }
-
-    private fun findFollowStateWidget(activity: ProgressLayoutTestActivity): FollowStateWidget? {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return findFollowStateWidget(activity.findViewById(android.R.id.content))
-        }
-        var result: FollowStateWidget? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            result = findFollowStateWidget(activity.findViewById(android.R.id.content))
-        }
-        return result
-    }
-
-    private fun findFollowStateWidget(view: View): FollowStateWidget? {
-        if (view is FollowStateWidget) return view
-        if (view is ViewGroup) {
-            for (index in 0 until view.childCount) {
-                findFollowStateWidget(view.getChildAt(index))?.let { return it }
-            }
-        }
-        return null
-    }
-
-    private fun followButton(widget: FollowStateWidget): MaterialButton = requireNotNull(widget.findViewById(R.id.button_state_text))
-
-    private fun followFlipper(widget: FollowStateWidget): ViewFlipper = requireNotNull(widget.findViewById(R.id.widget_flipper))
 
     private inner class UserListHost(
         val rows: MutableState<List<UserRowUiState>>,

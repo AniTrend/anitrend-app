@@ -170,6 +170,7 @@ class GiphyGridComposeTest {
                             onSelect = onSelect,
                             onPreview = onPreview,
                             onLoadMore = {},
+                            onRetryAppend = {},
                         )
                     }
                 }

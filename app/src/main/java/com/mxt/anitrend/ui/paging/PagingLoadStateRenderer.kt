@@ -20,11 +20,17 @@ class PagingLoadStateRenderer(
         val refresh = loadStates.refresh
         when {
             itemCount() > 0 -> {
-                // Keep the swipe spinner while a refresh is in flight; otherwise stop it.
-                if (refresh !is LoadState.Loading) {
+                if (refresh is LoadState.Error) {
                     callbacks.stopRefreshIndicators()
+                    callbacks.showContent()
+                    callbacks.showError(refresh.error.message ?: callbacks.messages.errorMessage())
+                } else {
+                    // Keep the swipe spinner while a refresh is in flight; otherwise stop it.
+                    if (refresh !is LoadState.Loading) {
+                        callbacks.stopRefreshIndicators()
+                    }
+                    callbacks.showContent()
                 }
-                callbacks.showContent()
             }
             refresh is LoadState.Loading -> callbacks.showLoading()
             refresh is LoadState.Error -> {

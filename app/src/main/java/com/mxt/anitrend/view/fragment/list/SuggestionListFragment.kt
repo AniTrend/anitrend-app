@@ -11,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.body.PageContainer
+import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
@@ -113,7 +114,9 @@ open class SuggestionListFragment : MediaBrowseFragment() {
                 showFilterSheet(
                     BrowseFilterKind.SORT,
                     R.string.app_filter_sort,
-                    CompatUtil.capitalizeWords(KeyUtil.MediaSortType),
+                    KeyUtil.MediaSortType.map { value ->
+                        ctx.getString(EnumLabels.sort(value) ?: EnumLabels.unknown)
+                    },
                     listOf(CompatUtil.getIndexOf(KeyUtil.MediaSortType, settings.mediaSort)),
                     multiSelect = false,
                 )

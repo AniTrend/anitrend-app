@@ -4,10 +4,8 @@ package com.mxt.anitrend.domain.model
  * Narrow render projection of [RecommendationItemUiModel] for the shared
  * recommendation card helpers.
  *
- * Carries only the fields that the existing [SeriesYearTypeTextView] and
- * [RatingTextView] helpers need, so the adapter does not have to rebuild a
- * mutable legacy [com.mxt.anitrend.model.entity.base.MediaBase] just to bind
- * the same layout.
+ * Carries immutable caption, rating and artwork state without reconstructing
+ * a mutable legacy media entity.
  */
 data class RecommendationItemRenderModel(
     val mediaStartDate: FuzzyDateRecord?,

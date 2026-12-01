@@ -3,52 +3,69 @@ package com.mxt.anitrend.view.fragment.detail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.github.mikephil.charting.data.BarData
-import com.github.mikephil.charting.data.BarDataSet
-import com.github.mikephil.charting.data.BarEntry
-import com.github.mikephil.charting.data.PieData
-import com.github.mikephil.charting.data.PieDataSet
-import com.github.mikephil.charting.data.PieEntry
-import com.github.mikephil.charting.formatter.PercentFormatter
 import com.mxt.anitrend.R
-import com.mxt.anitrend.databinding.FragmentSeriesStatsBinding
-import com.mxt.anitrend.extension.getCompatColorAttr
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.graphql.generated.MediaType
-import com.mxt.anitrend.model.entity.anilist.ExternalLink
 import com.mxt.anitrend.model.entity.anilist.Media
 import com.mxt.anitrend.model.entity.anilist.MediaRank
 import com.mxt.anitrend.model.entity.anilist.meta.ScoreDistribution
 import com.mxt.anitrend.model.entity.anilist.meta.StatusDistribution
+import com.mxt.anitrend.ui.chart.ChartDatum
+import com.mxt.anitrend.ui.chart.ValueBarChart
+import com.mxt.anitrend.ui.chart.ValueDonutChart
+import com.mxt.anitrend.ui.designsystem.AniTrendLayout
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.ui.media.LinkGrid
 import com.mxt.anitrend.ui.media.RankingsGrid
-import com.mxt.anitrend.util.ChartUtil
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.media.MediaUtil
 import com.mxt.anitrend.viewmodel.MediaStatsViewModel
+import io.noties.markwon.Markwon
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
 
-/**
- * View-only media statistics section used by the media destination.
- *
- * The callback-heavy constructor and grouped chart helpers intentionally keep
- * the destination's existing statistics actions in one section controller.
- */
-@Suppress("LongParameterList", "TooManyFunctions")
+/** Compose-rendered statistics controller for the media detail section. */
+@Suppress("LongParameterList")
 class MediaStatsSection(
+    private val markwon: Markwon,
     private val mediaStatsViewModel: MediaStatsViewModel,
     private val mediaId: Long,
     @KeyUtil.MediaType private val mediaType: String?,
@@ -57,82 +74,58 @@ class MediaStatsSection(
     private val onOpenExternalLink: (String) -> Unit,
     private val onCopyExternalLink: (String) -> Unit,
 ) {
-    private var _binding: FragmentSeriesStatsBinding? = null
-    private val binding: FragmentSeriesStatsBinding
-        get() = checkNotNull(_binding)
-
-    private var model: Media? = null
-    private var clipboardManager: ClipboardManager? = null
-
-    private val rankings = mutableStateOf<List<MediaRank>>(emptyList())
-    private val links = mutableStateOf<List<ExternalLink>>(emptyList())
+    private var sectionView: ComposeView? = null
+    private var collectionJob: Job? = null
+    private val state = mutableStateOf(mediaStatsViewModel.state.value)
     private var selected = false
 
-    /** Inflates and initializes the media statistics view. */
+    /** Creates the ComposeView host for statistics. */
     fun inflate(
         inflater: LayoutInflater,
         container: ViewGroup?,
     ): View {
-        _binding = FragmentSeriesStatsBinding.inflate(inflater, container, false)
-        clipboardManager = binding.root.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-
-        binding.rankingComposeView.apply {
+        val composeView = ComposeView(container?.context ?: inflater.context).apply {
+            id = R.id.media_stats_section_content
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AniTrendTheme {
-                    RankingsGrid(
-                        rankings = rankings.value,
-                        onRankClick = { rank -> model?.let { onOpenRank(rank, it) } },
-                        onRankLongClick = {},
-                    )
-                }
-            }
-        }
-
-        binding.linksComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AniTrendTheme {
-                    LinkGrid(
-                        links = links.value,
-                        onLinkClick = { link -> link.url?.let(onOpenExternalLink) },
-                        onLinkLongClick = ::onLinkLongClick,
-                    )
-                }
-            }
-        }
-
-        binding.stateLayout.showLoading()
-        return binding.root
-    }
-
-    /** Starts collecting statistics state for [owner]. */
-    fun start(owner: LifecycleOwner) {
-        owner.lifecycleScope.launch {
-            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                mediaStatsViewModel.state.collect { state ->
-                    when (state) {
-                        is MediaStatsViewModel.UiState.Loading -> {
-                            binding.stateLayout.showLoading()
-                        }
-                        is MediaStatsViewModel.UiState.Success -> {
-                            model = state.media
-                            updateUI()
-                        }
-                        is MediaStatsViewModel.UiState.Error -> {
-                            binding.stateLayout.showError(
-                                binding.root.context.getCompatDrawable(R.drawable.ic_emoji_sweat),
-                                state.message,
-                                binding.root.context.getString(R.string.try_again),
-                            ) { loadStats() }
-                        }
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    when (val current = state.value) {
+                        MediaStatsViewModel.UiState.Loading -> LoadingState(
+                            Modifier.fillMaxSize(),
+                            placeholder = { MediaStatsPlaceholder() },
+                        )
+                        is MediaStatsViewModel.UiState.Error -> ErrorState(
+                            message = current.message,
+                            onRetry = ::loadStats,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        is MediaStatsViewModel.UiState.Success -> MediaStatsContent(
+                            media = current.media,
+                            markwon = markwon,
+                            onRankClick = { rank -> onOpenRank(rank, current.media) },
+                            onOpenExternalLink = onOpenExternalLink,
+                            onCopyExternalLink = onCopyExternalLink,
+                        )
                     }
                 }
             }
         }
+        sectionView = composeView
+        return composeView
     }
 
-    /** Loads the statistics the first time this section is selected. */
+    /** Starts collecting statistics state while the owning view is started. */
+    fun start(owner: LifecycleOwner) {
+        collectionJob?.cancel()
+        collectionJob = owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                mediaStatsViewModel.state.collect { state.value = it }
+            }
+        }
+    }
+
+    /** Loads statistics once when the section is first selected. */
     fun select() {
         if (selected) return
         selected = true
@@ -140,183 +133,147 @@ class MediaStatsSection(
     }
 
     private fun loadStats() {
-        binding.stateLayout.showLoading()
         val type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
         mediaStatsViewModel.load(mediaId = mediaId, type = type, isAdult = if (isAdultContent) null else false)
     }
 
-    /** Releases the statistics binding and cached rendering state. */
+    /** Disposes this section's composition and stops its collector. */
     fun clear() {
-        rankings.value = emptyList()
-        links.value = emptyList()
-        _binding?.rankingComposeView?.disposeComposition()
-        _binding?.linksComposeView?.disposeComposition()
-        _binding = null
-        model = null
-        clipboardManager = null
+        collectionJob?.cancel()
+        collectionJob = null
+        sectionView?.disposeComposition()
+        sectionView = null
+        state.value = mediaStatsViewModel.state.value
         selected = false
     }
+}
 
-    private fun updateUI() {
-        val model = model ?: return
-        binding.linksComposeView.visibility =
-            if (!CompatUtil.isEmpty(model.externalLinks)) View.VISIBLE else View.GONE
-        binding.rankingComposeView.visibility =
-            if (!CompatUtil.isEmpty(model.rankings)) View.VISIBLE else View.GONE
-        binding.scoreDistributionCard.visibility =
-            if (!CompatUtil.isEmpty(model.stats?.scoreDistribution)) View.VISIBLE else View.GONE
-        binding.statusDistributionCard.visibility =
-            if (!CompatUtil.isEmpty(model.stats?.statusDistribution)) View.VISIBLE else View.GONE
-        rankings.value = model.rankings ?: emptyList()
-        links.value = model.externalLinks ?: emptyList()
-
-        binding.stateLayout.showContent()
-        showStatusDistribution()
-        showScoreDistribution()
-    }
-
-    private fun onLinkLongClick(link: ExternalLink) {
-        val url = link.url ?: return
-        clipboardManager?.setPrimaryClip(
-            ClipData.newPlainText("", url),
-        )
-        onCopyExternalLink(url)
-    }
-
-    private fun showScoreDistribution() {
-        val ctx = binding.root.context
-        val scoreDistribution = model?.stats?.scoreDistribution ?: return
-
-        val barEntries = getMediaScoreDistribution(scoreDistribution)
-        val barDataSet =
-            BarDataSet(barEntries, binding.root.context.getString(R.string.title_score_distribution)).apply {
-                valueTextColor = ctx.getCompatColorAttr(R.attr.titleColor)
-                setColors(
-                    Color.parseColor("#c26fc1ea"),
-                    Color.parseColor("#c248c76d"),
-                    Color.parseColor("#c2f7464a"),
-                    Color.parseColor("#c29256f3"),
-                    Color.parseColor("#c2fba640"),
-                    Color.parseColor("#c26fc1ea"),
-                    Color.parseColor("#c248c76d"),
-                    Color.parseColor("#c2f7464a"),
-                    Color.parseColor("#c29256f3"),
-                    Color.parseColor("#c2fba640"),
-                )
-            }
-
-        configureScoreDistribution(scoreDistribution)
-
-        val barData =
-            BarData(barDataSet).apply {
-                barWidth = 0.6f
-            }
-
-        binding.seriesScoreDist.setData(barData)
-        binding.seriesScoreDist.disableScroll()
-        binding.seriesScoreDist.setFitBars(true)
-        binding.seriesScoreDist.setPinchZoom(false)
-        binding.seriesScoreDist.setDoubleTapToZoomEnabled(false)
-        binding.seriesScoreDist.invalidate()
-    }
-
-    private fun showStatusDistribution() {
-        val ctx = binding.root.context
-        val statusDistribution = model?.stats?.statusDistribution ?: return
-
-        configureSeriesStats()
-
-        val pieEntries: List<PieEntry> = getMediaStats(statusDistribution)
-        val pieDataSet =
-            PieDataSet(pieEntries, binding.root.context.getString(R.string.title_series_stats)).apply {
-                sliceSpace = 3f
-                setColors(
-                    Color.parseColor("#c26fc1ea"),
-                    Color.parseColor("#c248c76d"),
-                    Color.parseColor("#c2f7464a"),
-                    Color.parseColor("#c29256f3"),
-                    Color.parseColor("#c2fba640"),
-                )
-            }
-
-        val pieData =
-            PieData(pieDataSet).apply {
-                setValueTextColor(ctx.getCompatColorAttr(R.attr.titleColor))
-                setValueTextSize(9f)
-                setValueFormatter(PercentFormatter())
-            }
-
-        binding.seriesStats.legend.textColor = ctx.getCompatColorAttr(R.attr.titleColor)
-        binding.seriesStats.setHoleColor(ctx.getCompatColorAttr(R.attr.color))
-        binding.seriesStats.setData(pieData)
-        binding.seriesStats.invalidate()
-    }
-
-    private fun configureScoreDistribution(scoreDistributions: List<ScoreDistribution>) {
-        val ctx = binding.root.context
-        binding.seriesScoreDist.description.isEnabled = false
-        binding.seriesScoreDist.setDrawGridBackground(false)
-        binding.seriesScoreDist.setDrawBarShadow(false)
-        binding.seriesScoreDist.setHighlightFullBarEnabled(true)
-
-        ChartUtil
-            .StepXAxisFormatter()
-            .setDataModel(scoreDistributions.map { it.score })
-            .setChartBase(binding.seriesScoreDist)
-            .build(ctx)
-
-        ChartUtil
-            .StepYAxisFormatter()
-            .setChartBase(binding.seriesScoreDist)
-            .build(ctx)
-    }
-
-    private fun configureSeriesStats() {
-        binding.seriesStats.setUsePercentValues(true)
-        binding.seriesStats.description.isEnabled = false
-        binding.seriesStats.setExtraOffsets(0f, 0f, 50f, 0f)
-        binding.seriesStats.setDrawHoleEnabled(true)
-        binding.seriesStats.holeRadius = 58f
-        binding.seriesStats.transparentCircleRadius = 61f
-
-        binding.seriesStats.rotationAngle = 0f
-        binding.seriesStats.isRotationEnabled = false
-        binding.seriesStats.isHighlightPerTapEnabled = true
-
-        val legend = binding.seriesStats.legend
-        legend.verticalAlignment = com.github.mikephil.charting.components.Legend.LegendVerticalAlignment.TOP
-        legend.horizontalAlignment = com.github.mikephil.charting.components.Legend.LegendHorizontalAlignment.RIGHT
-        legend.orientation = com.github.mikephil.charting.components.Legend.LegendOrientation.VERTICAL
-        legend.setDrawInside(false)
-        legend.xEntrySpace = 0f
-        legend.yEntrySpace = 0f
-        legend.yOffset = 0f
-
-        binding.seriesStats.setDrawEntryLabels(false)
-    }
-
-    // Extracted from MediaPresenter
-
-    private fun getMediaStats(statusDistribution: List<StatusDistribution>): List<PieEntry> {
-        val highestStatus = statusDistribution.maxOfOrNull { it.amount } ?: 0
-        if (highestStatus > 0) {
-            return statusDistribution
-                .map { status ->
-                    PieEntry(
-                        (status.amount * 100f) / highestStatus,
-                        String.format(
-                            Locale.getDefault(),
-                            "%s: %s",
-                            CompatUtil.capitalizeWords(status.status),
-                            MediaUtil.getFormattedCount(status.amount),
-                        ),
-                    )
-                }.sortedBy { it.label }
+@Composable
+private fun MediaStatsPlaceholder() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AniTrendLayout.sectionSpacing),
+    ) {
+        repeat(2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(208.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large),
+            )
         }
-        return emptyList()
-    }
-
-    private fun getMediaScoreDistribution(scoreDistribution: List<ScoreDistribution>): List<BarEntry> = scoreDistribution.mapIndexed { index, score ->
-        BarEntry(index.toFloat(), score.amount.toFloat())
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
+            )
+        }
     }
 }
+
+@Composable
+private fun MediaStatsContent(
+    media: Media,
+    markwon: Markwon,
+    onRankClick: (MediaRank) -> Unit,
+    onOpenExternalLink: (String) -> Unit,
+    onCopyExternalLink: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scoreDistribution = media.stats?.scoreDistribution.orEmpty()
+    val statusDistribution = media.stats?.statusDistribution.orEmpty()
+    val scoreData = remember(scoreDistribution) { scoreDistribution.toChartData() }
+    val statusData = remember(context, statusDistribution) { statusDistribution.toChartData(context) }
+    val clipboardManager = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = AniTrendLayout.contentMaxWidth)
+            .nestedScroll(rememberNestedScrollInteropConnection())
+            .verticalScroll(rememberScrollState())
+            .padding(AniTrendLayout.screenInset),
+        verticalArrangement = Arrangement.spacedBy(AniTrendLayout.sectionSpacing),
+    ) {
+        media.externalLinks?.takeIf { it.isNotEmpty() }?.let { links ->
+            LinkGrid(
+                links = links,
+                onLinkClick = { link -> link.url?.let(onOpenExternalLink) },
+                onLinkLongClick = { link ->
+                    link.url?.let { url ->
+                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("", url))
+                        onCopyExternalLink(url)
+                    }
+                },
+            )
+        }
+
+        if (scoreData.isNotEmpty()) {
+            DistributionSection(title = stringResource(R.string.title_score_distribution)) {
+                ValueBarChart(data = scoreData)
+            }
+        }
+
+        if (statusData.isNotEmpty()) {
+            DistributionSection(title = stringResource(R.string.title_series_stats)) {
+                ValueDonutChart(data = statusData)
+            }
+        }
+
+        media.rankings?.takeIf { it.isNotEmpty() }?.let { rankings ->
+            RankingsGrid(
+                rankings = rankings,
+                markwon = markwon,
+                onRankClick = onRankClick,
+                onRankLongClick = {},
+            )
+        }
+    }
+}
+
+@Composable
+private fun DistributionSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(
+            modifier = Modifier.padding(AniTrendLayout.screenInset),
+            verticalArrangement = Arrangement.spacedBy(AniTrendLayout.relatedSpacing),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            content()
+        }
+    }
+}
+
+private fun List<ScoreDistribution>.toChartData(): List<ChartDatum> = map { distribution ->
+    ChartDatum(
+        id = "score:${distribution.score}",
+        label = distribution.score.toString(),
+        value = distribution.amount.toFloat(),
+        formattedValue = MediaUtil.getFormattedCount(distribution.amount),
+    )
+}
+
+private fun List<StatusDistribution>.toChartData(context: Context): List<ChartDatum> = map { distribution ->
+    ChartDatum(
+        id = "status:${distribution.status}",
+        label = context.getString(EnumLabels.mediaListStatus(distribution.status) ?: EnumLabels.unknown),
+        value = distribution.amount.toFloat(),
+        formattedValue = MediaUtil.getFormattedCount(distribution.amount),
+    )
+}.sortedBy(ChartDatum::label)

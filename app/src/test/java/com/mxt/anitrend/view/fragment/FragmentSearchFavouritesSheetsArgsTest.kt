@@ -1,31 +1,22 @@
 package com.mxt.anitrend.view.fragment
 
 import com.mxt.anitrend.navigation.model.SettingsCategoryScreenParam
-import com.mxt.anitrend.navigation.model.TrailerScreenParam
 import com.mxt.anitrend.navigation.model.UserListScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
-import com.mxt.anitrend.model.entity.anilist.meta.MediaTrailer
 import com.mxt.anitrend.view.fragment.detail.BrowseReviewFragment
 import com.mxt.anitrend.view.fragment.favourite.FavouriteFragment
-import com.mxt.anitrend.view.fragment.list.FeedFragment
-import com.mxt.anitrend.view.fragment.list.AnimeFragment
-import com.mxt.anitrend.view.fragment.list.MangaFragment
-import com.mxt.anitrend.view.fragment.list.TrendingFragment
-import com.mxt.anitrend.view.fragment.detail.ReviewBrowseFragment
 import com.mxt.anitrend.view.fragment.search.SearchFragment
 import com.mxt.anitrend.view.fragment.settings.SettingsCategoryLegacyFragment
-import com.mxt.anitrend.view.fragment.youtube.YouTubeEmbedFragment
 import com.mxt.anitrend.view.sheet.BottomSheetListUsers
 import com.mxt.anitrend.view.sheet.BottomSheetSpoiler
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
  * Compatibility tests for the documented legacy-channel parsers (search, spoiler,
  * browse-review, favourites) and the typed sheet/fragment parsers that have
- * real production writers (user list, settings category, YouTube embed).
+ * real production writers (user list, settings category).
  */
 class FragmentSearchFavouritesSheetsArgsTest {
 
@@ -42,36 +33,6 @@ class FragmentSearchFavouritesSheetsArgsTest {
         assertEquals("Raki", SearchFragment.normalizeSubmittedQuery("  Raki  "))
         assertNull(SearchFragment.normalizeSubmittedQuery("   "))
         assertNull(SearchFragment.normalizeSubmittedQuery(null))
-    }
-
-    @Test
-    fun `unified feed destination defaults to the first local section`() {
-        assertEquals("PROGRESS", FeedFragment.resolveSection(null))
-        assertEquals("STATUS", FeedFragment.resolveSection("STATUS"))
-    }
-
-    @Test
-    fun `unified review destination defaults to anime`() {
-        assertEquals("ANIME", ReviewBrowseFragment.resolveSection(null))
-        assertEquals("MANGA", ReviewBrowseFragment.resolveSection("MANGA"))
-    }
-
-    @Test
-    fun `unified trending destination defaults to anime`() {
-        assertEquals("ANIME", TrendingFragment.resolveSection(null))
-        assertEquals("RECENTLY_ADDED", TrendingFragment.resolveSection("RECENTLY_ADDED"))
-    }
-
-    @Test
-    fun `unified anime destination defaults to spring`() {
-        assertEquals("SPRING", AnimeFragment.resolveSection(null))
-        assertEquals("WINTER", AnimeFragment.resolveSection("WINTER"))
-    }
-
-    @Test
-    fun `unified manga destination defaults to manga list`() {
-        assertEquals("MANGA_LIST", MangaFragment.resolveSection(null))
-        assertEquals("RECENTLY_ADDED", MangaFragment.resolveSection("RECENTLY_ADDED"))
     }
 
     // ── documented legacy channel: spoiler rendered text (not identity) ──
@@ -153,26 +114,5 @@ class FragmentSearchFavouritesSheetsArgsTest {
             SettingsCategoryLegacyFragment.resolve(typed = null, legacyCategoryId = "general"),
         )
         assertNull(SettingsCategoryLegacyFragment.resolve(typed = null, legacyCategoryId = null))
-    }
-
-    // ── YouTube embed: identity-only, entity bridge ──
-
-    @Test
-    fun `youtube embed resolve returns null when no identity is supplied`() {
-        assertNull(YouTubeEmbedFragment.resolve(typed = null, legacyTrailer = null))
-        assertNull(YouTubeEmbedFragment.resolve(typed = null, legacyTrailer = MediaTrailer(id = null, site = "youtube")))
-    }
-
-    @Test
-    fun `youtube embed resolve extracts identity from legacy trailer entity`() {
-        val result = YouTubeEmbedFragment.resolve(typed = null, legacyTrailer = MediaTrailer(id = "abc123", site = "youtube"))
-        assertNotNull(result)
-        assertEquals(TrailerScreenParam(trailerId = "abc123", site = "youtube"), result)
-    }
-
-    @Test
-    fun `youtube embed resolve prefers typed param`() {
-        val typed = TrailerScreenParam(trailerId = "typed", site = "youtube")
-        assertEquals(typed, YouTubeEmbedFragment.resolve(typed = typed, legacyTrailer = MediaTrailer(id = "legacy", site = "youtube")))
     }
 }

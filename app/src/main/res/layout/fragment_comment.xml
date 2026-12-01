@@ -13,33 +13,16 @@
         android:layout_weight="1"
         android:descendantFocusability="blocksDescendants">
 
-        <com.mxt.anitrend.widget.ProgressLayout
-            android:id="@+id/stateLayout"
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/comment_list"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <androidx.compose.ui.platform.ComposeView
-                android:id="@+id/comment_list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-        </com.mxt.anitrend.widget.ProgressLayout>
+            android:layout_height="match_parent" />
 
     </com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout>
 
-    <com.mxt.anitrend.base.custom.view.container.CardViewBase
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/comment_composer"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/lg_margin"
-        android:layout_marginEnd="@dimen/lg_margin"
-        android:layout_gravity="bottom"
-        app:cardBackgroundColor="?cardColor">
-
-        <com.mxt.anitrend.base.custom.view.editor.ComposerWidget
-            android:id="@+id/composer_widget"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-    </com.mxt.anitrend.base.custom.view.container.CardViewBase>
+        android:layout_height="wrap_content" />
 
 </LinearLayout>

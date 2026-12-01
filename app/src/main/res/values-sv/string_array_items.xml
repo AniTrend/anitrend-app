@@ -111,31 +111,45 @@
     <string name="post_share_type_video">Video</string>
 
     <string name="media_status_all">Alla</string>
-    <string name="media_status_finished">Färdiga</string>
-    <string name="media_status_releasing">Släpper</string>
-    <string name="media_status_not_yet_released">Inte släppts ännu</string>
-    <string name="media_status_canceled">Avbruten</string>
+    <!-- Release status for a series that has finished publication. -->
+    <string name="media_status_finished">Avslutad</string>
+    <!-- Release status for a series that is currently being released. -->
+    <string name="media_status_releasing">Pågående</string>
+    <!-- Release status before a series has been released. -->
+    <string name="media_status_not_yet_released">Ännu inte släppt</string>
+    <!-- Release status for a series whose release was canceled. -->
+    <string name="media_status_canceled">Inställd</string>
 
     <string name="anime_format_all">Alla</string>
     <string name="anime_format_tv">TV</string>
-    <string name="anime_format_tv_short">TV Kort</string>
+    <!-- Anime format option for a short-form television series. -->
+    <string name="anime_format_tv_short">Kort TV-serie</string>
     <string name="anime_format_movie">Film</string>
-    <string name="anime_format_special">Särskild</string>
+    <!-- Anime format option for a special release. -->
+    <string name="anime_format_special">Specialavsnitt</string>
     <string name="anime_format_ova">OVA</string>
     <string name="anime_format_ona">ONA</string>
     <string name="anime_format_music">Musik</string>
 
     <string name="manga_format_all">Alla</string>
     <string name="manga_format_manga">Manga</string>
-    <string name="manga_format_novel">Novel</string>
-    <string name="manga_format_oneshot">One Shot</string>
+    <!-- Manga format option for a prose novel. -->
+    <string name="manga_format_novel">Roman</string>
+    <!-- Manga format option for a standalone story told in one chapter. -->
+    <string name="manga_format_oneshot">Engångsberättelse</string>
 
-    <string name="media_list_status_current">Current</string>
-    <string name="media_list_status_planning">Planning</string>
-    <string name="media_list_status_completed">Completed</string>
-    <string name="media_list_status_dropped">Dropped</string>
-    <string name="media_list_status_paused">Paused</string>
-    <string name="media_list_status_repeating">Repeating</string>
+    <!-- User's list status for anime or manga currently being watched or read. -->
+    <string name="media_list_status_current">Pågående</string>
+    <!-- User's list status for anime or manga the user intends to watch or read. -->
+    <string name="media_list_status_planning">Planerad</string>
+    <!-- User's list status for anime or manga the user has finished watching or reading. -->
+    <string name="media_list_status_completed">Slutförd</string>
+    <!-- User's list status for anime or manga the user stopped watching or reading. -->
+    <string name="media_list_status_dropped">Avbruten</string>
+    <!-- User's list status for anime or manga temporarily stopped by the user. -->
+    <string name="media_list_status_paused">Pausad</string>
+    <!-- User's list status for anime or manga the user is watching or reading again. -->
+    <string name="media_list_status_repeating">Läser/tittar om</string>
 
     <string name="messages_page_title_inbox">Inbox</string>
     <string name="messages_page_title_outbox">Outbox</string>
@@ -144,11 +158,17 @@
     <string name="on_list_not_on_list_only">Not on list only</string>
     <string name="on_list_on_list_only">On list only</string>
 
-    <string name="pref_selected_list_view_style_title_default">Default</string>
-    <string name="pref_selected_list_view_style_title_compact_single">Compact (single column)</string>
-    <string name="pref_selected_list_view_style_title_compact_double">Compact (double column)</string>
+    <!-- Appearance option for the standard media-list presentation. -->
+    <string name="pref_selected_list_view_style_title_default">Standard</string>
+    <!-- Appearance option for a compact media list with one column. -->
+    <string name="pref_selected_list_view_style_title_compact_single">Kompakt (en kolumn)</string>
+    <!-- Appearance option for a compact media list with two columns. -->
+    <string name="pref_selected_list_view_style_title_compact_double">Kompakt (två kolumner)</string>
 
-    <string name="pref_selected_theme_title_light">Light</string>
-    <string name="pref_selected_theme_title_dark">Dark</string>
-    <string name="pref_selected_theme_title_black">Black</string>
+    <!-- Appearance option for the light application theme. -->
+    <string name="pref_selected_theme_title_light">Ljust</string>
+    <!-- Appearance option for the dark application theme. -->
+    <string name="pref_selected_theme_title_dark">Mörkt</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 </resources>

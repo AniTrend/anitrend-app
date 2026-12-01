@@ -1,8 +1,10 @@
 package com.mxt.anitrend.viewmodel
 
+import com.mxt.anitrend.domain.user.interactor.ToggleUserFollowInteractor
 import com.mxt.anitrend.model.entity.base.UserBase
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 class UserSheetFilterViewModelTest {
 
@@ -46,8 +48,10 @@ class UserSheetFilterViewModelTest {
         assertEquals(listOf(1L, 2L), viewModel.filteredRows.value.map { it.model.id })
     }
 
-    private fun viewModel(vararg users: UserBase) = BottomSheetUsersViewModel().apply {
-        setSourceUsers(users.toList())
+    private fun viewModel(vararg users: UserBase) = BottomSheetUsersViewModel(
+        mock(ToggleUserFollowInteractor::class.java),
+    ).apply {
+        setSourceUsers(users.toList(), emptyMap())
     }
 
     private fun user(id: Long, name: String?): UserBase = UserBase(name = name).apply {

@@ -6,19 +6,16 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.fragment.FragmentBaseList
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.extension.parcelable
 import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToMedia
@@ -28,11 +25,13 @@ import com.mxt.anitrend.model.entity.anilist.MediaTag
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.ui.mediabrowse.MediaBrowseGrid
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.collection.GenreTagUtil
 import com.mxt.anitrend.util.date.DateUtil
@@ -83,13 +82,14 @@ internal fun resolveSingleFilterValue(
     }
 }
 
-/** Year-range variant of [resolveSingleFilterValue]; RESET restores the Settings getter default. */
+/** Year-range variant of [resolveSingleFilterValue]; RESET restores the host's active default. */
 internal fun resolveSingleFilterYear(
     action: String,
     selectedIndex: Int,
     years: List<Int>,
+    defaultYear: Int = DateUtil.getCurrentYear(1),
 ): Pair<Boolean, Int> = when (action) {
-    MediaFilterSheetResult.ACTION_RESET -> true to DateUtil.getCurrentYear(1)
+    MediaFilterSheetResult.ACTION_RESET -> true to defaultYear
     else -> {
         val year = years.getOrNull(selectedIndex)
         if (year != null) true to year else false to 0
@@ -117,13 +117,12 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     private var mediaBrowseUtil: MediaBrowseUtil? = null
 
     private val settings: Settings by inject()
+    private val databaseHelper: DatabaseHelper by inject()
     private val mediaBrowseViewModel: MediaBrowseViewModel by viewModel()
     private val mediaBrowseItems =
         mutableStateOf<List<MediaBase>>(emptyList(), referentialEqualityPolicy())
     private val mediaBrowseGridState = LazyGridState()
     private val mediaAppendGate = ManualGridAppendGate()
-    private val browseStyle = mutableIntStateOf(KeyUtil.LIST_VIEW_STYLE_DEFAULT)
-    private val gridColumnsResource = mutableIntStateOf(R.integer.grid_list_x2)
     private var isCompatType = false
     private var activeBrowseRequestPage: Int? = null
     private var requestStartItemCount = 0
@@ -151,6 +150,10 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observeAdultContentChanges {
+            resetBrowseContent()
+            onRefresh()
+        }
         savedInstanceState?.getString(STATE_PENDING_FILTER)?.let { name ->
             pendingFilter = runCatching { BrowseFilterKind.valueOf(name) }.getOrNull()
         }
@@ -165,21 +168,22 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 applyFilterResult(result)
             }
         }
+        applyBrowseConfiguration(arguments)
+    }
+
+    protected fun applyBrowseConfiguration(configuration: Bundle?) {
         requestArgs =
-            Bundle(arguments ?: Bundle()).apply {
+            (configuration?.let { Bundle(it) } ?: Bundle()).apply {
                 if (!containsKey(KeyUtil.arg_page_limit)) {
                     putInt(KeyUtil.arg_page_limit, KeyUtil.PAGING_LIMIT)
                 }
             }
-        mediaBrowseUtil = arguments?.parcelable(KeyUtil.arg_media_util)
-
-        val browseUtil = mediaBrowseUtil ?: MediaBrowseUtil(true)
+        val browseUtil = configuration?.parcelable<MediaBrowseUtil>(KeyUtil.arg_media_util) ?: MediaBrowseUtil(true)
         mediaBrowseUtil = browseUtil
 
         isPager = true
         isFilterableEnabled = browseUtil.isFilterEnabled
         isCompatType = browseUtil.isCompactType
-        updateBrowseLayoutSettings()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -218,29 +222,30 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     }
 
     private fun attachBrowseComposeView() {
-        val host =
-            ComposeView(requireContext()).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
-                        MediaBrowseGrid(
-                            items = mediaBrowseItems.value,
-                            isCompatType = isCompatType,
-                            style = browseStyle.intValue,
-                            columnsResource = gridColumnsResource.intValue,
-                            listState = mediaBrowseGridState,
-                            onMediaClick = ::onBrowseMediaClick,
-                            onMediaLongClick = ::onBrowseMediaLongClick,
-                            onLoadMore = ::onGridLoadMore,
-                        )
-                    }
+        val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
+        listComposeView.setContent {
+            val preferences = com.mxt.anitrend.ui.preferences.observedUiPreferences()
+            val columnsResource = when {
+                isCompatType -> R.integer.grid_giphy_x3
+                preferences.listViewStyle == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1 -> R.integer.single_list_x1
+                else -> R.integer.grid_list_x2
+            }
+            AniTrendTheme(theme = preferences.theme) {
+                ListSurfaceContent {
+                    MediaBrowseGrid(
+                        items = mediaBrowseItems.value,
+                        isCompatType = isCompatType,
+                        scoreFormat = scoreFormat,
+                        style = preferences.listViewStyle,
+                        columnsResource = columnsResource,
+                        listState = mediaBrowseGridState,
+                        onMediaClick = ::onBrowseMediaClick,
+                        onMediaLongClick = ::onBrowseMediaLongClick,
+                        onLoadMore = ::onGridLoadMore,
+                    )
                 }
             }
-        swipeRefreshLayout.addView(
-            host,
-            0,
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
+        }
         swipeRefreshLayout.scrollBoundary = { direction ->
             when (direction) {
                 -1 -> mediaBrowseGridState.canScrollBackward
@@ -248,18 +253,6 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 else -> false
             }
         }
-    }
-
-    private fun updateBrowseLayoutSettings() {
-        val style = settings.mediaListStyle
-        browseStyle.intValue = style
-        mColumnSize =
-            when {
-                isCompatType -> R.integer.grid_giphy_x3
-                style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1 -> R.integer.single_list_x1
-                else -> R.integer.grid_list_x2
-            }
-        gridColumnsResource.intValue = mColumnSize
     }
 
     private fun onBrowseMediaClick(media: MediaBase) {
@@ -277,13 +270,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             mediaActionUtil.startSeriesAction()
         } else {
             context?.let {
-                NotifyUtil
-                    .makeText(
-                        it,
-                        R.string.info_login_req,
-                        R.drawable.ic_group_add_grey_600_18dp,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -362,8 +349,26 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             action,
             selectedIndex,
             DateUtil.getYearRanges(1950, 1),
+            resetBrowseSeasonYear(),
         )
-        if (changed) settings.saveSeasonYear(year)
+        if (changed && updateBrowseSeasonYear(year)) {
+            resetBrowseContent()
+            showLoading()
+            onRefresh()
+        }
+    }
+
+    protected open fun selectedBrowseSeasonYear(): Int = settings.seasonYear
+
+    protected open fun resetBrowseSeasonYear(): Int = DateUtil.getCurrentYear(1)
+
+    /**
+     * Updates the selected year. Return true when the host needs an explicit
+     * request refresh; preference-backed hosts refresh through their listener.
+     */
+    protected open fun updateBrowseSeasonYear(year: Int): Boolean {
+        settings.saveSeasonYear(year)
+        return false
     }
 
     private fun applyStatusFilter(action: String, selectedIndex: Int) {
@@ -417,7 +422,9 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 showFilterSheet(
                     BrowseFilterKind.SORT,
                     R.string.app_filter_sort,
-                    CompatUtil.capitalizeWords(KeyUtil.MediaSortType),
+                    KeyUtil.MediaSortType.map { value ->
+                        ctx.getString(EnumLabels.sort(value) ?: EnumLabels.unknown)
+                    },
                     listOf(CompatUtil.getIndexOf(KeyUtil.MediaSortType, settings.mediaSort)),
                     multiSelect = false,
                 )
@@ -436,13 +443,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             R.id.action_genre -> {
                 val genres: List<Genre> = mediaBrowseViewModel.genreCollection
                 if (CompatUtil.isEmpty(genres)) {
-                    NotifyUtil
-                        .makeText(
-                            ctx,
-                            R.string.app_splash_loading,
-                            R.drawable.ic_warning_white_18dp,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(ctx, R.string.app_splash_loading, Toast.LENGTH_SHORT).show()
                 } else {
                     showFilterSheet(
                         BrowseFilterKind.GENRES,
@@ -457,13 +458,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             R.id.action_tag -> {
                 val tagList: List<MediaTag> = mediaBrowseViewModel.mediaTags
                 if (CompatUtil.isEmpty(tagList)) {
-                    NotifyUtil
-                        .makeText(
-                            ctx,
-                            R.string.app_splash_loading,
-                            R.drawable.ic_warning_white_18dp,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(ctx, R.string.app_splash_loading, Toast.LENGTH_SHORT).show()
                 } else {
                     showFilterSheet(
                         BrowseFilterKind.TAGS,
@@ -477,10 +472,17 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             }
             R.id.action_type -> {
                 val isAnime = CompatUtil.equals(requestArgs.getString(KeyUtil.arg_mediaType), KeyUtil.ANIME)
+                val formatOptions = if (isAnime) ANIME_FORMAT_FILTER_OPTIONS else MANGA_FORMAT_FILTER_OPTIONS
                 showFilterSheet(
                     BrowseFilterKind.TYPE,
                     R.string.app_filter_show_type,
-                    CompatUtil.getStringList(ctx, if (isAnime) R.array.anime_formats else R.array.manga_formats),
+                    formatOptions.map { format ->
+                        if (format == null) {
+                            ctx.getString(R.string.media_status_all)
+                        } else {
+                            ctx.getString(EnumLabels.mediaFormat(format) ?: EnumLabels.unknown)
+                        }
+                    },
                     listOf(
                         CompatUtil.getIndexOf(
                             if (isAnime) ANIME_FORMAT_FILTER_OPTIONS else MANGA_FORMAT_FILTER_OPTIONS,
@@ -497,7 +499,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                     BrowseFilterKind.YEAR,
                     R.string.app_filter_year,
                     yearRanges.map { it.toString() },
-                    listOf(CompatUtil.getIndexOf(yearRanges, settings.seasonYear)),
+                    listOf(CompatUtil.getIndexOf(yearRanges, selectedBrowseSeasonYear())),
                     multiSelect = false,
                 )
                 return true
@@ -506,7 +508,13 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 showFilterSheet(
                     BrowseFilterKind.STATUS,
                     R.string.anime,
-                    CompatUtil.getStringList(ctx, R.array.media_status),
+                    MEDIA_STATUS_FILTER_OPTIONS.map { status ->
+                        if (status == null) {
+                            ctx.getString(R.string.media_status_all)
+                        } else {
+                            ctx.getString(EnumLabels.mediaStatus(status) ?: EnumLabels.unknown)
+                        }
+                    },
                     listOf(CompatUtil.getIndexOf(MEDIA_STATUS_FILTER_OPTIONS, settings.mediaStatus)),
                     multiSelect = false,
                 )
@@ -517,8 +525,11 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
-        if (key == getString(R.string.pref_key_list_view_style)) {
-            updateBrowseLayoutSettings()
+        if (
+            key == getString(R.string.pref_key_list_view_style) ||
+            key == getString(R.string.pref_key_display_adult_content)
+        ) {
+            return
         }
         if (key != null && isFilterableEnabled && GraphUtil.isKeyFilter(key)) {
             resetBrowseContent()
@@ -569,6 +580,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     protected fun resetBrowseContent() {
         mediaBrowseItems.value = emptyList()
+        clearListContent()
         mediaAppendGate.onRequestSucceeded(itemsInPage = 0)
         browseRequestInFlight = false
         activeBrowseRequestPage = null

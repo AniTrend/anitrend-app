@@ -45,6 +45,11 @@ internal fun FavouriteToolbarAction(
             },
         )
     val loadingDescription = stringResource(R.string.busy_please_wait)
+    val favoriteTint = when {
+        !isEnabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f)
+        isFavourite -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
 
     Box(
         modifier =
@@ -98,7 +103,7 @@ internal fun FavouriteToolbarAction(
                     ),
                     contentDescription = null,
                     modifier = Modifier.size(dimensionResource(R.dimen.avatar_ripple_radius)),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = favoriteTint,
                 )
             }
         }

@@ -2,7 +2,6 @@
 
 package com.mxt.anitrend.widget
 
-import android.content.DialogInterface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.MutableState
@@ -15,6 +14,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,13 +25,8 @@ import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.feed.CommentReplyRowCallbacks
 import com.mxt.anitrend.ui.feed.CommentThreadLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
-import com.mxt.anitrend.util.DialogUtil
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.util.KeyUtil
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.slot
-import io.mockk.unmockkStatic
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -150,32 +145,22 @@ class CommentThreadLazyListComposeTest {
     @OptIn(ExperimentalTestApi::class)
     fun confirmedDeleteRoutesTheRenderedReplyId() {
         val deletedIds = CopyOnWriteArrayList<Long>()
-        val confirmation = slot<DialogInterface.OnClickListener>()
-        mockkStatic(DialogUtil::class)
-        try {
-            every { DialogUtil.createMessage(any(), any(), any(), capture(confirmation)) } returns Unit
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val activity = requireNotNull(activity)
+            installCommentThread(
+                activity = activity,
+                currentUserId = 10L,
+                replies = mutableStateOf(listOf(commentReply())),
+                callbacks = replyCallbacks(onDelete = deletedIds::add),
+            )
+            waitForIdle()
 
-            runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-                val activity = requireNotNull(activity)
-                installCommentThread(
-                    activity = activity,
-                    currentUserId = 10L,
-                    replies = mutableStateOf(listOf(commentReply())),
-                    callbacks = replyCallbacks(onDelete = deletedIds::add),
-                )
-                waitForIdle()
-
-                onNodeWithContentDescription(activity.getString(R.string.dialog_title_delete_activity))
-                    .assertIsDisplayed()
-                    .assertIsEnabled()
-                    .performClick()
-                runOnUiThread {
-                    confirmation.captured.onClick(mockk(relaxed = true), DialogInterface.BUTTON_POSITIVE)
-                }
-                runOnIdle { assertEquals(listOf(77L), deletedIds.toList()) }
-            }
-        } finally {
-            unmockkStatic(DialogUtil::class)
+            onNodeWithContentDescription(activity.getString(R.string.dialog_title_delete_activity))
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            onNodeWithText(activity.getString(R.string.Delete)).performClick()
+            runOnIdle { assertEquals(listOf(77L), deletedIds.toList()) }
         }
     }
 
@@ -212,6 +197,7 @@ class CommentThreadLazyListComposeTest {
         feed: FeedItemUiModel? = null,
         callbacks: CommentReplyRowCallbacks = replyCallbacks(),
     ) {
+        val markwon = createPreviewMarkwon(activity)
         activity.installComposeContent {
             AniTrendTheme {
                 CommentThreadLazyList(
@@ -221,6 +207,7 @@ class CommentThreadLazyListComposeTest {
                     listState = androidx.compose.foundation.lazy.rememberLazyListState(),
                     feedCallbacks = feedCallbacks(),
                     replyCallbacks = callbacks,
+                    markwon = markwon,
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                 )
             }

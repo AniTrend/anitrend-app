@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SOFT_INPUT_ADJUST_NOTHING: Compose owns IME space without native pan or resize. -->
+    <integer name="main_window_soft_input_mode">0x30</integer>
+</resources>

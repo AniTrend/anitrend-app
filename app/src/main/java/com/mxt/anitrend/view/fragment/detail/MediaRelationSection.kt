@@ -14,9 +14,11 @@ import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.body.ConnectionContainer
 import com.mxt.anitrend.model.entity.container.body.EdgeContainer
 import com.mxt.anitrend.model.entity.group.RecyclerItem
+import com.mxt.anitrend.ui.detail.DetailGridRow
 import com.mxt.anitrend.ui.detail.projectGroupedMediaSeriesRows
 import com.mxt.anitrend.util.collection.GroupingUtil
 import com.mxt.anitrend.viewmodel.MediaRelationViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** View-only relations section used by the media destination. */
@@ -27,25 +29,39 @@ class MediaRelationSection(
     private val mediaId: Long,
     private val mediaType: String?,
     private val isAdultContent: Boolean,
+    private val scoreFormat: String?,
     private val onOpenMedia: (View, MediaBase) -> Unit,
     private val onLongPressMedia: (MediaBase) -> Unit,
 ) {
-    private val listSection = DetailListSection(
-        context = context,
-        onLoadPage = ::load,
-    )
+    private val query =
+        MediaRelationViewModel.Query(
+            mediaId = mediaId,
+            type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() },
+            isAdult = if (isAdultContent) null else false,
+        )
+    private var collectionJob: Job? = null
+    private val listSection = DetailListSection(onLoadPage = { viewModel.load(query) })
 
     /** Inflates the media relations list section view. */
     fun createView(inflater: LayoutInflater, container: ViewGroup?): View = listSection.createView(inflater, container)
 
-    /** Starts collecting relation state for [owner]. */
+    /** Starts collecting the exact media/adult query for [owner]. */
     fun start(owner: LifecycleOwner) {
-        owner.lifecycleScope.launch {
+        collectionJob?.cancel()
+        collectionJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
+                    val current = viewModel.currentSectionState(query)
+                    if (current?.emissionIdentity !== state) return@collect
                     when (state) {
                         is MediaRelationViewModel.UiState.Loading -> listSection.renderLoading()
-                        is MediaRelationViewModel.UiState.Success -> render(state.content, state)
+                        is MediaRelationViewModel.UiState.Success ->
+                            listSection.renderSnapshot(
+                                projectRows(state.content),
+                                current.pageInfo,
+                                state.content.connection?.isEmpty != false,
+                                state,
+                            )
                         is MediaRelationViewModel.UiState.Error -> listSection.renderError(state.message)
                     }
                 }
@@ -53,40 +69,48 @@ class MediaRelationSection(
         }
     }
 
-    /** Activates the section and loads relations when needed. */
-    fun select() = listSection.select()
+    /** Activates the section, rebinding its full ViewModel snapshot before a new request. */
+    fun select() {
+        val current = viewModel.currentSectionState(query)
+        if (current == null) {
+            listSection.resetForQuery()
+        } else {
+            listSection.bindQueryState(
+                items = projectRows(current.content),
+                pageInfo = current.pageInfo,
+                currentPage = current.currentPage,
+                hasLoaded = current.hasLoaded,
+                isLoading = current.isLoading,
+                errorMessage = current.errorMessage,
+                canRequestNextPage = current.canRequestNextPage,
+                emissionIdentity = current.emissionIdentity,
+            )
+        }
+        listSection.select()
+    }
 
-    /** Saves the section pagination state under [key]. */
+    /** Saves the section viewport under [key]. */
     fun saveState(outState: android.os.Bundle, key: String) = listSection.saveState(outState, key)
 
-    /** Restores the section pagination state from [savedState]. */
+    /** Restores the section viewport under [key]. */
     fun restoreState(savedState: android.os.Bundle?, key: String) = listSection.restoreState(savedState, key)
 
     /** Releases the section view resources. */
-    fun destroyView() = listSection.destroyView()
-
-    private fun load(page: Int) {
-        val type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
-        viewModel.load(
-            mediaId = mediaId,
-            type = type,
-            isAdult = if (isAdultContent) null else false,
-        )
+    fun destroyView() {
+        collectionJob?.cancel()
+        collectionJob = null
+        listSection.destroyView()
     }
 
-    private fun render(
-        content: ConnectionContainer<EdgeContainer<MediaEdge>>,
-        emissionIdentity: Any,
-    ) {
-        val connection = content.connection
-        val groupedItems: List<RecyclerItem> = GroupingUtil.groupMediaByRelationType(connection.edges)
-        val rows =
-            projectGroupedMediaSeriesRows(
-                context = context,
-                items = groupedItems,
-                onMediaClick = onOpenMedia,
-                onMediaLongClick = { _, media -> onLongPressMedia(media) },
-            )
-        listSection.renderSnapshot(rows, connection.pageInfo, connection.isEmpty, emissionIdentity)
+    private fun projectRows(content: ConnectionContainer<EdgeContainer<MediaEdge>>?): List<DetailGridRow> {
+        val edges = content?.connection?.edges.orEmpty()
+        val groupedItems: List<RecyclerItem> = GroupingUtil.groupMediaByRelationType(edges)
+        return projectGroupedMediaSeriesRows(
+            context = context,
+            items = groupedItems,
+            scoreFormat = scoreFormat,
+            onMediaClick = onOpenMedia,
+            onMediaLongClick = { _, media -> onLongPressMedia(media) },
+        )
     }
 }

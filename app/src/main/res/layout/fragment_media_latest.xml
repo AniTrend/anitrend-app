@@ -1,20 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.mxt.anitrend.widget.ProgressLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/stateLayout"
+<com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/refreshLayout"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:descendantFocusability="blocksDescendants">
 
-    <com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
-        android:id="@+id/refreshLayout"
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/mediaListView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:descendantFocusability="blocksDescendants">
+        android:layout_height="match_parent" />
 
-        <androidx.compose.ui.platform.ComposeView
-            android:id="@+id/media_list_view"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-    </com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout>
-
-</com.mxt.anitrend.widget.ProgressLayout>
+</com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout>

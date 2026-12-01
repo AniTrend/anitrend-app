@@ -46,7 +46,8 @@ class StaffGridComposeTest {
 
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
-            val staff = staffFixture(hostActivity, language = "japanese", isFavourite = true)
+            val staff = staffFixture(hostActivity, language = "JAPANESE", isFavourite = true)
+            val japaneseLanguageLabel = hostActivity.getString(R.string.label_staff_language_japanese)
             runOnUiThread {
                 host = installStaffGridHost(hostActivity, listOf(StaffRowUiState.from(staff)))
             }
@@ -62,7 +63,7 @@ class StaffGridComposeTest {
                 .assertIsDisplayed()
                 .assertHasClickAction()
             onNodeWithText("Akira Toriyama").assertIsDisplayed()
-            onNodeWithText("Japanese", substring = true).assertIsDisplayed()
+            onNodeWithText(japaneseLanguageLabel, substring = true).assertIsDisplayed()
             onNodeWithTag(STAFF_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed()
             assertTrue(
                 "the staff cover should display local image pixels",
@@ -82,6 +83,7 @@ class StaffGridComposeTest {
 
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
+            val japaneseLanguageLabel = hostActivity.getString(R.string.label_staff_language_japanese)
             val staff = staffFixture(hostActivity, language = null, isFavourite = false)
             val imageUrl = requireNotNull(staff.image?.large)
             runOnUiThread {
@@ -97,21 +99,21 @@ class StaffGridComposeTest {
 
             onNodeWithTag(STAFF_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
             onNodeWithText("Akira Toriyama").assertIsDisplayed()
-            onNodeWithText("Japanese").assertDoesNotExist()
+            onNodeWithText(japaneseLanguageLabel).assertDoesNotExist()
             onNodeWithTag(STAFF_FAVORITE_TAG, useUnmergedTree = true).assertDoesNotExist()
 
             runOnUiThread {
-                staff.language = "japanese"
+                staff.language = "JAPANESE"
                 staff.isFavourite = true
                 staff.image = null
                 staffHost.items.value = listOf(StaffRowUiState.from(staff))
             }
             waitUntil("favorite and language rebind", 5_000L) {
                 onAllNodesWithTag(STAFF_FAVORITE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
-                    onAllNodesWithText("Japanese", substring = true).fetchSemanticsNodes().isNotEmpty()
+                    onAllNodesWithText(japaneseLanguageLabel, substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             onNodeWithTag(STAFF_FAVORITE_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithText("Japanese", substring = true).assertIsDisplayed()
+            onNodeWithText(japaneseLanguageLabel, substring = true).assertIsDisplayed()
             waitUntil("staff image slot clears when its model becomes null", 5_000L) {
                 val images = onAllNodesWithTag(STAFF_IMAGE_TAG, useUnmergedTree = true)
                 images.fetchSemanticsNodes().size == 1 &&

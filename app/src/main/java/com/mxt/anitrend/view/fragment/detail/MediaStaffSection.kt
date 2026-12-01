@@ -14,9 +14,11 @@ import com.mxt.anitrend.model.entity.base.StaffBase
 import com.mxt.anitrend.model.entity.container.body.ConnectionContainer
 import com.mxt.anitrend.model.entity.container.body.EdgeContainer
 import com.mxt.anitrend.model.entity.group.RecyclerItem
+import com.mxt.anitrend.ui.detail.DetailGridRow
 import com.mxt.anitrend.ui.detail.projectGroupedStaffRows
 import com.mxt.anitrend.util.collection.GroupingUtil
 import com.mxt.anitrend.viewmodel.MediaStaffViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** View-only staff section used by the media destination. */
@@ -28,22 +30,35 @@ class MediaStaffSection(
     private val isAdultContent: Boolean,
     private val onOpenStaff: (View, StaffBase) -> Unit,
 ) {
-    private val listSection = DetailListSection(
-        context = context,
-        onLoadPage = ::load,
-    )
+    private val query =
+        MediaStaffViewModel.Query(
+            mediaId = mediaId,
+            type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() },
+            isAdult = if (isAdultContent) null else false,
+        )
+    private var collectionJob: Job? = null
+    private val listSection = DetailListSection(onLoadPage = { page -> viewModel.load(query, page) })
 
     /** Inflates the media staff list section view. */
     fun createView(inflater: LayoutInflater, container: ViewGroup?): View = listSection.createView(inflater, container)
 
-    /** Starts collecting staff state for [owner]. */
+    /** Starts collecting the exact media/adult query for [owner]. */
     fun start(owner: LifecycleOwner) {
-        owner.lifecycleScope.launch {
+        collectionJob?.cancel()
+        collectionJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
+                    val current = viewModel.currentSectionState(query)
+                    if (current?.emissionIdentity !== state) return@collect
                     when (state) {
                         is MediaStaffViewModel.UiState.Loading -> listSection.renderLoading()
-                        is MediaStaffViewModel.UiState.Success -> render(state.content, state)
+                        is MediaStaffViewModel.UiState.Success ->
+                            listSection.renderSnapshot(
+                                projectRows(state.content),
+                                current.pageInfo,
+                                state.isEmpty,
+                                state,
+                            )
                         is MediaStaffViewModel.UiState.Error -> listSection.renderError(state.message)
                     }
                 }
@@ -51,35 +66,42 @@ class MediaStaffSection(
         }
     }
 
-    /** Activates the section and loads staff when needed. */
-    fun select() = listSection.select()
+    /** Activates the section, rebinding its full ViewModel snapshot before a new request. */
+    fun select() {
+        val current = viewModel.currentSectionState(query)
+        if (current == null) {
+            listSection.resetForQuery()
+        } else {
+            listSection.bindQueryState(
+                items = projectRows(current.content),
+                pageInfo = current.pageInfo,
+                currentPage = current.currentPage,
+                hasLoaded = current.hasLoaded,
+                isLoading = current.isLoading,
+                errorMessage = current.errorMessage,
+                canRequestNextPage = current.canRequestNextPage,
+                emissionIdentity = current.emissionIdentity,
+            )
+        }
+        listSection.select()
+    }
 
-    /** Saves the section pagination state under [key]. */
+    /** Saves the section viewport and paging hint under [key]. */
     fun saveState(outState: android.os.Bundle, key: String) = listSection.saveState(outState, key)
 
-    /** Restores the section pagination state from [savedState] under [key]. */
+    /** Restores the section viewport under [key]. */
     fun restoreState(savedState: android.os.Bundle?, key: String) = listSection.restoreState(savedState, key)
 
     /** Releases the section view resources. */
-    fun destroyView() = listSection.destroyView()
-
-    private fun load(page: Int) {
-        val type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
-        viewModel.load(
-            mediaId = mediaId,
-            type = type,
-            page = page,
-            isAdult = if (isAdultContent) null else false,
-        )
+    fun destroyView() {
+        collectionJob?.cancel()
+        collectionJob = null
+        listSection.destroyView()
     }
 
-    private fun render(
-        content: ConnectionContainer<EdgeContainer<StaffEdge>>,
-        emissionIdentity: Any,
-    ) {
-        val connection = content.connection
-        val groupedItems: List<RecyclerItem> = GroupingUtil.groupStaffByRole(connection.edges, null)
-        val rows = projectGroupedStaffRows(groupedItems, onOpenStaff)
-        listSection.renderPage(rows, connection.pageInfo, connection.isEmpty, emissionIdentity)
+    private fun projectRows(content: ConnectionContainer<EdgeContainer<StaffEdge>>?): List<DetailGridRow> {
+        val edges = content?.connection?.edges.orEmpty()
+        val groupedItems: List<RecyclerItem> = GroupingUtil.groupStaffByRole(edges, null)
+        return projectGroupedStaffRows(groupedItems, onOpenStaff)
     }
 }

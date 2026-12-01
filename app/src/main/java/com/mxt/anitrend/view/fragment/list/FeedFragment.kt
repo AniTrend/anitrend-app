@@ -4,12 +4,19 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import com.mxt.anitrend.R
 import com.mxt.anitrend.databinding.FragmentListBinding
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.view.SingleChoiceFilterChips
+import org.koin.android.ext.android.inject
 
 /** Unified root-host destination for the former three-page feed pager. */
 class FeedFragment : FeedListFragment() {
@@ -24,14 +31,13 @@ class FeedFragment : FeedListFragment() {
         PUBLIC_STATUS(R.string.feed_title_public_status, isMixed = true),
     }
 
-    private lateinit var sectionSelector: ChipGroup
-    private var section = Section.PROGRESS
+    private lateinit var sectionChips: ComposeView
+    private var section by mutableStateOf(Section.PROGRESS)
+    private val routeSettings: Settings by inject()
 
     /** Saved-state helpers for the feed section selector. */
     companion object {
         private const val STATE_SECTION = "feed_section"
-
-        internal fun resolveSection(raw: String?): String = raw ?: Section.PROGRESS.name
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,13 +54,10 @@ class FeedFragment : FeedListFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val root = inflater.inflate(R.layout.fragment_feed, container, false)
-        sectionSelector = root.findViewById(R.id.feed_section_selector)
+        sectionChips = root.findViewById(R.id.feed_section_chips)
         val listContainer = root.findViewById<ViewGroup>(R.id.feed_list_container)
         val binding = FragmentListBinding.inflate(inflater, listContainer, true)
-        swipeRefreshLayout = binding.refreshLayout
-        stateLayout = binding.stateLayout
-        swipeRefreshLayout.setOnRefreshAndLoadListener(this)
-        activity?.let { CompatUtil.configureSwipeRefreshLayout(swipeRefreshLayout, it) }
+        setupListHost(binding)
         buildSectionSelector()
         return root
     }
@@ -65,16 +68,19 @@ class FeedFragment : FeedListFragment() {
     }
 
     private fun buildSectionSelector() {
-        Section.values().forEach { value ->
-            val chip = Chip(requireContext()).apply {
-                id = View.generateViewId()
-                text = getString(value.title)
-                isCheckable = true
-                setOnClickListener { selectSection(value) }
+        sectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = routeSettings.theme) {
+                    SingleChoiceFilterChips(
+                        options = Section.entries,
+                        selected = section,
+                        label = { stringResource(it.title) },
+                        onSelected = ::selectSection,
+                    )
+                }
             }
-            sectionSelector.addView(chip)
         }
-        sectionSelector.check(sectionSelector.getChildAt(section.ordinal).id)
     }
 
     private fun selectSection(value: Section) {
@@ -83,7 +89,7 @@ class FeedFragment : FeedListFragment() {
         arguments = argumentsFor(value)
         clearRenderedFeedItems()
         pageState.onRefreshPage()
-        sectionSelector.check(sectionSelector.getChildAt(value.ordinal).id)
+
         showLoading()
         makeRequest()
     }

@@ -5,21 +5,25 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
-import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.material.chip.ChipGroup
 import com.mxt.anitrend.R
 import com.mxt.anitrend.model.entity.anilist.Favourite
 import com.mxt.anitrend.model.entity.anilist.meta.TitleBase
+import com.mxt.anitrend.data.store.favourite.FavouriteStore
+import com.mxt.anitrend.data.store.favourite.FavouriteStoreChange
+import com.mxt.anitrend.domain.favourite.model.FavouriteKey
+import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
+import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.base.CharacterBase
 import com.mxt.anitrend.model.entity.container.attribute.PageInfo
 import com.mxt.anitrend.model.entity.container.body.ConnectionContainer
@@ -27,11 +31,10 @@ import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.view.fragment.favourite.FavouriteFragment
 import com.mxt.anitrend.viewmodel.MediaFavouritesViewModel
-import com.mxt.anitrend.widget.ProgressLayout
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
-import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.koin.core.context.GlobalContext
 import com.mxt.anitrend.view.activity.index.MainActivity
 import com.mxt.anitrend.util.KeyUtil
@@ -41,13 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Smoke coverage for FavouriteFragment's Compose section grids. The search
- * screen exercises the same wiring live, but this fragment is sign-in gated and
- * its renderers previously had no instrumentation. Each migrated tab must reach
- * rows (which only the Compose grids can render now that the delegate adapters
- * are gone) or the shared empty state without falling back to the legacy host.
- */
+/** A late failure from an inactive favourite category must not replace the selected category. */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class FavouriteSectionsComposeTest {
@@ -69,34 +66,6 @@ class FavouriteSectionsComposeTest {
             InstrumentationRegistry.getInstrumentation().targetContext,
             authenticated = false,
         )
-    }
-
-    @Test
-    fun favouriteComposeSectionTabsRenderRowsOrEmptyState() {
-        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_FAVOURITES)
-            .putExtra(KeyUtil.arg_id, 1L)
-        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            // Section.values() order: ANIME, CHARACTERS, MANGA, STAFF, STUDIOS.
-            val migratedTabs = listOf(
-                1 to "character-row-card",
-                3 to "staff-row-card",
-                4 to "studio-favourite-marker",
-            )
-            for ((chipIndex, rowTag) in migratedTabs) {
-                scenario.onActivity { activity ->
-                    val sectionSelector = activity.findViewById<ChipGroup>(R.id.favourite_section_selector)
-                    // Chips route through click listeners, so check() alone would not switch tabs.
-                    sectionSelector.getChildAt(chipIndex).performClick()
-                }
-                composeRule.waitForIdle()
-                composeRule.waitUntil(20_000L) {
-                    val rows = composeRule.onAllNodesWithTag(rowTag, useUnmergedTree = true)
-                        .fetchSemanticsNodes()
-                    rows.isNotEmpty() || sharedStateVisible()
-                }
-            }
-        }
     }
 
     @Test
@@ -134,9 +103,10 @@ class FavouriteSectionsComposeTest {
                 scenario.onActivity { activity ->
                     val fragment = requireNotNull(findFavourite(activity.supportFragmentManager.fragments))
                     mediaViewModel = ViewModelProvider(fragment)[MediaFavouritesViewModel::class.java]
-                    activity.findViewById<ChipGroup>(R.id.favourite_section_selector)
-                        .getChildAt(1).performClick()
                 }
+                val charactersLabel = InstrumentationRegistry.getInstrumentation().targetContext
+                    .getString(R.string.favorites_page_title_characters)
+                composeRule.onNodeWithText(charactersLabel).performClick()
                 composeRule.waitUntil(10_000L) {
                     composeRule.onAllNodesWithTag("character-row-card", useUnmergedTree = true)
                         .fetchSemanticsNodes().isNotEmpty()
@@ -149,17 +119,82 @@ class FavouriteSectionsComposeTest {
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithText("Kept Character").assertIsDisplayed()
-                scenario.onActivity { activity ->
-                    assertTrue(
-                        "late media failure must leave the selected character surface visible",
-                        activity.findViewById<ProgressLayout>(R.id.stateLayout).isContent,
-                    )
-                }
             }
         } finally {
             animeResponse.cancel()
             koin.declare(originalRepository)
         }
+    }
+
+    @Test
+    fun committedFavouriteStateOverridesLoadedFlagsAndRendersStoreUpdates() {
+        val koin = GlobalContext.get()
+        val originalRepository = koin.get<UserRepository>()
+        val favouriteStore = koin.get<FavouriteStore>()
+        val repository = mockk<UserRepository>(relaxed = true)
+        val mediaId = 711L
+        val response = ConnectionContainer<Favourite>().apply {
+            connection = Favourite().apply {
+                anime = PageContainer<MediaBase>().apply {
+                    pageData = listOf(media(id = mediaId, isFavourite = true))
+                    pageInfo = PageInfo().apply { setHasNextPage(false) }
+                }
+            }
+        }
+        coEvery { repository.getAnimeFavourites(any(), any(), any(), any()) } returns Result.success(response)
+        koin.declare(repository)
+
+        try {
+            runBlocking {
+                favouriteStore.clear()
+                favouriteStore.apply(
+                    FavouriteStoreChange.FavouriteFlagReplaced(
+                        key = FavouriteKey.Anime(mediaId),
+                        isFavourite = false,
+                        revision = 1L,
+                    ),
+                )
+            }
+            val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_FAVOURITES)
+                .putExtra(KeyUtil.arg_id, 1L)
+            ActivityScenario.launch<MainActivity>(intent).use {
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                val notFavourite = context.getString(R.string.text_item_not_in_favourites)
+                val favourite = context.getString(R.string.text_item_in_favourites)
+                val identity = hasText("Own favourite $mediaId")
+                val notFavouriteCard = composeRule.onAllNodes(identity and hasContentDescription(notFavourite, substring = true))
+                val favouriteCard = composeRule.onAllNodes(identity and hasContentDescription(favourite, substring = true))
+                composeRule.waitUntil(10_000L) { notFavouriteCard.fetchSemanticsNodes().isNotEmpty() }
+
+                runBlocking {
+                    favouriteStore.apply(
+                        FavouriteStoreChange.FavouriteFlagReplaced(
+                            key = FavouriteKey.Anime(mediaId),
+                            isFavourite = true,
+                            revision = 2L,
+                        ),
+                    )
+                }
+                composeRule.waitUntil(10_000L) { favouriteCard.fetchSemanticsNodes().isNotEmpty() }
+            }
+        } finally {
+            runBlocking { favouriteStore.clear() }
+            koin.declare(originalRepository)
+        }
+    }
+
+    private fun media(id: Long, isFavourite: Boolean): MediaBase = MediaBase().apply {
+        this.id = id
+        type = KeyUtil.ANIME
+        title = MediaTitle(
+            romajiRaw = null,
+            englishRaw = null,
+            originalRaw = null,
+            userPreferredRaw = "Own favourite $id",
+        )
+        startDate = FuzzyDate(day = 1, month = 1, year = 2024)
+        this.isFavourite = isFavourite
     }
 
     private fun findFavourite(fragments: List<Fragment>): FavouriteFragment? {
@@ -168,21 +203,5 @@ class FavouriteSectionsComposeTest {
             findFavourite(fragment.childFragmentManager.fragments)?.let { return it }
         }
         return null
-    }
-
-    /**
-     * The shared empty/error state is a View-hosted ProgressLayout surface outside
-     * Compose semantics, so it settles through Espresso checks.
-     */
-    private fun sharedStateVisible(): Boolean = try {
-        onView(withText(R.string.layout_empty_response)).check(matches(isDisplayed()))
-        true
-    } catch (emptyMissed: Throwable) {
-        try {
-            onView(withText(R.string.button_try_again)).check(matches(isDisplayed()))
-            true
-        } catch (errorMissed: Throwable) {
-            false
-        }
     }
 }

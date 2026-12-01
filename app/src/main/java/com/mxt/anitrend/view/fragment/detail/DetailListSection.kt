@@ -1,32 +1,40 @@
 package com.mxt.anitrend.view.fragment.detail
 
-import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.databinding.FragmentDetailListSectionBinding
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.model.entity.container.attribute.PageInfo
 import com.mxt.anitrend.ui.detail.DetailGridRow
 import com.mxt.anitrend.ui.detail.DetailGridScrollPosition
-import com.mxt.anitrend.ui.detail.DetailListAppendResult
 import com.mxt.anitrend.ui.detail.DetailListGrid
-import com.mxt.anitrend.ui.detail.appendDetailRows
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
-import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
 
 /** View-only Compose grid controller for grouped detail destination sections. */
 @Suppress("TooManyFunctions")
 class DetailListSection(
-    private val context: Context,
     private val onLoadPage: (Int) -> Unit,
 ) : CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
 
@@ -38,10 +46,22 @@ class DetailListSection(
     private var pageInfo: PageInfo? = null
     private var hasLoaded = false
     private var currentPage = 1
-    private var currentOffset = 0
     private var lastEmissionIdentity: Any? = null
     private var lastRequestFailed = false
     private var hasSettledUnproductivePage = false
+
+    private var hasSectionState = false
+    private var isRequestInFlight = false
+
+    private sealed interface SurfaceState {
+        data object Loading : SurfaceState
+        data object Content : SurfaceState
+        data object Empty : SurfaceState
+        data class Error(val message: String) : SurfaceState
+    }
+
+    private val surfaceState = mutableStateOf<SurfaceState>(SurfaceState.Loading)
+    private val inlineError = mutableStateOf<String?>(null)
 
     /** Inflates the Compose grid and binds refresh/load gestures to its scroll state. */
     fun createView(inflater: LayoutInflater, container: ViewGroup?): View {
@@ -61,16 +81,58 @@ class DetailListSection(
             }
         }
         composeHost.setContent {
-            AniTrendTheme {
-                DetailListGrid(
-                    rows = rows.value,
-                    gridState = gridState,
-                    callbackTarget = composeHost,
-                    onLoadMore = ::onLoad,
-                    pendingScrollPosition = pendingScrollPosition.value,
-                    canRestoreScrollPosition = canRestoreScrollPosition(),
-                    onScrollPositionRestored = { pendingScrollPosition.value = null },
-                )
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Box(Modifier.fillMaxSize()) {
+                    when (val state = surfaceState.value) {
+                        SurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
+                        SurfaceState.Content -> {
+                            val error = inlineError.value
+                            if (error == null) {
+                                DetailListGrid(
+                                    rows = rows.value,
+                                    gridState = gridState,
+                                    callbackTarget = composeHost,
+                                    onLoadMore = ::onLoad,
+                                    pendingScrollPosition = pendingScrollPosition.value,
+                                    canRestoreScrollPosition = canRestoreScrollPosition(),
+                                    onScrollPositionRestored = { pendingScrollPosition.value = null },
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) {
+                                        DetailListGrid(
+                                            rows = rows.value,
+                                            gridState = gridState,
+                                            callbackTarget = composeHost,
+                                            onLoadMore = ::onLoad,
+                                            pendingScrollPosition = pendingScrollPosition.value,
+                                            canRestoreScrollPosition = canRestoreScrollPosition(),
+                                            onScrollPositionRestored = { pendingScrollPosition.value = null },
+                                        )
+                                    }
+                                    InlineRetrySnackbar(
+                                        message = error,
+                                        onRetry = ::retryFailedPage,
+                                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SurfaceState.Empty ->
+                            EmptyState(
+                                title = stringResource(R.string.layout_empty_response),
+                                actionLabel = stringResource(R.string.try_again),
+                                onAction = ::onRefresh,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is SurfaceState.Error ->
+                            ErrorState(
+                                message = state.message,
+                                onRetry = ::retryFailedPage,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                    }
+                }
             }
         }
         return sectionBinding.root
@@ -78,13 +140,86 @@ class DetailListSection(
 
     /** Activates the section, loading its first page when needed. */
     fun select() {
-        val current = binding ?: return
-        if (!hasLoaded || rows.value.isEmpty()) {
-            current.stateLayout.showLoading()
+        if (!hasSectionState) {
+            showLoading()
             onRefresh()
-        } else {
-            current.stateLayout.showContent()
+        } else if (isRequestInFlight) {
+            if (rows.value.isEmpty()) showLoading() else showContent()
+        } else if (lastRequestFailed) {
+            if (rows.value.isNotEmpty()) showContent()
+        } else if (hasLoaded && rows.value.isEmpty()) {
+            showContentOrEmpty(isEmpty = true)
+        } else if (rows.value.isNotEmpty()) {
+            showContent()
         }
+    }
+
+    /** Rebinds a query-scoped ViewModel snapshot before the section is activated. */
+    internal fun bindQueryState(
+        items: List<DetailGridRow>,
+        pageInfo: PageInfo?,
+        currentPage: Int,
+        hasLoaded: Boolean,
+        isLoading: Boolean,
+        errorMessage: String?,
+        canRequestNextPage: Boolean,
+        emissionIdentity: Any,
+    ) {
+        this.currentPage = currentPage.coerceAtLeast(1)
+        this.pageInfo = pageInfo
+        rows.value = items
+        this.hasLoaded = hasLoaded
+        hasSectionState = true
+        isRequestInFlight = isLoading
+        lastRequestFailed = errorMessage != null
+        lastEmissionIdentity = emissionIdentity
+        hasSettledUnproductivePage =
+            hasLoaded &&
+            !canRequestNextPage &&
+            pageInfo?.hasNextPage() == true &&
+            !isLoading &&
+            errorMessage == null
+        binding?.let(::finishRefreshIndicators)
+
+        when {
+            errorMessage != null -> renderError(errorMessage)
+            isLoading -> {
+                appendGate.onRequestStarted()
+                if (rows.value.isEmpty()) {
+                    surfaceState.value = SurfaceState.Loading
+                    binding?.refreshLayout?.setRefreshing(true)
+                } else {
+                    showContent()
+                    if (this.currentPage == 1) {
+                        binding?.refreshLayout?.setRefreshing(true)
+                    } else {
+                        binding?.refreshLayout?.setLoading(true)
+                    }
+                }
+            }
+            else -> {
+                appendGate.onRequestSucceeded(if (canRequestNextPage) 1 else 0)
+                showContentOrEmpty(rows.value.isEmpty())
+            }
+        }
+    }
+
+    /** Drops section-local rows and paging mirrors when its effective query changes. */
+    internal fun resetForQuery() {
+        binding?.let(::finishRefreshIndicators)
+        rows.value = emptyList()
+        pageInfo = null
+        hasLoaded = false
+        hasSectionState = false
+        isRequestInFlight = false
+        currentPage = 1
+        lastEmissionIdentity = null
+        lastRequestFailed = false
+        hasSettledUnproductivePage = false
+        inlineError.value = null
+        pendingScrollPosition.value = DetailGridScrollPosition(0, 0)
+        appendGate.onRequestStarted()
+        surfaceState.value = SurfaceState.Loading
     }
 
     /** Requests a refresh of the current list page. */
@@ -94,7 +229,8 @@ class DetailListSection(
 
     /** Shows the list loading state. */
     fun renderLoading() {
-        binding?.stateLayout?.showLoading()
+        showLoading()
+        isRequestInFlight = true
     }
 
     /** Replaces the rendered state with an already accumulated full snapshot. */
@@ -107,7 +243,7 @@ class DetailListSection(
         val current = binding ?: return
         if (!acceptEmission(emissionIdentity)) return
 
-        val updatedRows = items.toList()
+        val updatedRows = items
         val addedContentCount =
             if (isEmpty) {
                 0
@@ -125,66 +261,34 @@ class DetailListSection(
         hasSettledUnproductivePage = addedContentCount == 0
         appendGate.onRequestSucceeded(addedContentCount)
         finishRefreshIndicators(current)
-        showContentOrEmpty(current, updatedRows.isEmpty())
+        showContentOrEmpty(updatedRows.isEmpty())
+        hasSectionState = true
+        isRequestInFlight = false
     }
 
-    /** Appends one page payload by stable scoped row key without mutating prior snapshots. */
-    internal fun renderPage(
-        items: List<DetailGridRow>,
-        pageInfo: PageInfo?,
-        isEmpty: Boolean,
-        emissionIdentity: Any,
-    ) {
-        val current = binding ?: return
-        if (!acceptEmission(emissionIdentity)) return
-
-        val appendResult =
-            if (currentPage == 1) {
-                items.toList().let { snapshot ->
-                    DetailListAppendResult(
-                        rows = snapshot,
-                        addedContentCount = snapshot.count { it !is DetailGridRow.Header },
-                    )
-                }
-            } else {
-                appendDetailRows(rows.value, items)
-            }
-        rows.value = appendResult.rows
-        this.pageInfo = pageInfo
-        hasLoaded = true
-        lastRequestFailed = false
-        hasSettledUnproductivePage = appendResult.addedContentCount == 0 || isEmpty
-        appendGate.onRequestSucceeded(if (isEmpty) 0 else appendResult.addedContentCount)
-        finishRefreshIndicators(current)
-        showContentOrEmpty(current, appendResult.rows.isEmpty())
-    }
-
-    /** Shows [message] as the list error and exposes the retry action. */
     fun renderError(message: String) {
-        val current = binding ?: return
         lastRequestFailed = true
         appendGate.onRequestFailed()
-        finishRefreshIndicators(current)
-        current.stateLayout.showError(
-            context.getCompatDrawable(R.drawable.ic_emoji_cry),
-            message,
-            context.getString(R.string.try_again),
-        ) { onRefresh() }
+        finishRefreshIndicators(binding ?: return)
+        if (rows.value.isNotEmpty()) {
+            surfaceState.value = SurfaceState.Content
+            inlineError.value = message
+        } else {
+            surfaceState.value = SurfaceState.Error(message)
+        }
+        hasSectionState = true
+        isRequestInFlight = false
     }
 
-    /** Saves pagination and visible-grid position into [outState] under [key]. */
+    /** Saves the visible-grid position into [outState] under [key]. */
     fun saveState(outState: android.os.Bundle, key: String) {
-        outState.putInt("$key.page", currentPage)
-        outState.putInt("$key.offset", currentOffset)
         outState.putInt("$key.firstVisibleItemIndex", gridState.firstVisibleItemIndex)
         outState.putInt("$key.firstVisibleItemScrollOffset", gridState.firstVisibleItemScrollOffset)
     }
 
-    /** Restores pagination and visible-grid position from [savedState] under [key]. */
+    /** Restores the visible-grid position from [savedState] under [key]. */
     fun restoreState(savedState: android.os.Bundle?, key: String) {
         savedState ?: return
-        currentPage = savedState.getInt("$key.page", 1)
-        currentOffset = savedState.getInt("$key.offset", 0)
         pendingScrollPosition.value =
             DetailGridScrollPosition(
                 firstVisibleItemIndex = savedState.getInt("$key.firstVisibleItemIndex", 0),
@@ -192,25 +296,32 @@ class DetailListSection(
             )
     }
 
-    /** Releases refresh listeners and clears the view binding. */
+    /** Releases the view projection; the owner rebinds its canonical snapshot on recreation. */
     fun destroyView() {
         binding?.apply {
             refreshLayout.setOnRefreshAndLoadListener(null)
             refreshLayout.scrollBoundary = null
+            container.disposeComposition()
         }
         binding = null
+        rows.value = emptyList()
+        inlineError.value = null
+        surfaceState.value = SurfaceState.Loading
+        lastEmissionIdentity = null
     }
 
-    /** Resets pagination and requests the first page. */
     override fun onRefresh() {
         currentPage = 1
-        currentOffset = 0
         pageInfo = null
         lastEmissionIdentity = null
         lastRequestFailed = false
         hasSettledUnproductivePage = false
+        inlineError.value = null
         appendGate.onRequestStarted()
+        showLoading()
         onLoadPage(currentPage)
+        hasSectionState = true
+        isRequestInFlight = true
     }
 
     /** Requests the next page only after a productive prior page. */
@@ -219,13 +330,13 @@ class DetailListSection(
         if (!hasLoaded || !appendGate.canRequestNextPage || pageInfo?.hasNextPage() != true) return
 
         currentPage++
-        currentOffset += KeyUtil.PAGING_LIMIT
-        lastEmissionIdentity = null
         lastRequestFailed = false
         hasSettledUnproductivePage = false
         appendGate.onRequestStarted()
         current.refreshLayout.setLoading(true)
         onLoadPage(currentPage)
+        hasSectionState = true
+        isRequestInFlight = true
     }
 
     private fun acceptEmission(identity: Any): Boolean {
@@ -239,18 +350,36 @@ class DetailListSection(
         if (current.refreshLayout.isLoading()) current.refreshLayout.setLoading(false)
     }
 
-    private fun showContentOrEmpty(
-        current: FragmentDetailListSectionBinding,
-        isEmpty: Boolean,
-    ) {
+    private fun showContentOrEmpty(isEmpty: Boolean) {
+        inlineError.value = null
         if (isEmpty) {
-            current.stateLayout.showError(
-                context.getCompatDrawable(R.drawable.ic_emoji_sweat),
-                context.getString(R.string.layout_empty_response),
-                context.getString(R.string.try_again),
-            ) { onRefresh() }
+            surfaceState.value = SurfaceState.Empty
         } else {
-            current.stateLayout.showContent()
+            surfaceState.value = SurfaceState.Content
+        }
+    }
+
+    private fun showContent() {
+        surfaceState.value = SurfaceState.Content
+    }
+
+    private fun showLoading() {
+        if (rows.value.isEmpty()) surfaceState.value = SurfaceState.Loading
+    }
+
+    private fun retryFailedPage() {
+        val failedPage = currentPage
+        inlineError.value = null
+        if (lastRequestFailed && failedPage > 1) {
+            lastEmissionIdentity = null
+            lastRequestFailed = false
+            hasSettledUnproductivePage = false
+            appendGate.onRequestStarted()
+            binding?.refreshLayout?.setLoading(true)
+            isRequestInFlight = true
+            onLoadPage(failedPage)
+        } else {
+            onRefresh()
         }
     }
 

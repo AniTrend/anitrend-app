@@ -40,7 +40,7 @@ private fun SettingsDividerPreview() {
 )
 @Composable
 private fun SettingsDividerDarkPreview() {
-    AniTrendTheme {
+    AniTrendTheme(theme = "dark") {
         Surface {
             SettingsDivider()
         }

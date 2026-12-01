@@ -1,10 +1,12 @@
 package com.mxt.anitrend.ui.medialist
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -26,36 +27,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.integerResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.AiringTextView
-import com.mxt.anitrend.base.custom.view.text.RatingTextView
-import com.mxt.anitrend.base.custom.view.text.SeriesYearTypeTextView
-import com.mxt.anitrend.base.custom.view.widget.SeriesStatusWidget
-import com.mxt.anitrend.binding.setAverageRating
+import com.mxt.anitrend.ui.format.MediaCaptions
 import com.mxt.anitrend.domain.model.MediaListItemRenderModel
 import com.mxt.anitrend.domain.model.MediaListItemUiModel
 import com.mxt.anitrend.domain.model.toRenderModel
 import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.ui.media.MediaListProgressControl
 import com.mxt.anitrend.ui.media.MediaListProgressState
+import com.mxt.anitrend.ui.media.MediaRatingOverlay
+import com.mxt.anitrend.ui.media.MediaScorePresentation
+import com.mxt.anitrend.ui.media.SeriesStatusIndicator
 import com.mxt.anitrend.util.KeyUtil
 
 internal const val MEDIA_LIST_CARD_TAG = "media-list-card"
 internal const val MEDIA_LIST_COVER_TAG = "media-list-cover"
 internal const val MEDIA_LIST_STATUS_STRIP_TAG = "media-list-status-strip"
+internal const val MEDIA_LIST_RATING_TAG = "media-list-rating"
 
 /**
- * Immutable projection for one media-list row. The metadata widgets stay on
- * their existing View implementations through interop (exact parity for the
- * airing text, year/type caption, status strip, and score formatting), while the
- * surrounding card, cover, and progress control render natively.
+ * Immutable projection for one media-list row. Presentation fields retain the
+ * raw list status and the score formatted from the owner-captured preference.
  */
 internal data class MediaListRowUiState(
     val id: Long,
@@ -64,30 +62,33 @@ internal data class MediaListRowUiState(
     val title: String,
     val coverImage: String?,
     val renderModel: MediaListItemRenderModel,
+    val mediaListStatus: String?,
+    val scorePresentation: MediaScorePresentation,
     val maxProgress: Int,
     val isProgressEnabled: Boolean,
     val isProgressLoading: Boolean,
 ) {
+    val isBehindAiring: Boolean
+        get() = renderModel.nextAiringEpisode?.let { it.episode - renderModel.progress > 1 } == true
+
     companion object {
-        fun from(model: MediaListItemUiModel): MediaListRowUiState = MediaListRowUiState(
+        fun from(model: MediaListItemUiModel, scoreFormat: String?): MediaListRowUiState = MediaListRowUiState(
             id = model.id,
             mediaId = model.mediaId,
             mediaType = model.mediaType,
             title = model.mediaTitle,
             coverImage = model.mediaCoverImage,
             renderModel = model.toRenderModel(),
-            maxProgress = if (model.mediaType == com.mxt.anitrend.util.KeyUtil.ANIME) model.mediaEpisodes else model.mediaChapters,
+            mediaListStatus = model.status,
+            scorePresentation = MediaScorePresentation.forListScore(model.score, scoreFormat),
+            maxProgress = if (model.mediaType == KeyUtil.ANIME) model.mediaEpisodes else model.mediaChapters,
             isProgressEnabled = model.canIncrement && !model.isIncrementPending && !model.isDeletePending,
             isProgressLoading = model.isIncrementPending,
         )
     }
 }
 
-/**
- * Stateless media-list card reproducing adapter_series_airing(.compact). The
- * compact styles hide the progress pill and rating overlay (x2) and add the
- * title side margin (x1), matching the retired adapter's style handling.
- */
+/** Stateless media-list card with measured, non-overlapping progress and metadata. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun MediaListSeriesCard(
@@ -104,7 +105,6 @@ internal fun MediaListSeriesCard(
     if (style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1 || style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X2) {
         CompactMediaCard(
             state = state,
-            style = style,
             hideEpisodesAndRating = hideEpisodesAndRating,
             onIncrement = onIncrement,
             onIncrementBusy = onIncrementBusy,
@@ -128,7 +128,7 @@ internal fun MediaListSeriesCard(
 }
 
 /** Expanded poster card reproducing adapter_series_airing.xml. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ExpandedMediaCard(
     state: MediaListRowUiState,
@@ -143,11 +143,15 @@ private fun ExpandedMediaCard(
     Card(
         modifier = modifier
             .testTag(MEDIA_LIST_CARD_TAG)
-            .padding(dimensionResource(R.dimen.lg_margin))
-            .combinedClickable(onClick = onOpenMedia, onLongClick = onOpenManage),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onOpenMedia,
+                onLongClick = onOpenManage,
+            ),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(R.dimen.sm_margin)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column {
             Box {
@@ -165,7 +169,18 @@ private fun ExpandedMediaCard(
                     )
                 }
                 if (!hideEpisodesAndRating) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                    FlowRow(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MediaRatingOverlay(
+                            score = state.scorePresentation,
+                            isFavourite = state.renderModel.mediaIsFavourite,
+                            hasMediaListEntry = true,
+                            mediaListStatus = state.mediaListStatus,
+                            testTag = MEDIA_LIST_RATING_TAG,
+                        )
                         MediaListProgressControl(
                             state = state.progressState(),
                             onIncrement = onIncrement,
@@ -173,32 +188,22 @@ private fun ExpandedMediaCard(
                             onLimitReached = onIncrementLimit,
                         )
                     }
-                    AndroidView(
-                        factory = { context ->
-                            RatingTextView(context).apply { id = R.id.custom_rating_widget }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(dimensionResource(R.dimen.lg_margin)),
-                        update = { ratingView -> ratingView.setAverageRating(state.renderModel) },
-                        onRelease = { ratingView -> ratingView.onViewRecycled() },
-                    )
                 }
             }
-            SeriesStatusStrip(renderModel = state.renderModel)
-            Column(modifier = Modifier.padding(dimensionResource(R.dimen.lg_margin))) {
+            SeriesStatusStrip(state)
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 AiringText(renderModel = state.renderModel)
-                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
                 Text(
                     text = state.title,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
                 YearTypeText(renderModel = state.renderModel)
             }
         }
@@ -206,11 +211,10 @@ private fun ExpandedMediaCard(
 }
 
 /** Compact list card reproducing adapter_series_airing_compact.xml. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CompactMediaCard(
     state: MediaListRowUiState,
-    style: Int,
     hideEpisodesAndRating: Boolean,
     onIncrement: () -> Unit,
     onIncrementBusy: () -> Unit,
@@ -222,14 +226,15 @@ private fun CompactMediaCard(
     Card(
         modifier = modifier
             .testTag(MEDIA_LIST_CARD_TAG)
-            .padding(
-                horizontal = dimensionResource(R.dimen.lg_margin),
-                vertical = dimensionResource(R.dimen.md_margin),
-            )
-            .combinedClickable(onClick = onOpenMedia, onLongClick = onOpenManage),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onOpenMedia,
+                onLongClick = onOpenManage,
+            ),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(R.dimen.sm_margin)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -248,60 +253,54 @@ private fun CompactMediaCard(
                         )
                     }
                 }
-                Column(modifier = Modifier.padding(dimensionResource(R.dimen.lg_margin)).weight(1f)) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            end = if (style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1) {
-                                dimensionResource(R.dimen.series_title_margin)
-                            } else {
-                                0.dp
-                            },
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
+                Column(
+                    modifier = Modifier.weight(1f).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = state.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!hideEpisodesAndRating) {
+                            MediaListProgressControl(
+                                state = state.progressState(),
+                                onIncrement = onIncrement,
+                                onBusyClick = onIncrementBusy,
+                                onLimitReached = onIncrementLimit,
+                            )
+                        }
+                    }
                     AiringText(renderModel = state.renderModel)
-                    Spacer(modifier = Modifier.height(0.dp))
                     YearTypeText(renderModel = state.renderModel)
+                    if (!hideEpisodesAndRating) {
+                        MediaRatingOverlay(
+                            score = state.scorePresentation,
+                            isFavourite = state.renderModel.mediaIsFavourite,
+                            hasMediaListEntry = true,
+                            mediaListStatus = state.mediaListStatus,
+                            testTag = MEDIA_LIST_RATING_TAG,
+                        )
+                    }
                 }
             }
-            // The left status stripe spans the completed row height (a bare
-            // fillMaxHeight child of a wrap-content row measures to zero in an
-            // unbounded grid cell), so it overlays the finished row.
             Box(modifier = Modifier.matchParentSize()) {
-                AndroidView(
-                    factory = { context -> SeriesStatusWidget(context) },
+                SeriesStatusIndicator(
+                    mediaStatus = state.renderModel.mediaStatus,
+                    isBehindAiring = state.isBehindAiring,
                     modifier = Modifier
-                        .width(dimensionResource(R.dimen.md_margin))
+                        .width(4.dp)
                         .fillMaxHeight()
                         .testTag(MEDIA_LIST_STATUS_STRIP_TAG),
-                    update = { widget -> SeriesStatusWidget.setAiringStatus(widget, state.renderModel) },
-                )
-            }
-            if (!hideEpisodesAndRating) {
-                Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                    MediaListProgressControl(
-                        state = state.progressState(),
-                        onIncrement = onIncrement,
-                        onBusyClick = onIncrementBusy,
-                        onLimitReached = onIncrementLimit,
-                    )
-                }
-                AndroidView(
-                    factory = { context ->
-                        RatingTextView(context).apply { id = R.id.custom_rating_widget }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(dimensionResource(R.dimen.md_margin)),
-                    update = { ratingView -> ratingView.setAverageRating(state.renderModel) },
-                    onRelease = { ratingView -> ratingView.onViewRecycled() },
                 )
             }
         }
@@ -318,31 +317,41 @@ private fun MediaListRowUiState.progressState(): MediaListProgressState = MediaL
 )
 
 @Composable
-private fun SeriesStatusStrip(renderModel: MediaListItemRenderModel) {
-    AndroidView(
-        factory = { context -> SeriesStatusWidget(context) },
+private fun SeriesStatusStrip(state: MediaListRowUiState) {
+    SeriesStatusIndicator(
+        mediaStatus = state.renderModel.mediaStatus,
+        isBehindAiring = state.isBehindAiring,
         modifier = Modifier
             .fillMaxWidth()
-            .height(dimensionResource(R.dimen.sm_margin))
+            .height(4.dp)
             .testTag(MEDIA_LIST_STATUS_STRIP_TAG),
-        update = { widget -> SeriesStatusWidget.setAiringStatus(widget, renderModel) },
     )
 }
 
 @Composable
 private fun AiringText(renderModel: MediaListItemRenderModel) {
-    AndroidView(
-        factory = { context -> AiringTextView(context) },
+    val text = MediaCaptions.airing(LocalContext.current, renderModel) ?: return
+    Text(
+        text = text,
         modifier = Modifier.fillMaxWidth(),
-        update = { textView -> AiringTextView.setAiring(textView, renderModel) },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
 @Composable
 private fun YearTypeText(renderModel: MediaListItemRenderModel) {
-    AndroidView(
-        factory = { context -> SeriesYearTypeTextView(context) },
-        update = { textView -> SeriesYearTypeTextView.htmlText(textView, renderModel) },
+    val text = MediaCaptions.yearType(LocalContext.current, renderModel) ?: return
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -354,6 +363,7 @@ private fun YearTypeText(renderModel: MediaListItemRenderModel) {
 internal fun MediaListGrid(
     items: List<MediaListItemUiModel>,
     style: Int,
+    scoreFormat: String?,
     modifier: Modifier = Modifier,
     listState: LazyGridState = rememberLazyGridState(),
     onIncrement: (MediaListItemUiModel) -> Unit,
@@ -363,7 +373,11 @@ internal fun MediaListGrid(
     onOpenManage: (MediaListItemUiModel) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(integerResource(columnsFor(style))),
+        columns = if (style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1) {
+            GridCells.Fixed(1)
+        } else {
+            GridCells.Adaptive(148.dp)
+        },
         modifier = modifier.fillMaxWidth(),
         state = listState,
     ) {
@@ -373,7 +387,7 @@ internal fun MediaListGrid(
             contentType = { _, _ -> "media-list" },
         ) { _, item ->
             MediaListSeriesCard(
-                state = MediaListRowUiState.from(item),
+                state = MediaListRowUiState.from(item, scoreFormat),
                 style = style,
                 onIncrement = { onIncrement(item) },
                 onIncrementBusy = onIncrementBusy,
@@ -383,10 +397,4 @@ internal fun MediaListGrid(
             )
         }
     }
-}
-
-internal fun columnsFor(style: Int): Int = if (style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1) {
-    R.integer.single_list_x1
-} else {
-    R.integer.grid_list_x2
 }

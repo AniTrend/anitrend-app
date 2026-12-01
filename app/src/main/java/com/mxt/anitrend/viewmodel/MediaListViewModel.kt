@@ -44,6 +44,7 @@ import timber.log.Timber
 data class MediaListDisplayState(
     val rows: List<MediaListItemUiModel>,
     val entries: List<MediaListRecord>,
+    val scoreFormat: String?,
 )
 
 class MediaListViewModel(
@@ -63,6 +64,7 @@ class MediaListViewModel(
             val renderedItems: List<MediaListItemUiModel>,
             val pageInfo: PageInfoRecord?,
             val isEmpty: Boolean,
+            val scoreFormat: String?,
         ) : UiState
         data class Error(val message: String) : UiState
     }
@@ -74,6 +76,7 @@ class MediaListViewModel(
         val requestToken: Long = 0L,
         val isCurrentUser: Boolean = false,
         val titleSortVersion: Int = 0,
+        val scoreFormat: String? = null,
     )
 
     private val screenState = MutableStateFlow(ScreenState())
@@ -115,6 +118,7 @@ class MediaListViewModel(
                                 renderedItems = renderedItems,
                                 pageInfo = query.pageInfo,
                                 isEmpty = renderedItems.isEmpty(),
+                                scoreFormat = currentScreen.scoreFormat,
                             )
                         }
                     }
@@ -141,7 +145,7 @@ class MediaListViewModel(
                 } else {
                     success.renderedItems.filter { it.matchesFilter(query) }
                 }
-            MediaListDisplayState(rows = rows, entries = success.entries)
+            MediaListDisplayState(rows = rows, entries = success.entries, scoreFormat = success.scoreFormat)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -163,6 +167,14 @@ class MediaListViewModel(
         statusIn: String?,
     ) {
         val isCurrentUser = isCurrentUser(userId, userName)
+        val scoreFormatValue = if (settings.isAuthenticated) {
+            userRepository.cachedCurrentUser?.mediaListOptions?.scoreFormat
+        } else {
+            null
+        }
+        val scoreFormat = scoreFormatValue
+            ?.let { runCatching { ScoreFormat.valueOf(it) }.getOrNull() }
+            ?: ScoreFormat.POINT_100
         val token = requestSequence.next()
         val mediaListSort = settings.mediaListSort ?: KeyUtil.PROGRESS
         val sortString = if (!MediaListUtil.isTitleSort(mediaListSort)) {
@@ -188,16 +200,13 @@ class MediaListViewModel(
                 errorMessage = null,
                 requestToken = token,
                 isCurrentUser = isCurrentUser,
+                scoreFormat = scoreFormatValue,
             )
         }
 
         viewModelScope.launch {
             runCatching {
                 withContext(ioDispatcher) {
-                    val scoreFormat: ScoreFormat =
-                        userRepository.cachedCurrentUser?.mediaListOptions?.let { options ->
-                            runCatching { ScoreFormat.valueOf(options.scoreFormat) }.getOrNull()
-                        } ?: ScoreFormat.POINT_100
                     val result = browseRepository.getMediaListCollection(
                         userId = if (userId != 0L) userId else null,
                         userName = if (userId == 0L) userName else null,

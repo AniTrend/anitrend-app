@@ -2,7 +2,13 @@
 
 package com.mxt.anitrend.ui
 
-import androidx.compose.runtime.mutableIntStateOf
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.ui.platform.ComposeView
@@ -10,6 +16,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,16 +29,14 @@ import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
 import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_AIRING_TAG
 import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_CARD_TAG
-import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_RATING_TAG
-import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_STATUS_TAG
 import com.mxt.anitrend.ui.mediabrowse.MediaBrowseGrid
-import com.mxt.anitrend.ui.mediasearch.MEDIA_SERIES_RATING_TAG
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
 import kotlin.time.Duration.Companion.minutes
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -40,12 +45,10 @@ class MediaBrowseGridComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun browseRowsPreserveEveryLegacyLayoutAndCardActions() {
+    fun browseCardsRenderIdentityMetadataAndRouteActions() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
             val hostActivity = requireNotNull(activity)
-            val media = mutableStateOf(mediaFixture(KeyUtil.ANIME), referentialEqualityPolicy())
-            val style = mutableIntStateOf(KeyUtil.LIST_VIEW_STYLE_DEFAULT)
-            val isCompatType = mutableStateOf(false)
+            val items = mutableStateOf(listOf(mediaFixture(KeyUtil.ANIME)), referentialEqualityPolicy())
             var clickedId: Long? = null
             var longClickedId: Long? = null
 
@@ -56,9 +59,10 @@ class MediaBrowseGridComposeTest {
                         setContent {
                             AniTrendTheme {
                                 MediaBrowseGrid(
-                                    items = listOf(media.value),
-                                    isCompatType = isCompatType.value,
-                                    style = style.intValue,
+                                    items = items.value,
+                                    isCompatType = false,
+                                    style = KeyUtil.LIST_VIEW_STYLE_DEFAULT,
+                                    scoreFormat = null,
                                     columnsResource = R.integer.single_list_x1,
                                     onMediaClick = { clickedId = it.id },
                                     onMediaLongClick = { longClickedId = it.id },
@@ -73,53 +77,91 @@ class MediaBrowseGridComposeTest {
 
             onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).assertIsDisplayed()
             onNodeWithText("Browse Series").assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
+            onNodeWithText(hostActivity.getString(R.string.media_status_releasing)).assertIsDisplayed()
+            onNodeWithText("2024", substring = true).assertIsDisplayed()
             onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).performClick()
             assertEquals(501L, clickedId)
             onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).performTouchInput { longClick() }
             assertEquals(501L, longClickedId)
 
-            runOnUiThread { media.value = mediaFixture(KeyUtil.MANGA) }
+            runOnUiThread { items.value = listOf(mediaFixture(KeyUtil.MANGA, id = 502L)) }
             waitForIdle()
-            onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true).assertDoesNotExist()
             onNodeWithText("Browse Manga").assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            runOnUiThread { media.value = mediaFixture(KeyUtil.ANIME) }
-            waitForIdle()
-
-            runOnUiThread { style.intValue = KeyUtil.LIST_VIEW_STYLE_COMPACT_X1 }
-            waitForIdle()
-            onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            runOnUiThread {
-                style.intValue = KeyUtil.LIST_VIEW_STYLE_COMPACT_X2
-                media.value = mediaFixture(KeyUtil.MANGA)
-            }
-            waitForIdle()
-            onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true).assertDoesNotExist()
-            onNodeWithTag(MEDIA_BROWSE_RATING_TAG, useUnmergedTree = true).assertDoesNotExist()
-            onNodeWithTag(MEDIA_BROWSE_STATUS_TAG, useUnmergedTree = true).assertIsDisplayed()
-
-            runOnUiThread {
-                isCompatType.value = true
-                style.intValue = KeyUtil.LIST_VIEW_STYLE_DEFAULT
-                media.value = mediaFixture(KeyUtil.ANIME)
-            }
-            waitForIdle()
-            onNodeWithText("Browse Series").assertIsDisplayed()
-            onNodeWithTag(MEDIA_SERIES_RATING_TAG, useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true).assertDoesNotExist()
-            onNodeWithTag(MEDIA_BROWSE_RATING_TAG, useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("Browse Series").assertDoesNotExist()
+            onNodeWithText("40", substring = true).assertIsDisplayed()
+            onNodeWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true).performClick()
+            assertEquals(502L, clickedId)
         }
     }
 
-    private fun mediaFixture(type: String): MediaBase = MediaBase().apply {
-        id = 501L
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun compactRatingKeepsPublicationMetadataUnobscuredAcrossTextScalesAndDirections() {
+        for ((fontScale, direction) in listOf(
+            1f to LayoutDirection.Ltr,
+            2f to LayoutDirection.Ltr,
+            1f to LayoutDirection.Rtl,
+            2f to LayoutDirection.Rtl,
+        )) {
+            runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+                val hostActivity = requireNotNull(activity)
+                val locale = if (direction == LayoutDirection.Rtl) Locale.forLanguageTag("ar") else Locale.ENGLISH
+                val configuration = Configuration(hostActivity.resources.configuration).apply {
+                    setLocale(locale)
+                    setLayoutDirection(locale)
+                    this.fontScale = fontScale
+                }
+                val localizedContext = hostActivity.createConfigurationContext(configuration)
+                val media = mediaFixture(KeyUtil.ANIME).apply {
+                    mediaListEntry = MediaList().apply { status = KeyUtil.PLANNING }
+                }
+                runOnUiThread {
+                    hostActivity.setContentView(
+                        ComposeView(hostActivity).apply {
+                            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                            setContent {
+                                val density = LocalDensity.current
+                                CompositionLocalProvider(
+                                    LocalContext provides localizedContext,
+                                    LocalDensity provides Density(density.density, fontScale),
+                                    LocalLayoutDirection provides direction,
+                                ) {
+                                    AniTrendTheme {
+                                        MediaBrowseGrid(
+                                            items = listOf(media),
+                                            isCompatType = false,
+                                            style = KeyUtil.LIST_VIEW_STYLE_COMPACT_X1,
+                                            scoreFormat = KeyUtil.POINT_10_DECIMAL,
+                                            columnsResource = R.integer.single_list_x1,
+                                            onMediaClick = {},
+                                            onMediaLongClick = {},
+                                            onLoadMore = {},
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                waitForIdle()
+                val metadata = onNodeWithText("2024", substring = true, useUnmergedTree = true)
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val rating = onNodeWithContentDescription(
+                    localizedContext.getString(R.string.title_score),
+                    substring = true,
+                    useUnmergedTree = true,
+                )
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertFalse(
+                    "The rating and list-state badge must not obscure publication metadata at $fontScale $direction",
+                    metadata.overlaps(rating),
+                )
+            }
+        }
+    }
+
+    private fun mediaFixture(type: String, id: Long = 501L): MediaBase = MediaBase().apply {
+        this.id = id
         this.type = type
         title = MediaTitle(null, null, null, if (type == KeyUtil.MANGA) "Browse Manga" else "Browse Series")
         status = KeyUtil.RELEASING

@@ -2,13 +2,16 @@
 
 package com.mxt.anitrend.ui
 
-import android.Manifest
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onNodeWithTag
 import com.mxt.anitrend.ui.navigation.MAIN_NAV_DRAWER_LIST_TAG
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -16,6 +19,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
@@ -28,8 +33,6 @@ import androidx.test.espresso.action.Swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.graphql.generated.MediaType
@@ -46,6 +49,7 @@ import com.mxt.anitrend.repository.SearchRepository
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.view.activity.index.MainActivity
+import com.mxt.anitrend.view.SINGLE_CHOICE_FILTER_CHIPS_TAG
 import com.mxt.anitrend.view.fragment.search.SearchFragment
 import com.mxt.anitrend.viewmodel.CharacterSearchViewModel
 import com.mxt.anitrend.viewmodel.UserSearchViewModel
@@ -70,20 +74,15 @@ class SearchRetainedPagingTest {
     val composeRule = createEmptyComposeRule()
 
     private val resultsScroller =
-        hasScrollToIndexAction() and !hasTestTag(MAIN_NAV_DRAWER_LIST_TAG)
+        hasScrollToIndexAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+            !hasTestTag(MAIN_NAV_DRAWER_LIST_TAG)
 
     @Before
     fun grantFirstRunPermission() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation
-            .executeShellCommand("pm grant com.mxt.anitrend android.permission.POST_NOTIFICATIONS")
-            .use { descriptor ->
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
-            }
-        assertTrue(
-            ApplicationProvider.getApplicationContext<android.content.Context>()
-                .checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED,
+        TestSessionUtil.setAuthenticated(
+            ApplicationProvider.getApplicationContext(),
+            authenticated = false,
         )
     }
 
@@ -144,7 +143,7 @@ class SearchRetainedPagingTest {
                         .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
                     Espresso.pressBackUnconditionally()
                 }
-                clickSectionChip(scenario, "Characters")
+                clickSectionChip("Characters")
                 composeRule.waitUntil("first character page", 20_000L) {
                     characterPages.contains(1) && rowCount("character-row-card") > 0
                 }
@@ -187,13 +186,13 @@ class SearchRetainedPagingTest {
                 }
                 assertEquals("a duplicate-only page must block page four", 0, characterPages.count { it == 4 })
 
-                clickSectionChip(scenario, "Staff")
+                clickSectionChip("Staff")
                 composeRule.waitUntil("first staff page", 20_000L) {
                     staffPages.contains(1) && rowCount("staff-row-card") > 0
                 }
                 assertMidListTouchScroll(scenario)
 
-                clickSectionChip(scenario, "Studio")
+                clickSectionChip("Studio")
                 composeRule.waitUntil("first studio page", 20_000L) {
                     studioPages.contains(1) && textCount("Studio 201") > 0
                 }
@@ -249,15 +248,11 @@ class SearchRetainedPagingTest {
                         .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
                     Espresso.pressBackUnconditionally()
                 }
-                clickSectionChip(scenario, "Characters")
+                clickSectionChip("Characters")
                 composeRule.waitUntil("submitted character request is pending", 20_000L) {
                     requestedQueries == listOf("submitted")
                 }
-                Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.search_query_input))
-                    .perform(
-                        androidx.test.espresso.action.ViewActions.replaceText("draft"),
-                        androidx.test.espresso.action.ViewActions.closeSoftKeyboard(),
-                    )
+                composeRule.onNode(hasSetTextAction()).performTextReplacement("draft")
                 scenario.onActivity { activity ->
                     activity.findViewById<CustomSwipeRefreshLayout>(R.id.refreshLayout).setRefreshing(true)
                 }
@@ -272,8 +267,8 @@ class SearchRetainedPagingTest {
                     assertFalse("successful page stops native refresh", refreshLayout.isRefreshing())
                     assertFalse("successful page stops native loading", refreshLayout.isLoading())
                 }
-                clickSectionChip(scenario, "Staff")
-                composeRule.waitUntil("tab change submits the current draft", 20_000L) {
+                clickSectionChip("Staff")
+                composeRule.waitUntil("section change submits the current draft", 20_000L) {
                     requestedStaffQueries == listOf("draft") && rowCount("staff-row-card") > 0
                 }
             }
@@ -288,6 +283,7 @@ class SearchRetainedPagingTest {
         val originalRepository = koin.get<SearchRepository>()
         val requestedPages = CopyOnWriteArrayList<Int>()
         val retryResponse = CompletableDeferred<Result<PageContainer<CharacterBase>>>()
+        val retryResult = Result.success(characterPage(2).apply { pageInfo.setHasNextPage(false) })
         val repository = mockk<SearchRepository>(relaxed = true)
         coEvery {
             repository.searchMedia(
@@ -322,52 +318,47 @@ class SearchRetainedPagingTest {
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_SEARCH)
                 .putExtra(KeyUtil.arg_search, "retry")
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-                runCatching {
-                    Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("What's New!"))
-                        .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
-                    Espresso.pressBackUnconditionally()
-                }
-                clickSectionChip(scenario, "Characters")
-                composeRule.waitUntil("first character page", 20_000L) {
-                    requestedPages.contains(1) && rowCount("character-row-card") > 0
-                }
-                requestCharacterPageTwo(requestedPages)
-                composeRule.waitUntil("native append retry is fully visible", 20_000L) {
-                    var ready = false
-                    scenario.onActivity { activity ->
-                        val action = activity.findViewById<android.view.View>(com.google.android.material.R.id.snackbar_action)
-                        ready = action != null &&
-                            androidx.test.espresso.matcher.ViewMatchers.isDisplayingAtLeast(90).matches(action)
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                lateinit var retryHost: MainActivity
+                scenario.onActivity { retryHost = it }
+                try {
+                    runCatching {
+                        Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("What's New!"))
+                            .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+                        Espresso.pressBackUnconditionally()
                     }
-                    ready
-                }
-                Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(com.google.android.material.R.id.snackbar_action))
-                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
-                    .perform(androidx.test.espresso.action.ViewActions.click())
-                composeRule.waitUntil("same page retry is pending", 20_000L) {
-                    requestedPages.count { it == 2 } == 2
-                }
-                scenario.onActivity { activity ->
-                    assertTrue(
-                        "native retry indicator remains active until the response",
-                        activity.findViewById<CustomSwipeRefreshLayout>(R.id.refreshLayout).isLoading(),
-                    )
-                }
-                retryResponse.complete(
-                    Result.success(
-                        characterPage(2).apply {
-                            pageInfo.setHasNextPage(false)
-                        },
-                    ),
-                )
-                composeRule.waitUntil("retried append renders", 20_000L) {
-                    characterSuccess(scenario)?.let { it.page == 2 && it.items.size == 35 } == true
-                }
-                assertEquals(listOf(1, 2, 2), requestedPages.toList())
-                scenario.onActivity { activity ->
-                    val refreshLayout = activity.findViewById<CustomSwipeRefreshLayout>(R.id.refreshLayout)
-                    assertFalse("successful retry stops native loading", refreshLayout.isLoading())
-                    assertFalse("successful retry stops native refresh", refreshLayout.isRefreshing())
+                    clickSectionChip("Characters")
+                    composeRule.waitUntil("first character page", 20_000L) {
+                        requestedPages.contains(1) && rowCount("character-row-card") > 0
+                    }
+                    requestCharacterPageTwo(requestedPages)
+                    val retryLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.try_again)
+                    composeRule.waitUntil("Compose append retry is available", 20_000L) {
+                        composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    composeRule.onNodeWithText(retryLabel).assertIsDisplayed().performClick()
+                    composeRule.waitUntil("same page retry is pending", 20_000L) {
+                        requestedPages.count { it == 2 } == 2
+                    }
+                    var nativeLoading = false
+                    instrumentation.runOnMainSync {
+                        nativeLoading = retryHost.findViewById<CustomSwipeRefreshLayout>(R.id.refreshLayout).isLoading()
+                    }
+                    assertTrue("native retry indicator remains active until the response", nativeLoading)
+                    retryResponse.complete(retryResult)
+                    composeRule.waitForIdle()
+                    composeRule.waitUntil("retried append renders", 20_000L) {
+                        characterSuccess(scenario)?.let { it.page == 2 && it.items.size == 35 } == true
+                    }
+                    assertEquals(listOf(1, 2, 2), requestedPages.toList())
+                    scenario.onActivity { activity ->
+                        val refreshLayout = activity.findViewById<CustomSwipeRefreshLayout>(R.id.refreshLayout)
+                        assertFalse("successful retry stops native loading", refreshLayout.isLoading())
+                        assertFalse("successful retry stops native refresh", refreshLayout.isRefreshing())
+                    }
+                } finally {
+                    retryResponse.complete(retryResult)
+                    instrumentation.runOnMainSync { retryHost.finish() }
                 }
             }
         } finally {
@@ -430,7 +421,7 @@ class SearchRetainedPagingTest {
                         .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
                     Espresso.pressBackUnconditionally()
                 }
-                clickSectionChip(scenario, "Users")
+                clickSectionChip("Users")
                 composeRule.waitUntil("first user page", 20_000L) {
                     textCount("User 1") > 0
                 }
@@ -548,14 +539,10 @@ class SearchRetainedPagingTest {
         return destination
     }
 
-    private fun clickSectionChip(scenario: ActivityScenario<MainActivity>, text: String) {
-        scenario.onActivity { activity ->
-            val group = activity.findViewById<ChipGroup>(R.id.search_section_selector)
-            val chip = (0 until group.childCount)
-                .mapNotNull { group.getChildAt(it) as? Chip }
-                .first { it.text.contains(text, ignoreCase = true) }
-            chip.performClick()
-        }
+    private fun clickSectionChip(text: String) {
+        val label = hasText(text, substring = true, ignoreCase = true)
+        composeRule.onNodeWithTag(SINGLE_CHOICE_FILTER_CHIPS_TAG).performScrollToNode(label)
+        composeRule.onNode(label and hasAnyAncestor(hasTestTag(SINGLE_CHOICE_FILTER_CHIPS_TAG))).performClick()
     }
 
     private fun findSearchFragment(fragments: List<androidx.fragment.app.Fragment>): SearchFragment? {

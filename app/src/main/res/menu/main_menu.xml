@@ -7,6 +7,7 @@
         android:icon="@drawable/ic_search_grey_600_24dp"
         android:orderInCategory="100"
         android:title="@string/action_search"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="ifRoom" />
 
     <item
@@ -14,6 +15,7 @@
         android:icon="@drawable/ic_build_grey_600_24dp"
         android:orderInCategory="101"
         android:title="@string/title_activity_settings"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="never" />
 
     <item
@@ -21,6 +23,7 @@
         android:icon="@drawable/ic_share_grey_600_24dp"
         android:orderInCategory="102"
         android:title="@string/drawer_title_share"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="never" />
 
     <item
@@ -34,6 +37,7 @@
                 android:icon="@drawable/ic_help_grey_600_24dp"
                 android:orderInCategory="103"
                 android:title="@string/nav_about"
+                app:iconTint="@color/toolbar_action_tint"
                 app:showAsAction="ifRoom" />
 
             <item
@@ -41,6 +45,7 @@
                 android:icon="@drawable/ic_discord"
                 android:orderInCategory="104"
                 android:title="@string/title_discord"
+                app:iconTint="@color/toolbar_action_tint"
                 app:showAsAction="ifRoom" />
 
             <item
@@ -48,6 +53,7 @@
                 android:icon="@drawable/ic_patreon_logo"
                 android:orderInCategory="105"
                 android:title="@string/action_support"
+                app:iconTint="@color/toolbar_action_tint"
                 app:showAsAction="ifRoom" />
 
             <item
@@ -55,6 +61,7 @@
                 android:icon="@drawable/ic_bug_report_grey_600_24dp"
                 android:orderInCategory="106"
                 android:title="@string/app_log"
+                app:iconTint="@color/toolbar_action_tint"
                 app:showAsAction="ifRoom" />
         </menu>
     </item>

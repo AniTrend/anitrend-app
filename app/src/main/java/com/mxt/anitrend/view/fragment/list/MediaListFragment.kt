@@ -6,15 +6,18 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -27,15 +30,17 @@ import com.mxt.anitrend.domain.model.MediaListItemUiModel
 import com.mxt.anitrend.domain.model.buildIncrementMediaProgressCommand
 import com.mxt.anitrend.extension.parcelable
 import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.ui.medialist.MediaListGrid
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.graphql.GraphUtil
 import com.mxt.anitrend.util.media.MediaActionUtil
@@ -43,6 +48,7 @@ import com.mxt.anitrend.util.media.MediaListUtil
 import com.mxt.anitrend.view.sheet.BottomSheetMediaFilter
 import com.mxt.anitrend.view.sheet.BottomSheetSeriesManage
 import com.mxt.anitrend.view.sheet.MediaFilterSheetResult
+import com.mxt.anitrend.view.SingleChoiceFilterChips
 import com.mxt.anitrend.viewmodel.MediaListDisplayState
 import com.mxt.anitrend.viewmodel.MediaListMutationViewModel
 import com.mxt.anitrend.viewmodel.MediaListViewModel
@@ -64,6 +70,16 @@ import java.util.UUID
  */
 enum class MediaListOrigin { ROOT, PUSHED }
 
+internal data class MediaListScreenIdentity(
+    val userId: Long,
+    val userName: String?,
+    val mediaType: String?,
+    val origin: MediaListOrigin,
+)
+
+internal val mediaListStatusFilterOptions: List<String?> =
+    listOf(null) + KeyUtil.MediaListStatusValues.toList()
+
 open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListCollectionPageResult>() {
 
     protected var userId: Long = 0
@@ -71,7 +87,7 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
 
     @KeyUtil.MediaType
     protected var mediaType: String? = null
-    protected var statusIn: String? = null
+    protected var statusIn by mutableStateOf<String?>(null)
 
     private var isUnifiedDestination = false
 
@@ -93,10 +109,11 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
     private var pendingFilter: MediaListFilterKind? = null
     private var pendingFilterRequestId: String? = null
 
-    protected var mediaListStyle: Int = KeyUtil.LIST_VIEW_STYLE_DEFAULT
     private val renderedItems = mutableStateOf(emptyList<MediaListItemUiModel>())
+    private val scoreFormat = mutableStateOf<String?>(null)
     private val mediaListState = LazyGridState()
-    private var composeView: ComposeView? = null
+    private lateinit var screenIdentity: MediaListScreenIdentity
+    private var savedViewportToRestore: SavedMediaListViewport? = null
     private var latestEntries: List<MediaListRecord> = emptyList()
     private var pendingViewportAnchor: PendingViewportAnchor? = null
     private val pendingViewportRestore = mutableStateOf<PendingViewportAnchor?>(null)
@@ -109,10 +126,21 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
         val predecessorMediaIds: List<Long>,
     )
 
+    private data class SavedMediaListViewport(
+        val index: Int,
+        val offset: Int,
+    )
+
     companion object {
         private const val STATE_PENDING_FILTER = "state_pending_filter"
         private const val STATE_PENDING_REQUEST_ID = "state_pending_request_id"
         private const val STATE_STATUS = "state_media_list_status"
+        private const val STATE_IDENTITY_USER_ID = "state_media_list_user_id"
+        private const val STATE_IDENTITY_USER_NAME = "state_media_list_user_name"
+        private const val STATE_IDENTITY_MEDIA_TYPE = "state_media_list_type"
+        private const val STATE_IDENTITY_ORIGIN = "state_media_list_origin"
+        private const val STATE_SCROLL_INDEX = "state_media_list_scroll_index"
+        private const val STATE_SCROLL_OFFSET = "state_media_list_scroll_offset"
         private const val FILTER_SHEET_TAG = "media_filter_sheet"
 
         /**
@@ -194,16 +222,37 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
             userName = args.initialName
         }
         isUnifiedDestination = arguments?.getBoolean(ARG_UNIFIED_DESTINATION) == true
-        arguments?.let { args ->
-            statusIn = savedInstanceState?.getString(STATE_STATUS) ?: args.getString(KeyUtil.arg_statusIn)
-            mediaType = args.getString(KeyUtil.arg_mediaType)
+        mediaType = arguments?.getString(KeyUtil.arg_mediaType)
+        screenIdentity = currentScreenIdentity()
+        val restoredState = savedInstanceState?.takeIf { isUnifiedDestination && matchesSavedIdentity(it) }
+        statusIn = if (restoredState?.containsKey(STATE_STATUS) == true) {
+            restoredState.getString(STATE_STATUS)
+        } else {
+            arguments?.getString(KeyUtil.arg_statusIn)
         }
-        updateScreenTitle()
+        savedViewportToRestore = restoredState
+            ?.takeIf { it.containsKey(STATE_SCROLL_INDEX) && it.containsKey(STATE_SCROLL_OFFSET) }
+            ?.let { SavedMediaListViewport(it.getInt(STATE_SCROLL_INDEX), it.getInt(STATE_SCROLL_OFFSET)) }
 
         isFilterableEnabled = true
         isPager = false
-        mediaListStyle = settings.mediaListStyle
     }
+
+    private fun currentScreenIdentity() = MediaListScreenIdentity(
+        userId = userId,
+        userName = userName.takeIf { userId == 0L },
+        mediaType = mediaType,
+        origin = NavigationArgs.resolveMediaListOrigin(arguments?.getString(ARG_MEDIA_LIST_ORIGIN)),
+    )
+
+    private fun matchesSavedIdentity(state: Bundle): Boolean = state.containsKey(STATE_IDENTITY_USER_ID) &&
+        state.containsKey(STATE_IDENTITY_USER_NAME) &&
+        state.containsKey(STATE_IDENTITY_MEDIA_TYPE) &&
+        state.containsKey(STATE_IDENTITY_ORIGIN) &&
+        state.getLong(STATE_IDENTITY_USER_ID) == screenIdentity.userId &&
+        state.getString(STATE_IDENTITY_USER_NAME) == screenIdentity.userName &&
+        state.getString(STATE_IDENTITY_MEDIA_TYPE) == screenIdentity.mediaType &&
+        state.getString(STATE_IDENTITY_ORIGIN) == screenIdentity.origin.name
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -214,7 +263,13 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
                 launch {
                     display.collect { snapshot ->
                         if (snapshot != null) {
+                            scoreFormat.value = snapshot.scoreFormat
                             submitStateList(snapshot.rows, snapshot.entries)
+                            if (snapshot.rows.isEmpty()) {
+                                showEmpty(getString(R.string.layout_empty_response))
+                            } else {
+                                updateUI()
+                            }
                         }
                     }
                 }
@@ -222,10 +277,10 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
                     mediaListViewModel.state.collect { state ->
                         when (state) {
                             is MediaListViewModel.UiState.Loading -> {
-                                // Loading is handled by swipeRefreshLayout in the base class
+                                // Compose renders initial loading; the refresh host keeps loaded rows visible.
                             }
                             is MediaListViewModel.UiState.Success -> {
-                                handleSuccess(state)
+                                state.pageInfo?.let { pageState.setPageInfo(it.toPageInfo()) }
                             }
                             is MediaListViewModel.UiState.Error -> {
                                 showError(state.message)
@@ -238,36 +293,60 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
     }
 
     private fun attachMediaListComposeHost() {
-        val host = ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AniTrendTheme {
-                    val items = renderedItems.value
-                    val restoreAnchor = pendingViewportRestore.value
-                    MediaListGrid(
-                        items = items,
-                        style = mediaListStyle,
-                        listState = mediaListState,
-                        onIncrement = ::incrementMediaProgress,
-                        onIncrementBusy = ::showIncrementBusy,
-                        onIncrementLimit = ::showIncrementLimit,
-                        onOpenMedia = ::openMedia,
-                        onOpenManage = ::openManage,
-                    )
-                    LaunchedEffect(items, restoreAnchor) {
-                        if (restoreAnchor != null) {
-                            restoreViewportAnchor(restoreAnchor)
+        listComposeView.setContent {
+            val preferences = com.mxt.anitrend.ui.preferences.observedUiPreferences()
+            AniTrendTheme(theme = preferences.theme) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (isUnifiedDestination) {
+                        SingleChoiceFilterChips(
+                            options = mediaListStatusFilterOptions,
+                            selected = statusIn,
+                            label = { status ->
+                                if (status == null) {
+                                    stringResource(R.string.media_status_all)
+                                } else {
+                                    stringResource(EnumLabels.mediaListStatus(status) ?: EnumLabels.unknown)
+                                }
+                            },
+                            onSelected = ::selectStatusFilter,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        ListSurfaceContent {
+                            val items = renderedItems.value
+                            val restoreAnchor = pendingViewportRestore.value
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                MediaListGrid(
+                                    items = items,
+                                    style = preferences.listViewStyle,
+                                    scoreFormat = scoreFormat.value,
+                                    modifier = Modifier.fillMaxSize(),
+                                    listState = mediaListState,
+                                    onIncrement = ::incrementMediaProgress,
+                                    onIncrementBusy = ::showIncrementBusy,
+                                    onIncrementLimit = ::showIncrementLimit,
+                                    onOpenMedia = ::openMedia,
+                                    onOpenManage = ::openManage,
+                                )
+                                val savedViewport = savedViewportToRestore
+                                LaunchedEffect(items, restoreAnchor, savedViewport) {
+                                    if (restoreAnchor != null) {
+                                        savedViewportToRestore = null
+                                        restoreViewportAnchor(restoreAnchor)
+                                    } else if (savedViewport != null && items.isNotEmpty()) {
+                                        mediaListState.scrollToItem(
+                                            savedViewport.index.coerceIn(0, items.lastIndex),
+                                            savedViewport.offset,
+                                        )
+                                        savedViewportToRestore = null
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        composeView = host
-        swipeRefreshLayout.addView(
-            host,
-            0,
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
         swipeRefreshLayout.scrollBoundary = { direction ->
             if (direction < 0) mediaListState.canScrollBackward else mediaListState.canScrollForward
         }
@@ -275,27 +354,24 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
 
     private fun showIncrementBusy() {
         val context = context ?: return
-        NotifyUtil.makeText(context, R.string.busy_please_wait, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.busy_please_wait, Toast.LENGTH_SHORT).show()
     }
 
     private fun showIncrementLimit() {
         val context = context ?: return
-        NotifyUtil
-            .makeText(
-                context,
-                if (mediaType == KeyUtil.ANIME) {
-                    R.string.text_unable_to_increment_episodes
-                } else {
-                    R.string.text_unable_to_increment_chapters
-                },
-                R.drawable.ic_warning_white_18dp,
-                Toast.LENGTH_SHORT,
-            ).show()
+        Toast.makeText(
+            context,
+            if (mediaType == KeyUtil.ANIME) {
+                R.string.text_unable_to_increment_episodes
+            } else {
+                R.string.text_unable_to_increment_chapters
+            },
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     override fun onDestroyView() {
         swipeRefreshLayout.scrollBoundary = null
-        composeView = null
         super.onDestroyView()
     }
 
@@ -303,7 +379,15 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_FILTER, pendingFilter?.name)
         outState.putString(STATE_PENDING_REQUEST_ID, pendingFilterRequestId)
-        outState.putString(STATE_STATUS, statusIn)
+        if (isUnifiedDestination) {
+            outState.putString(STATE_STATUS, statusIn)
+            outState.putLong(STATE_IDENTITY_USER_ID, screenIdentity.userId)
+            outState.putString(STATE_IDENTITY_USER_NAME, screenIdentity.userName)
+            outState.putString(STATE_IDENTITY_MEDIA_TYPE, screenIdentity.mediaType)
+            outState.putString(STATE_IDENTITY_ORIGIN, screenIdentity.origin.name)
+            outState.putInt(STATE_SCROLL_INDEX, mediaListState.firstVisibleItemIndex)
+            outState.putInt(STATE_SCROLL_OFFSET, mediaListState.firstVisibleItemScrollOffset)
+        }
     }
 
     private fun applyFilterResult(result: MediaFilterSheetResult) {
@@ -366,7 +450,7 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
         menu.findItem(R.id.action_tag).isVisible = false
         menu.findItem(R.id.action_type).isVisible = false
         menu.findItem(R.id.action_year).isVisible = false
-        menu.findItem(R.id.action_status).isVisible = isUnifiedDestination
+        menu.findItem(R.id.action_status).isVisible = false
     }
 
     @Deprecated("Deprecated in Java")
@@ -378,7 +462,9 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
                 showFilterSheet(
                     MediaListFilterKind.SORT,
                     R.string.app_filter_sort,
-                    CompatUtil.capitalizeWords(KeyUtil.MediaListSortType),
+                    KeyUtil.MediaListSortType.map { value ->
+                        ctx.getString(EnumLabels.sort(value) ?: EnumLabels.unknown)
+                    },
                     listOf(CompatUtil.getIndexOf(KeyUtil.MediaListSortType, settings.mediaListSort)),
                     multiSelect = false,
                 )
@@ -394,43 +480,25 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
                 )
                 return true
             }
-            R.id.action_status -> {
-                showStatusSelector()
-                return true
-            }
         }
         return super.onOptionsItemSelected(item)
     }
 
-    private fun showStatusSelector() {
-        val context = context ?: return
-        val options = CompatUtil.capitalizeWords(KeyUtil.MediaListStatusValues)
-        val selectedIndex = statusIn?.let { CompatUtil.getIndexOf(KeyUtil.MediaListStatusValues, it) } ?: -1
-        AlertDialog.Builder(context)
-            .setTitle(R.string.menu_title_status)
-            .setSingleChoiceItems(options.toTypedArray(), selectedIndex) { dialog, which ->
-                statusIn = KeyUtil.MediaListStatusValues[which]
-                updateScreenTitle()
-                dialog.dismiss()
-                showLoading()
-                onRefresh()
-            }
-            .setNegativeButton(R.string.Close, null)
-            .show()
-    }
-
-    private fun updateScreenTitle() {
-        val title = when {
-            CompatUtil.equals(mediaType, KeyUtil.ANIME) -> R.string.title_anime_list
-            CompatUtil.equals(mediaType, KeyUtil.MANGA) -> R.string.title_manga_list
-            else -> R.string.title_activity_media_list
-        }
-        activity?.setTitle(title)
+    private fun selectStatusFilter(value: String?) {
+        if (statusIn == value) return
+        statusIn = value
+        pendingViewportAnchor = null
+        pendingViewportRestore.value = null
+        savedViewportToRestore = null
+        clearListContent()
+        submitStateList(emptyList(), emptyList())
+        viewLifecycleOwner.lifecycleScope.launch { mediaListState.scrollToItem(0) }
+        onRefresh()
     }
 
     override fun updateUI() {
-        // Content/empty is decided by the success handler from the unfiltered payload;
-        // this method only ends refresh/loading and reveals the successful list surface.
+        // The filtered display snapshot owns the content/empty decision.
+        // This method ends refresh/loading and reveals the successful list surface.
         if (swipeRefreshLayout.isRefreshing()) {
             swipeRefreshLayout.setRefreshing(false)
         } else if (swipeRefreshLayout.isLoading()) {
@@ -453,8 +521,8 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
                 swipeRefreshLayout.setRefreshing(true)
                 mediaListViewModel.onSortPreferenceChanged()
             } else {
-                showLoading()
-                submitStateList(emptyList())
+                clearListContent()
+                submitStateList(emptyList(), emptyList())
                 onRefresh()
             }
         }
@@ -462,17 +530,6 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
 
     /** No-op: StateFlow collector above handles the response. */
     override fun onChanged(value: MediaListCollectionPageResult?) = Unit
-
-    private fun handleSuccess(state: MediaListViewModel.UiState.Success) {
-        // Rows and entries arrive through the display collector as one snapshot;
-        // this handler only owns the page info and content/empty surface decision.
-        state.pageInfo?.let { pageState.setPageInfo(it.toPageInfo()) }
-        if (state.renderedItems.isNotEmpty()) {
-            updateUI()
-        } else {
-            showEmpty(getString(R.string.layout_empty_response))
-        }
-    }
 
     protected fun submitStateList(
         rendered: List<MediaListItemUiModel>,
@@ -532,13 +589,7 @@ open class MediaListFragment : FragmentBaseList<MediaListItemUiModel, MediaListC
     private fun openManage(item: MediaListItemUiModel) {
         if (!settings.isAuthenticated) {
             context?.let {
-                NotifyUtil
-                    .makeText(
-                        it,
-                        R.string.info_login_req,
-                        R.drawable.ic_group_add_grey_600_18dp,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
             }
             return
         }

@@ -28,37 +28,6 @@ class ArchitectureEnforcementTest {
     }
 
     @Test
-    fun `adapter and widget files do not reference WidgetMutationCoordinator`() {
-        val targetFiles =
-            kotlinFiles("app/src/main/java/com/mxt/anitrend/adapter") +
-                kotlinFiles("app/src/main/java/com/mxt/anitrend/base/custom/view/widget")
-        val violations = targetFiles.matching(Regex("WidgetMutationCoordinator"))
-
-        assertFalse(
-            "WidgetMutationCoordinator must not be referenced from adapters or widgets. Violations:\n${violations.joinToString("\n")}",
-            violations.isNotEmpty(),
-        )
-    }
-
-    @Test
-    fun `status content widget emits preview actions instead of navigating`() {
-        val status = projectRoot.resolve(
-            "app/src/main/java/com/mxt/anitrend/base/custom/view/widget/StatusContentWidget.kt",
-        )
-        val source = status.readText()
-        val forbidden = listOf(
-            "startActivity",
-            "ImagePreviewActivity",
-            "VideoPlayerActivity",
-            "NavController",
-        ).filter(source::contains)
-        assertTrue("StatusContentWidget must not own navigation: $forbidden", forbidden.isEmpty())
-        assertTrue("StatusContentWidget must expose image preview actions.", source.contains("onImagePreviewRequested"))
-        assertTrue("StatusContentWidget must expose video preview actions.", source.contains("onVideoPreviewRequested"))
-        assertTrue("StatusContentWidget must expose YouTube actions.", source.contains("onYoutubeRequested"))
-    }
-
-    @Test
     fun `repositories do not declare mutationEvents`() {
         val repositoryFiles = kotlinFiles("app/src/main/java/com/mxt/anitrend/repository")
         val violations = repositoryFiles.matching(Regex("mutationEvents"))
@@ -285,16 +254,15 @@ class ArchitectureEnforcementTest {
     }
 
     @Test
-    fun `ViewPager is limited to onboarding boundary`() {
+    fun `native ViewPager infrastructure is not reintroduced`() {
         val productionFiles = kotlinFiles("app/src/main/java") +
-            projectRoot.resolve("app/src/main/res/layout/activity_welcome.xml")
-                .let { listOf(it) }
+            projectRoot.resolve("app/src/main/res")
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "xml" }
+                .toList()
         val violations = productionFiles.flatMap { file ->
             file.readLines().mapIndexedNotNull { index, line ->
-                if (Regex("ViewPager|PageAdapter|BaseStatePageAdapter").containsMatchIn(line) &&
-                    file.name != "WelcomeActivity.kt" &&
-                    file.name != "activity_welcome.xml"
-                ) {
+                if (Regex("ViewPager|PageAdapter|BaseStatePageAdapter").containsMatchIn(line)) {
                     "${file.relativeTo(projectRoot).path}:${index + 1}: ${line.trim()}"
                 } else {
                     null
@@ -302,7 +270,7 @@ class ArchitectureEnforcementTest {
             }
         }
         assertFalse(
-            "Pager infrastructure is allowed only for the retained onboarding boundary. Violations:\n${violations.joinToString("\n")}",
+            "Native pager infrastructure must not return to the Compose application. Violations:\n${violations.joinToString("\n")}",
             violations.isNotEmpty(),
         )
     }

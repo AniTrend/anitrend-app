@@ -2,98 +2,98 @@ package com.mxt.anitrend.view.activity.base
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.children
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.mxt.anitrend.R
-import com.mxt.anitrend.databinding.ActivityWelcomeBinding
-import com.mxt.anitrend.util.CompatUtil
-import com.mxt.anitrend.view.activity.CommonActivity
-import com.mxt.anitrend.view.activity.index.MainActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.firebase.FirebaseApp
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.onboarding.OnboardingPager
+import com.mxt.anitrend.ui.onboarding.OnboardingScreen
+import com.mxt.anitrend.view.activity.CommonActivity
+import com.mxt.anitrend.view.activity.index.LoginActivity
+import com.mxt.anitrend.view.activity.index.MainActivity
+import com.mxt.anitrend.view.activity.index.PendingLaunchIntent
+import com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
-/** Hosts the first-run onboarding flow and routes users into the main activity. */
+/** First-run presentation. Completion is committed only by an explicit successful choice. */
 class WelcomeActivity : CommonActivity() {
-
     private val onboardingViewModel by viewModel<OnboardingViewModel>()
-    private lateinit var binding: ActivityWelcomeBinding
-    private val advanceRequests = mutableIntStateOf(0)
-    private var currentPage = 0
+    private var pendingLaunch: PendingLaunchIntent? = null
+    private var mainLaunchStarted = false
+    private val connection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        onboardingViewModel.onConnectionResult(result.resultCode == RESULT_OK)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityWelcomeBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val pagerParams = binding.viewPager.layoutParams as ConstraintLayout.LayoutParams
-            pagerParams.topMargin =
-                resources.getDimensionPixelSize(R.dimen.activity_vertical_margin) + systemBars.top
-            binding.viewPager.layoutParams = pagerParams
-
-            val buttonParams = binding.actionButton.layoutParams as ConstraintLayout.LayoutParams
-            buttonParams.bottomMargin =
-                resources.getDimensionPixelSize(R.dimen.activity_vertical_margin) + systemBars.bottom
-            binding.actionButton.layoutParams = buttonParams
-            insets
+        mainLaunchStarted = savedInstanceState?.getBoolean(KEY_MAIN_LAUNCH_STARTED) ?: false
+        pendingLaunch = savedInstanceState?.getBundle(KEY_PENDING_LAUNCH)?.let(PendingLaunchIntent::fromBundle)
+            ?: PendingLaunchIntent.fromIntent(intent)
+        if (shouldBypassOnboarding(settings.isFreshInstall, onboardingViewModel.state.value.completed)) {
+            if (!mainLaunchStarted) {
+                mainLaunchStarted = true
+                startActivity(requireNotNull(pendingLaunch).toExplicitIntent(this, MainActivity::class.java))
+            }
+            finish()
+            return
         }
-        ViewCompat.requestApplyInsets(binding.root)
-
-        binding.viewPager.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AniTrendTheme {
-                    OnboardingPager(
-                        pages = onboardingViewModel.pages,
-                        advanceRequests = advanceRequests.intValue,
-                        onPageChanged = { position ->
-                            currentPage = position
-                            updatePageIndicator(position)
-                        },
-                    )
+        setContent {
+            val state by onboardingViewModel.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.completed) {
+                if (mainLaunchStarted) {
+                    finish()
+                } else if (onboardingViewModel.consumeNavigation()) {
+                    mainLaunchStarted = true
+                    val mainIntent = requireNotNull(pendingLaunch).toExplicitIntent(this@WelcomeActivity, MainActivity::class.java)
+                    startActivity(mainIntent)
+                    finish()
                 }
             }
-        }
-
-        binding.actionButton.setOnClickListener {
-            if (currentPage < onboardingViewModel.pages.lastIndex) {
-                advanceRequests.intValue++
-            } else {
-                onFinishButtonPressed()
+            val theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme
+            AniTrendTheme(theme = theme) {
+                OnboardingScreen(
+                    currentPage = state.page,
+                    authenticated = state.authenticated,
+                    connecting = state.connecting,
+                    onPageChanged = onboardingViewModel::onPageChanged,
+                    onConnect = {
+                        if (onboardingViewModel.beginConnection()) {
+                            connection.launch(Intent(this@WelcomeActivity, LoginActivity::class.java))
+                        }
+                    },
+                    onGuest = onboardingViewModel::continueAsGuest,
+                    onContinue = onboardingViewModel::continueAuthenticated,
+                    onPrivacy = if (FirebaseApp.getApps(applicationContext).isNotEmpty()) ::openPrivacySettings else null,
+                )
             }
         }
     }
 
-    private fun updatePageIndicator(position: Int) {
-        binding.indicatorContainer.children.forEachIndexed { index, view ->
-            view.isSelected = index == position
-        }
-        binding.actionButton.setText(
-            if (position == onboardingViewModel.pages.lastIndex) R.string.get_started else R.string.action_onboarding_continue,
+    override fun onResume() {
+        super.onResume()
+        onboardingViewModel.onResume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingLaunch?.let { outState.putBundle(KEY_PENDING_LAUNCH, it.toBundle()) }
+        outState.putBoolean(KEY_MAIN_LAUNCH_STARTED, mainLaunchStarted)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun openPrivacySettings() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_SETTINGS)
+                .putExtra(SettingsCategoryRegistry.ARG_CATEGORY_ID, SettingsCategoryRegistry.PRIVACY),
         )
     }
 
-    private fun onFinishButtonPressed() {
-        onboardingViewModel.onPostFreshInstall()
-        CompatUtil.startRevealAnim(this, binding.actionButton, Intent(this, MainActivity::class.java), true)
-    }
+    companion object {
+        private const val KEY_PENDING_LAUNCH = "welcome.pending_launch"
+        private const val KEY_MAIN_LAUNCH_STARTED = "welcome.main_launch_started"
 
-    @Suppress("DEPRECATION")
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        }
+        internal fun shouldBypassOnboarding(isFreshInstall: Boolean, onboardingCompleted: Boolean): Boolean = !isFreshInstall && !onboardingCompleted
     }
 }

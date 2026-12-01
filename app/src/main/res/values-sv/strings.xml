@@ -238,8 +238,10 @@
     <string name="tip_character_options_message">Växla status för denna karaktär. \n\nTryck här för att avvisa</string>
     <string name="tip_messages_title">Meddelanden</string>
     <string name="tip_messages_text">Visa alla dina meddelanden som skickas till dig och de som du skickade. \n\nTryck här för att avvisa</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">Skapa statuspost</string>
-    <string name="tip_status_post_text">Lägg in ett statusmeddelande för alla att se. \n\nTryck här för att avvisa</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">Lägg in ett statusmeddelande för alla att se.</string>
     <string name="tip_notifications_title">Notiser</string>
     <string name="tip_notifications_text">Få tillgång till alla meddelanden från ett ställe. \n\nTryck här för att avvisa</string>
     <string name="tip_more_actions_title">Fler åtgärder</string>
@@ -634,11 +636,7 @@
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">Skriv in din kommentar</string>
-    <string name="text_edit_mode">Redigeringsläge Aktiv!</string>
-    <string name="text_preview_mode">Förhandsgranskningsläge Aktiv!</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">Framgång, glöm inte att uppdatera ditt flöde!</string>
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">Funktionen är inaktiverad i detta sammanhang!</string>
@@ -781,12 +779,6 @@
     <string name="dialog_title_started_at">Startdatum</string>
     <!-- Label for the finish date field in the manage list editor -->
     <string name="dialog_title_completed_at">Slutdatum</string>
-    <!-- Settings section header for customization options -->
-    <string name="pref_header_customize">Anpassa</string>
-    <!-- Summary under the customize settings section header -->
-    <string name="pref_header_customize_summary">Anpassa appens utseende och känsla</string>
-    <!-- Message shown after changing settings that require an app restart -->
-    <string name="text_application_restart_required">Starta om applikationen för att ändringarna ska träda i kraft</string>
     <!-- Button that clears a date field in the manage list editor -->
     <string name="dialog_button_clear">Rensa</string>
 
@@ -867,18 +859,14 @@
 
     <!-- Settings row to allow adult content -->
     <string name="pref_title_display_adult_content">Visa vuxet innehåll</string>
-    <!-- Summary under the adult content setting -->
-    <string name="pref_summary_display_adult_content">Tillåt applikationen att visa NSFW-innehåll. För att detta ska fungera måste +18-innehåll vara aktiverat på AniList</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">Anger om den här enheten begär vuxet innehåll. Den ändrar inte inställningen för ditt AniList-konto.</string>
 
     <!-- Summary under the mark-read-on-dismiss setting -->
     <string name="pref_summary_clear_notification_on_dismiss">Markerar meddelanden som lästa när du avfärdar dem från statusfältet</string>
     <!-- Settings row to mark notifications read when dismissed -->
     <string name="pref_title_clear_notification_on_dismiss">Markera alla meddelanden som lästa vid avfärdande</string>
 
-    <!-- Summary under the notification workaround setting -->
-    <string name="pref_summary_notification_work_around">Aktivera endast om du inte får meddelanden</string>
-    <!-- Settings row enabling the notification workaround -->
-    <string name="pref_title_notification_work_around">Alternativ lösning för meddelanden</string>
     <string name="title_bottom_sheet_spoiler">Spoiler</string>
     <!-- Settings row to choose the list view style -->
     <string name="pref_title_list_view_style">Listvisningsstil</string>
@@ -961,8 +949,6 @@
     <!-- Screen-reader description for the add GIF button in the status composer -->
     <string name="composer_add_gif_description">Lägg till GIF</string>
 
-    <!-- Screen-reader description for the add emoticon button in the status composer -->
-    <string name="composer_add_emoticon_description">Lägg till emotikon</string>
 
     <!-- Screen-reader description for the more actions button in the status composer -->
     <string name="composer_more_actions_description">Fler åtgärder i kompositören</string>
@@ -970,8 +956,6 @@
     <!-- Button that publishes the status post in the composer -->
     <string name="composer_post">Publicera</string>
 
-    <!-- Screen-reader description of the reply recipient chip in the composer -->
-    <string name="composer_reply_recipient_description">Mottagare av svar</string>
 
     <!-- Composer header showing who is being replied to; %s is the user name -->
     <string name="composer_reply_to">Svarar på %s</string>
@@ -1117,11 +1101,6 @@
     <!-- About screen row that opens the AniTrend website -->
     <string name="text_about_website">Webbplats</string>
 
-    <!-- Settings section header for accessibility options -->
-    <string name="pref_header_accessibility">Tillgänglighet</string>
-
-    <!-- Summary under the accessibility settings section header -->
-    <string name="pref_header_accessibility_summary">Justera visningen efter tillgänglighetsbehov</string>
 
     <!-- Settings section header for appearance options -->
     <string name="pref_header_appearance">Utseende</string>
@@ -1129,41 +1108,14 @@
     <!-- Summary under the appearance settings section header -->
     <string name="pref_header_appearance_summary">Anpassa visuellt utseende och täthet</string>
 
-    <!-- Settings section header for content options -->
-    <string name="pref_header_content">Innehåll</string>
-
-    <!-- Summary under the content settings section header -->
-    <string name="pref_header_content_summary">Styr hur innehåll visas</string>
-
-    <!-- Settings row to choose the app accent color -->
-    <string name="pref_title_accent_color">Accentfärg</string>
-
-    <!-- Settings row to toggle auto-playing trailers -->
-    <string name="pref_title_autoplay">Autouppspelning av trailers</string>
-
-    <!-- Settings row to adjust the font scale -->
-    <string name="pref_title_font_scale">Teckenstorlek</string>
-
-    <!-- Settings row to enable high contrast mode -->
-    <string name="pref_title_high_contrast">Högkontrastläge</string>
-
-    <!-- Settings row to choose the list density -->
-    <string name="pref_title_list_density">Listtäthet</string>
-
-    <!-- Settings row to reduce animations and motion -->
-    <string name="pref_title_reduce_motion">Minska rörelse</string>
 
     <!-- Settings row to choose how scores are displayed -->
     <string name="pref_title_score_format">Poängformat</string>
 
-    <!-- Settings row to choose how spoilers are handled -->
-    <string name="pref_title_spoiler_behavior">Spoiler-beteende</string>
 
     <!-- Settings row to choose the preferred language for series titles -->
     <string name="pref_title_title_language">Föredraget titelspråk</string>
 
-    <!-- Placeholder summary shown for settings that are not implemented yet -->
-    <string name="pref_summary_placeholder">Kommer snart</string>
 
     <!-- Hint text in the search field -->
     <string name="search_hint">Sök</string>
@@ -1171,11 +1123,9 @@
     <!-- Patreon campaign URL used for the support page; do not translate -->
     <string name="patreon">https://www.patreon.com/wax911</string>
 
-    <!-- Settings section header for the signed-in AniList account -->
-    <string name="pref_header_account">Konto</string>
 
-    <!-- Summary under the account settings section header -->
-    <string name="pref_header_account_summary">Hantera din AniList-profil och listpreferenser</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">Hantera din AniList-profil och listpreferenser</string>
 
     <!-- Section header for profile fields on the account settings screen -->
     <string name="account_section_profile">Profil</string>
@@ -1210,8 +1160,8 @@
     <!-- Label for the server-side adult content switch on the account settings screen -->
     <string name="account_title_display_adult_content">Vuxet innehåll (AniList-konto)</string>
 
-    <!-- Helper text clarifying the adult content switch edits the AniList account, separate from the app local setting -->
-    <string name="account_summary_display_adult_content">Styr om vuxet innehåll visas på ditt AniList-konto. Detta är separat från appens lokala inställning för vuxet innehåll.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">Styr vuxet innehåll på ditt AniList-konto. Efter en lyckad sparning eller uppdatering använder den här enheten värdet från servern.</string>
 
     <!-- Value shown for list row order when the server has not set a custom order -->
     <string name="account_row_order_default">Standard</string>
@@ -1245,4 +1195,16 @@
 
     <!-- Screen-reader description for the account settings saving indicator -->
     <string name="account_saving_content_description">Sparar kontoinställningar</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">Aviseringar på den här enheten</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">Appen kan visa aviseringar på den här enheten.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">Aviseringar är blockerade. Hantera behörigheten i systeminställningarna.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">Aktivera</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">Öppna inställningar</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">Inställning endast på den här enheten. Logga in för att ändra inställningarna för ditt AniList-konto.</string>
 </resources>

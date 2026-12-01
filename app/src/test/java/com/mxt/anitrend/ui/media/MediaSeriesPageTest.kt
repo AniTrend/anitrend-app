@@ -31,7 +31,7 @@ class MediaSeriesPageTest {
         id = id,
         title = title,
         coverImage = null,
-        statusColorResource = 0,
+        mediaStatus = null,
         yearTypeText = "",
         renderModel = MediaSearchItemRenderModel(
             mediaStartDate = null,
@@ -44,5 +44,6 @@ class MediaSeriesPageTest {
         ),
         hasMediaListEntry = false,
         mediaListStatus = null,
+        scorePresentation = MediaScorePresentation.forAverageScore(null, null),
     )
 }

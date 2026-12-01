@@ -23,6 +23,7 @@ import com.mxt.anitrend.ui.feed.CommentReplyRowCallbacks
 import com.mxt.anitrend.ui.feed.CommentThreadLazyList
 import com.mxt.anitrend.ui.feed.FeedItemLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
 import com.mxt.anitrend.util.KeyUtil
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
@@ -40,12 +41,14 @@ class FeedCommentFavouriteComposeTest {
 
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
+            val markwon = createPreviewMarkwon(hostActivity)
             hostActivity.installComposeContent {
                 AniTrendTheme {
                     FeedItemLazyList(
                         items = items.value,
                         listState = rememberLazyListState(),
                         callbacks = feedCallbacks(onToggleLike = toggledIds::add),
+                        markwon = markwon,
                         onLoadMore = {},
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -83,6 +86,7 @@ class FeedCommentFavouriteComposeTest {
 
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
+            val markwon = createPreviewMarkwon(hostActivity)
             hostActivity.installComposeContent {
                 AniTrendTheme {
                     CommentThreadLazyList(
@@ -92,6 +96,7 @@ class FeedCommentFavouriteComposeTest {
                         listState = rememberLazyListState(),
                         feedCallbacks = feedCallbacks(),
                         replyCallbacks = replyCallbacks(onToggleLike = toggledIds::add),
+                        markwon = markwon,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

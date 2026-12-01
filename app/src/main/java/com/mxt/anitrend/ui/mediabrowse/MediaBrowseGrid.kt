@@ -1,5 +1,6 @@
 package com.mxt.anitrend.ui.mediabrowse
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,18 +30,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.AiringTextView
-import com.mxt.anitrend.base.custom.view.text.RatingTextView
-import com.mxt.anitrend.base.custom.view.widget.SeriesStatusWidget
-import com.mxt.anitrend.binding.setAverageRating
-import com.mxt.anitrend.extension.getCompatColorAttr
+import com.mxt.anitrend.ui.format.MediaCaptions
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.ui.media.LazyGridLoadMoreEffect
+import com.mxt.anitrend.ui.media.MediaRatingOverlay
+import com.mxt.anitrend.ui.media.SeriesStatusIndicator
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCard
 import com.mxt.anitrend.ui.mediasearch.MediaSeriesCardUiState
 import com.mxt.anitrend.util.KeyUtil
@@ -58,6 +56,7 @@ internal fun MediaBrowseGrid(
     isCompatType: Boolean,
     style: Int,
     columnsResource: Int,
+    scoreFormat: String?,
     modifier: Modifier = Modifier,
     listState: LazyGridState = rememberLazyGridState(),
     onMediaClick: (MediaBase) -> Unit,
@@ -66,7 +65,11 @@ internal fun MediaBrowseGrid(
 ) {
     LazyGridLoadMoreEffect(listState, onLoadMore)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(integerResource(columnsResource)),
+        columns = if (integerResource(columnsResource) == 1) {
+            GridCells.Fixed(1)
+        } else {
+            GridCells.Adaptive(148.dp)
+        },
         modifier = modifier.fillMaxSize(),
         state = listState,
     ) {
@@ -79,6 +82,7 @@ internal fun MediaBrowseGrid(
                 media = item,
                 isCompatType = isCompatType,
                 style = style,
+                scoreFormat = scoreFormat,
                 onMediaClick = { onMediaClick(item) },
                 onMediaLongClick = { onMediaLongClick(item) },
                 modifier = Modifier.testTag(MEDIA_BROWSE_CARD_TAG),
@@ -93,12 +97,13 @@ private fun BrowseMediaCard(
     media: MediaBase,
     isCompatType: Boolean,
     style: Int,
+    scoreFormat: String?,
     onMediaClick: () -> Unit,
     onMediaLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val state = MediaSeriesCardUiState.from(context, media)
+    val state = MediaSeriesCardUiState.from(context, media, scoreFormat)
 
     if (isCompatType) {
         MediaSeriesCard(
@@ -136,16 +141,19 @@ private fun ExpandedBrowseMediaCard(
     onMediaLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val isAnime = media.type == KeyUtil.ANIME
 
     Card(
         modifier = modifier
-            .padding(dimensionResource(R.dimen.lg_margin))
-            .combinedClickable(onClick = onMediaClick, onLongClick = onMediaLongClick),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(context.getCompatColorAttr(R.attr.cardColor))),
-        elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(R.dimen.sm_margin)),
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onMediaClick,
+                onLongClick = onMediaLongClick,
+            ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column {
             Box {
@@ -161,46 +169,47 @@ private fun ExpandedBrowseMediaCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                AndroidView(
-                    factory = { ratingContext -> RatingTextView(ratingContext).apply { id = R.id.custom_rating_widget } },
+                MediaRatingOverlay(
+                    score = state.scorePresentation,
+                    isFavourite = media.isFavourite,
+                    hasMediaListEntry = media.mediaListEntry != null,
+                    mediaListStatus = media.mediaListEntry?.status,
+                    testTag = MEDIA_BROWSE_RATING_TAG,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(if (isAnime) dimensionResource(R.dimen.md_margin) else dimensionResource(R.dimen.lg_margin))
-                        .testTag(MEDIA_BROWSE_RATING_TAG),
-                    update = { ratingView -> ratingView.setAverageRating(media) },
-                    onRelease = { ratingView -> ratingView.onViewRecycled() },
+                        .padding(8.dp),
                 )
             }
-            AndroidView(
-                factory = { statusContext -> SeriesStatusWidget(statusContext) },
+            SeriesStatusIndicator(
+                mediaStatus = state.mediaStatus,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(dimensionResource(R.dimen.sm_margin))
+                    .height(4.dp)
                     .testTag(MEDIA_BROWSE_STATUS_TAG),
-                update = { statusView -> SeriesStatusWidget.setStatus(statusView, media) },
             )
-            Column(modifier = Modifier.padding(dimensionResource(R.dimen.lg_margin))) {
-                if (isAnime) {
-                    AiringCaption(media = media)
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
-                }
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isAnime) AiringCaption(media)
                 Text(
                     text = state.title,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
-                Text(
-                    text = state.yearTypeText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                state.yearTypeText?.let { yearType ->
+                    Text(
+                        text = yearType,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -216,21 +225,24 @@ private fun CompactBrowseMediaCard(
     onMediaLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val isAnime = media.type == KeyUtil.ANIME
     val hideRating = style == KeyUtil.LIST_VIEW_STYLE_COMPACT_X2
 
     Card(
         modifier = modifier
-            .padding(dimensionResource(R.dimen.lg_margin))
-            .combinedClickable(onClick = onMediaClick, onLongClick = onMediaLongClick),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(context.getCompatColorAttr(R.attr.cardColor))),
-        elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(R.dimen.sm_margin)),
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onMediaClick,
+                onLongClick = onMediaLongClick,
+            ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box {
             Row(verticalAlignment = Alignment.Bottom) {
-                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.md_margin)))
+                Spacer(modifier = Modifier.width(4.dp))
                 Box(modifier = Modifier.width(dimensionResource(R.dimen.avatar_size_lg))) {
                     Box(
                         modifier = Modifier
@@ -245,50 +257,47 @@ private fun CompactBrowseMediaCard(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f).padding(dimensionResource(R.dimen.lg_margin))) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
                         text = state.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
-                    if (isAnime) {
-                        AiringCaption(media = media)
-                        Spacer(modifier = Modifier.height(dimensionResource(R.dimen.sm_margin)))
+                    if (isAnime) AiringCaption(media)
+                    state.yearTypeText?.let { yearType ->
+                        Text(
+                            text = yearType,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        text = state.yearTypeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (!hideRating) {
+                        MediaRatingOverlay(
+                            score = state.scorePresentation,
+                            isFavourite = media.isFavourite,
+                            hasMediaListEntry = media.mediaListEntry != null,
+                            mediaListStatus = media.mediaListEntry?.status,
+                            testTag = MEDIA_BROWSE_RATING_TAG,
+                        )
+                    }
                 }
             }
             Box(modifier = Modifier.matchParentSize()) {
-                AndroidView(
-                    factory = { statusContext -> SeriesStatusWidget(statusContext) },
+                SeriesStatusIndicator(
+                    mediaStatus = state.mediaStatus,
                     modifier = Modifier
-                        .width(dimensionResource(R.dimen.md_margin))
+                        .width(4.dp)
                         .fillMaxHeight()
                         .testTag(MEDIA_BROWSE_STATUS_TAG),
-                    update = { statusView -> SeriesStatusWidget.setStatus(statusView, media) },
-                )
-            }
-            if (!hideRating) {
-                AndroidView(
-                    factory = { ratingContext -> RatingTextView(ratingContext).apply { id = R.id.custom_rating_widget } },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(dimensionResource(R.dimen.md_margin))
-                        .testTag(MEDIA_BROWSE_RATING_TAG),
-                    update = { ratingView -> ratingView.setAverageRating(media) },
-                    onRelease = { ratingView -> ratingView.onViewRecycled() },
                 )
             }
         }
@@ -297,9 +306,14 @@ private fun CompactBrowseMediaCard(
 
 @Composable
 private fun AiringCaption(media: MediaBase) {
-    AndroidView(
-        factory = { context -> AiringTextView(context) },
+    val airingText = MediaCaptions.airing(LocalContext.current, media).orEmpty()
+    Text(
+        text = airingText,
         modifier = Modifier.fillMaxWidth().testTag(MEDIA_BROWSE_AIRING_TAG),
-        update = { airingView -> AiringTextView.setAiring(airingView, media) },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
     )
 }

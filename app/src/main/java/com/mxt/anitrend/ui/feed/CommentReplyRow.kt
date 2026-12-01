@@ -1,6 +1,5 @@
 package com.mxt.anitrend.ui.feed
 
-import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,29 +40,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.viewinterop.AndroidView
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.RichMarkdownTextView
 import com.mxt.anitrend.base.custom.view.widget.StatusDeleteWidgetState
-import com.mxt.anitrend.binding.richMarkDown
 import com.mxt.anitrend.domain.model.CommentReplyUiModel
-import com.mxt.anitrend.extension.getCompatColorAttr
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.designsystem.aniTrendCondensedFontFamily
-import com.mxt.anitrend.ui.designsystem.aniTrendPlatformTextStyle
 import com.mxt.anitrend.ui.favourite.FavouriteAction
 import com.mxt.anitrend.ui.favourite.FavouriteActionState
 import com.mxt.anitrend.ui.image.AniTrendAvatarImage
-
+import com.mxt.anitrend.ui.markdown.MarkdownText
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
+import io.noties.markwon.Markwon
 /**
- * Compose layout for a feed reply. Rich Markdown and delete-confirmation widgets remain Android views so
- * their parsing and dialog contracts stay unchanged.
+ * Compose reply row using route-configured Markdown and Compose-owned delete confirmation.
  */
 @Composable
 internal fun CommentReplyRow(
     model: CommentReplyUiModel,
     createdAtText: String,
     isCurrentUser: Boolean,
+    markwon: Markwon,
     onToggleLike: () -> Unit,
     onDelete: () -> Unit,
     onEdit: () -> Unit,
@@ -75,13 +69,7 @@ internal fun CommentReplyRow(
 ) {
     val isPreview = LocalInspectionMode.current
     val typography = MaterialTheme.typography
-    val rowTextStyle =
-        remember(typography) {
-            typography.bodyMedium.copy(
-                fontFamily = aniTrendCondensedFontFamily,
-                platformStyle = aniTrendPlatformTextStyle,
-            )
-        }
+    val rowTextStyle = typography.bodyMedium
     val profileDescription =
         if (model.userName.isNullOrBlank()) {
             stringResource(R.string.profile_avatar_description)
@@ -91,8 +79,7 @@ internal fun CommentReplyRow(
     val likesDescription = stringResource(R.string.title_view_likes)
     val editDescription = stringResource(R.string.description_comment_edit_reply)
     val mentionDescription = stringResource(R.string.description_comment_mention)
-    val context = LocalContext.current
-    val cardColor = remember(context) { Color(context.getCompatColorAttr(R.attr.colorSurfaceContainerLow)) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
     val cardElevation = dimensionResource(R.dimen.sm_margin)
     // Preserve the measured 35dp legacy TextView action height.
     val legacyTextActionHeight =
@@ -168,8 +155,7 @@ internal fun CommentReplyRow(
             Spacer(modifier = Modifier.height(dimensionResource(R.dimen.lg_margin)))
             CommentReplyBody(
                 reply = model.reply,
-                textStyle = rowTextStyle,
-                isPreview = isPreview,
+                markwon = markwon,
             )
             Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
 
@@ -283,46 +269,16 @@ private fun CommentReplyAvatar(
 @Composable
 private fun CommentReplyBody(
     reply: String?,
-    textStyle: androidx.compose.ui.text.TextStyle,
-    isPreview: Boolean,
+    markwon: Markwon,
 ) {
-    if (isPreview) {
-        Text(
-            text = reply ?: "No content available",
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(dimensionResource(R.dimen.md_margin)),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = textStyle,
-        )
-    } else {
-        key(reply) {
-            AndroidView(
-                factory = { context ->
-                    RichMarkdownTextView(context).apply {
-                        id = R.id.widget_status_text
-                        val padding = resources.getDimensionPixelSize(R.dimen.md_margin)
-                        setPadding(padding, padding, padding, padding)
-                        tag = reply
-                        richMarkDown(reply)
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                update = { textView ->
-                    if (textView.tag != reply) {
-                        textView.tag = reply
-                        textView.richMarkDown(reply)
-                    }
-                },
-                onRelease = RichMarkdownTextView::onViewRecycled,
-            )
-        }
-    }
+    MarkdownText(
+        markdown = reply.orEmpty(),
+        markwon = markwon,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .padding(dimensionResource(R.dimen.md_margin)),
+    )
 }
 
 @Composable
@@ -362,7 +318,7 @@ private fun CommentReplyRowPreview() {
     val reply =
         CommentReplyUiModel(
             id = 77L,
-            reply = "A considered reply with a little more text to show the row height.",
+            reply = "A considered reply with **bold text** and a [link](https://example.com).",
             createdAt = 1L,
             userId = 10L,
             userName = "AniTrend user",
@@ -373,12 +329,15 @@ private fun CommentReplyRowPreview() {
             isLikePending = false,
             isDeletePending = false,
         )
+    val context = LocalContext.current
+    val markwon = remember(context) { createPreviewMarkwon(context) }
     AniTrendTheme {
         Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.lg_margin))) {
             CommentReplyRow(
                 model = reply.copy(isLikedByCurrentUser = false),
                 createdAtText = "1 day ago",
                 isCurrentUser = false,
+                markwon = markwon,
                 onToggleLike = {},
                 onDelete = {},
                 onEdit = {},
@@ -390,6 +349,7 @@ private fun CommentReplyRowPreview() {
                 model = reply.copy(isDeletePending = true),
                 createdAtText = "1 day ago",
                 isCurrentUser = true,
+                markwon = markwon,
                 onToggleLike = {},
                 onDelete = {},
                 onEdit = {},

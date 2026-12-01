@@ -1,37 +1,61 @@
 package com.mxt.anitrend.ui.feed
 
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.viewinterop.AndroidView
-import com.bumptech.glide.Glide
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.view.widget.StatusDeleteWidgetState
-import com.mxt.anitrend.binding.richMarkDown
-import com.mxt.anitrend.binding.setImage
-import com.mxt.anitrend.databinding.AdapterFeedMessageBinding
 import com.mxt.anitrend.domain.model.CommentReplyUiModel
 import com.mxt.anitrend.domain.model.FeedItemUiModel
-import com.mxt.anitrend.ui.favourite.FavouriteActionController
+import com.mxt.anitrend.ui.favourite.FavouriteAction
 import com.mxt.anitrend.ui.favourite.FavouriteActionState
+import com.mxt.anitrend.ui.image.AniTrendAvatarImage
+import com.mxt.anitrend.ui.markdown.MarkdownText
 import com.mxt.anitrend.ui.media.LOAD_MORE_VISIBLE_THRESHOLD
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.date.DateUtil
+import io.noties.markwon.Markwon
 import kotlinx.coroutines.flow.collect
 
 internal data class FeedRowCallbacks(
@@ -72,6 +96,7 @@ internal fun FeedItemLazyList(
     items: List<FeedItemUiModel>,
     listState: LazyListState,
     callbacks: FeedRowCallbacks,
+    markwon: Markwon,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
     loadMoreRevision: Int = 0,
@@ -87,6 +112,7 @@ internal fun FeedItemLazyList(
                 model = item,
                 targetView = targetView,
                 callbacks = callbacks,
+                markwon = markwon,
                 modifier =
                 if (item.type == KeyUtil.MESSAGE) {
                     Modifier
@@ -110,6 +136,7 @@ internal fun CommentThreadLazyList(
     listState: LazyListState,
     feedCallbacks: FeedRowCallbacks,
     replyCallbacks: CommentReplyRowCallbacks,
+    markwon: Markwon,
     modifier: Modifier = Modifier,
 ) {
     val targetView = LocalView.current
@@ -123,6 +150,7 @@ internal fun CommentThreadLazyList(
                     model = feed,
                     targetView = targetView,
                     callbacks = feedCallbacks,
+                    markwon = markwon,
                     modifier =
                     if (feed.type == KeyUtil.MESSAGE) {
                         Modifier.testTag("comment-origin-${feed.id}")
@@ -142,6 +170,7 @@ internal fun CommentThreadLazyList(
                 model = reply,
                 createdAtText = remember(reply.createdAt) { DateUtil.getPrettyDateUnix(reply.createdAt) },
                 isCurrentUser = reply.userId != null && reply.userId == currentUserId,
+                markwon = markwon,
                 onToggleLike = { replyCallbacks.onToggleLike(reply.id) },
                 onDelete = { replyCallbacks.onDelete(reply.id) },
                 onEdit = { replyCallbacks.onEdit(reply.id) },
@@ -162,6 +191,7 @@ private fun FeedItemRow(
     model: FeedItemUiModel,
     targetView: View,
     callbacks: FeedRowCallbacks,
+    markwon: Markwon,
     modifier: Modifier,
 ) {
     val createdAtText = remember(model.createdAt) { DateUtil.getPrettyDateUnix(model.createdAt) }
@@ -170,6 +200,7 @@ private fun FeedItemRow(
             FeedStatusRow(
                 model = model,
                 createdAtText = createdAtText,
+                markwon = markwon,
                 onToggleLike = { callbacks.onToggleLike(model.id) },
                 onShowLikes = { callbacks.onShowLikes(model) },
                 onOpenComments = { callbacks.onOpenComments(model.id) },
@@ -183,6 +214,8 @@ private fun FeedItemRow(
             FeedMessageRow(
                 model = model,
                 createdAtText = createdAtText,
+                markwon = markwon,
+                targetView = targetView,
                 callbacks = callbacks,
                 modifier = modifier,
             )
@@ -209,6 +242,8 @@ private fun FeedItemRow(
 private fun FeedMessageRow(
     model: FeedItemUiModel,
     createdAtText: String,
+    markwon: Markwon,
+    targetView: View,
     callbacks: FeedRowCallbacks,
     modifier: Modifier,
 ) {
@@ -226,94 +261,236 @@ private fun FeedMessageRow(
     val showLikes = remember(model, callbacks.onShowLikes) {
         { callbacks.onShowLikes(model) }
     }
-
-    AndroidView(
-        modifier = modifier.fillMaxWidth(),
-        factory = { context ->
-            val binding = AdapterFeedMessageBinding.inflate(LayoutInflater.from(context))
-            val rowViews = FeedMessageRowViews(binding, FavouriteActionController(binding.widgetFavourite))
-            binding.root.tag = rowViews
-            binding.root.layoutParams =
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            binding.root
-        },
-        update = { root ->
-            val rowViews = root.tag as FeedMessageRowViews
-            val binding = rowViews.binding
-            binding.messengerAvatar.setImage(model.messengerAvatarUrl)
-            binding.recipientAvatar.setImage(model.recipientAvatarUrl)
-            binding.recipientUserName.visibility = View.VISIBLE
-            binding.messengerUserName.visibility = View.VISIBLE
-            binding.recipientUserName.text = model.recipientName.orEmpty()
-            binding.messengerUserName.text = model.messengerName.orEmpty()
-            binding.feedTime.text = createdAtText
-            binding.widgetStatus.visibility = View.GONE
-            val body = model.body?.toString()
-            if (!rowViews.hasBoundBody || rowViews.boundBody != body) {
-                rowViews.hasBoundBody = true
-                rowViews.boundBody = body
-                binding.widgetStatusText.tag = body
-                binding.widgetStatusText.richMarkDown(body)
-            }
-            rowViews.favouriteActionController.render(
-                FavouriteActionState(
-                    count = model.likeCount,
-                    isLiked = model.isLikedByCurrentUser,
-                    isEnabled = !model.isLikePending,
-                    isLoading = model.isLikePending,
-                ),
-                toggleLike,
+    val bodyShape = RoundedCornerShape(dimensionResource(R.dimen.mg_margin))
+    val actionHeight =
+        dimensionResource(R.dimen.widget_spinner_compact_size) +
+            dimensionResource(R.dimen.lg_margin) * 2 +
+            dimensionResource(R.dimen.xs_margin)
+    val likesDescription = stringResource(R.string.title_view_likes)
+    val commentsDescription = stringResource(R.string.description_feed_open_comments)
+    val editDescription = stringResource(R.string.edit_status_title)
+    val favouriteState =
+        remember(model.likeCount, model.isLikedByCurrentUser, model.isLikePending) {
+            FavouriteActionState(
+                count = model.likeCount,
+                isLiked = model.isLikedByCurrentUser,
+                isEnabled = !model.isLikePending,
+                isLoading = model.isLikePending,
             )
-            binding.widgetComment.setReplyCount(model.replyCount)
-            binding.widgetComment.setOnClickListener { callbacks.onOpenComments(model.id) }
-            binding.widgetEdit.visibility = if (model.canEdit) View.VISIBLE else View.GONE
-            binding.widgetEdit.setOnClickListener { edit() }
-            binding.widgetUsers.visibility = if (model.hasLikes) View.VISIBLE else View.GONE
-            binding.widgetUsers.text = model.likeCount.toString()
-            binding.widgetUsers.setOnClickListener { callbacks.onShowLikes(model) }
-            binding.messengerAvatar.setOnClickListener {
-                model.messengerId?.let { userId -> callbacks.onOpenProfile(binding.messengerAvatar, userId) }
-            }
-            binding.recipientAvatar.setOnClickListener {
-                model.recipientId?.let { userId -> callbacks.onOpenProfile(binding.recipientAvatar, userId) }
-            }
-            if (model.canDelete) {
-                binding.widgetDelete.render(
-                    StatusDeleteWidgetState(
-                        isEnabled = !model.isDeletePending,
-                        isLoading = model.isDeletePending,
-                    ),
+        }
+    val deleteState =
+        remember(model.isDeletePending) {
+            StatusDeleteWidgetState(
+                isEnabled = !model.isDeletePending,
+                isLoading = model.isDeletePending,
+            )
+        }
+    val headerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val messengerName = model.messengerName ?: model.userName
+    val messengerAvatarUrl = model.messengerAvatarUrl ?: model.userAvatarUrl
+    val messengerId = model.messengerId ?: model.userId
+
+    Card(
+        modifier =
+        modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = dimensionResource(R.dimen.lg_margin),
+                vertical = dimensionResource(R.dimen.lg_margin),
+            ),
+        shape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(dimensionResource(R.dimen.xs_margin), MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(headerColor)
+                    .padding(dimensionResource(R.dimen.lg_margin)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FeedMessageAvatar(
+                    imageUrl = messengerAvatarUrl,
+                    name = messengerName,
+                    testTag = "feed-message-messenger-avatar",
+                    onClick = {
+                        messengerId?.let { callbacks.onOpenProfile(targetView, it) }
+                    },
                 )
-                binding.widgetDelete.visibility = View.VISIBLE
-                binding.widgetDelete.setOnDeleteListener(delete)
-            } else {
-                binding.widgetDelete.visibility = View.GONE
-                binding.widgetDelete.setOnDeleteListener(null)
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                Text(
+                    text = messengerName.orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                Icon(
+                    painter = painterResource(R.drawable.ic_compare_arrows_white_24dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(dimensionResource(R.dimen.widget_spinner_compact_size)),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                FeedMessageAvatar(
+                    imageUrl = model.recipientAvatarUrl,
+                    name = model.recipientName,
+                    testTag = "feed-message-recipient-avatar",
+                    onClick = {
+                        model.recipientId?.let { callbacks.onOpenProfile(targetView, it) }
+                    },
+                )
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                Text(
+                    text = model.recipientName.orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                Text(
+                    text = createdAtText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
-        },
-        onRelease = { root ->
-            val rowViews = root.tag as? FeedMessageRowViews ?: return@AndroidView
-            val binding = rowViews.binding
-            rowViews.favouriteActionController.onViewRecycled()
-            Glide.with(binding.root).clear(binding.messengerAvatar)
-            Glide.with(binding.root).clear(binding.recipientAvatar)
-            binding.widgetDelete.setOnDeleteListener(null)
-            binding.widgetStatus.onViewRecycled()
-            binding.widgetDelete.onViewRecycled()
-            root.tag = null
-        },
-    )
+
+            Spacer(modifier = Modifier.height(dimensionResource(R.dimen.mg_margin)))
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(bodyShape)
+                    .background(headerColor)
+                    .padding(dimensionResource(R.dimen.lg_margin)),
+            ) {
+                MarkdownText(
+                    markdown = model.body?.toString().orEmpty(),
+                    markwon = markwon,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = dimensionResource(R.dimen.md_margin),
+                            bottom = dimensionResource(R.dimen.sm_margin),
+                        ),
+                )
+            }
+            Spacer(modifier = Modifier.height(dimensionResource(R.dimen.mg_margin)))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (model.hasLikes) {
+                    Row(
+                        modifier =
+                        Modifier
+                            .heightIn(min = actionHeight)
+                            .clickable(role = Role.Button, onClick = showLikes)
+                            .padding(dimensionResource(R.dimen.lg_margin))
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = likesDescription
+                            }
+                            .testTag("feed-message-likes"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_people_grey_600_18dp),
+                            contentDescription = null,
+                            modifier = Modifier.size(dimensionResource(R.dimen.widget_spinner_compact_size)),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = model.likeCount.toString(),
+                            modifier = Modifier.padding(start = dimensionResource(R.dimen.xs_margin)),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                FavouriteAction(
+                    state = favouriteState,
+                    onClick = toggleLike,
+                    modifier = Modifier.testTag("feed-message-favourite"),
+                )
+                FeedCommentAction(
+                    replyCount = model.replyCount,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    description = commentsDescription,
+                    onClick = { callbacks.onOpenComments(model.id) },
+                    minimumHeight = actionHeight,
+                    modifier =
+                    Modifier
+                        .padding(start = dimensionResource(R.dimen.lg_margin))
+                        .testTag("feed-message-comments"),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                if (model.canEdit) {
+                    FeedActionIcon(
+                        iconResource = R.drawable.ic_edit_green_600_18dp,
+                        description = editDescription,
+                        onClick = edit,
+                        minimumHeight = actionHeight,
+                        modifier =
+                        Modifier
+                            .padding(start = dimensionResource(R.dimen.lg_margin))
+                            .testTag("feed-message-edit"),
+                    )
+                }
+                if (model.canDelete) {
+                    FeedDeleteAction(
+                        state = deleteState,
+                        onClick = delete,
+                        modifier =
+                        Modifier
+                            .padding(start = dimensionResource(R.dimen.lg_margin))
+                            .testTag("feed-message-delete"),
+                    )
+                }
+            }
+        }
+    }
 }
 
-private class FeedMessageRowViews(
-    val binding: AdapterFeedMessageBinding,
-    val favouriteActionController: FavouriteActionController,
+@Composable
+private fun FeedMessageAvatar(
+    imageUrl: String?,
+    name: String?,
+    testTag: String,
+    onClick: () -> Unit,
 ) {
-    var hasBoundBody = false
-    var boundBody: String? = null
+    val profileDescription = stringResource(R.string.description_comment_open_profile, name.orEmpty())
+    Box(
+        modifier =
+        Modifier
+            .size(dimensionResource(R.dimen.avatar_ripple_radius))
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = profileDescription
+            }
+            .testTag(testTag),
+    ) {
+        AniTrendAvatarImage(
+            imageUrl = imageUrl,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable

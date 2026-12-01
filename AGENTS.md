@@ -4,7 +4,7 @@
 - Real Gradle project is single-module `:app` (`settings.gradle.kts`); `app-compose/` exists in repo but is a stale, excluded build-output directory, not a module. Do not include it in the build.
 - App build logic is centralized in `buildSrc` via plugin `com.mxt.anitrend.plugin` (`app/build.gradle.kts`); prefer changing `buildSrc/src/main/java/com/mxt/anitrend/buildsrc/components/*` over adding ad-hoc module config.
 - Product flavors are `app` and `github` (`app/src/app/`, `app/src/github/`); the `github` flavor adds a `-github` version suffix and has its own manifest/service surface. Preserve flavor behavior when editing build logic.
-- Current toolchain: Gradle wrapper 9.6.1, AGP 9.3.1, Kotlin 2.4.10 (do not conflate these versions), compileSdk/targetSdk 37, minSdk 23, Java 21 (`.java-version` = `21.0.11`), Kotlin JVM 21.
+- Read current toolchain versions from `gradle/wrapper/gradle-wrapper.properties` (Gradle), `gradle/libs.versions.toml` (`gradle-plugin` for AGP and `jetbrains-kotlin` for Kotlin), and `.java-version` (JDK). SDK levels and Java/Kotlin targets are centralized under `buildSrc/src/main/java/com/mxt/anitrend/buildsrc/components/`. Do not conflate Gradle, AGP and Kotlin or change configured versions as cleanup.
 - View Binding is enabled and Data Binding is disabled. Legacy KAPT remains in use alongside ObjectBox, GraphQL code generation, Kotlinx serialization, parcelize, and Spotless; do not opportunistically migrate to KSP.
 - `app/.config/configuration.properties` is committed configuration. Secrets and signing properties are local or CI-provisioned and must never be committed.
 
@@ -41,12 +41,12 @@
 - For tooling/docs-only changes, exercise the changed command, agent discovery or acceptance gate itself. Do not substitute static review for that smoke check or boot an unrelated emulator.
 
 ## CI scope and release gotchas
-- PR/develop unit CI (`android-unit-test.yaml`) runs on JDK 21 Temurin and executes `./gradlew :app:spotlessCheck --stacktrace` and `./gradlew test --stacktrace`. It does not separately assemble APKs.
+- PR/develop unit CI (`android-unit-test.yaml`) currently requests JDK 25 Temurin despite its step label saying JDK 21, and executes `./gradlew :app:spotlessCheck --stacktrace` and `./gradlew test --stacktrace`. It does not separately assemble APKs or execute UAT; a green unit workflow is not acceptance evidence.
 - Tag release CI (`android-build.yaml`) builds release APKs through Fastlane via `bash .github/scripts/fastlane.sh` and uploads them to the GitHub release. Do not claim CI globally never assembles; scope any claim to the workflow in question.
 - CI always runs `bash .github/scripts/validate-changelogs.sh`; any file in `fastlane/metadata/android/en-GB/changelogs/*.txt` must be `<= 500` chars.
 - Fastlane lanes live in `fastlane/Fastfile`: `verify`, `build`, `submit_beta`, `submit_prod`, and `deploy`.
 - Version metadata is automated by workflow `version-updater.yml` on branch `platform/update-version-meta-data`, targeting `develop`; check that branch/PR before manual version-file edits. Version data lives in `gradle/version.properties`.
-- Generated `app/.meta/version.json` currently reports minSdk 21 while the Android build uses minSdk 23. Treat this as a known automation mismatch; do not alter build values without a dedicated change.
+- The experience refresh's minimum Android API is 24. Keep the centralized build, `app/.meta/version.json` and version-update workflow producer aligned; do not reinstate historical API 21/23 values or change the floor as cleanup.
 
 ## Dependency and build-edit conventions
 - Use version catalog aliases from `gradle/libs.versions.toml`; do not hardcode dependency coordinates in module build files.
@@ -59,6 +59,7 @@
 - New ViewModels extend `androidx.lifecycle.ViewModel` directly. Do not
   reintroduce the deleted legacy base-class wiring.
 - Production collections use Compose lazy lists, grids, and pagers inside existing XML/View activity and fragment shells. Navigation remains AndroidX Navigation 2.9.8; Navigation 3 is not active. See `docs/architecture/compose-migration-inventory.md` for the collection cutover and verification history.
+- Navigation 2 drawer stacks use `NavigationAnchorFragment` as permanent initial infrastructure so every user-facing root can be saved with its full caller chain. Seed the configured root above that anchor before startup observers or ingress can push another destination, and never expose the anchor through root Back. Do not use Anime or another real root as the excluded save boundary, infer the active stack from drawer highlighting, or disable ordinary pushed restoration to compensate for cross-root aliases.
 
 ### Coexistence with legacy
 - `CommonActivity` is the current Koin `activityScope` shell for activities. Existing presenter dependencies are compatibility debt that must not be expanded.
@@ -102,15 +103,19 @@ The full specification lives at `docs/architecture/state-synchronization-and-mut
 - App-owned RecyclerView, NavigationView, ViewPager2, adapter/holder/section infrastructure, and the generic RecyclerViewAdapter have been retired. Do not reintroduce them.
 - A manual paged collection has one append trigger, scoped query/page identity, ID-deduplicated snapshots, same-page explicit retry, and a terminal or duplicate-only append gate. Bridge actual lazy scroll state to native refresh boundaries; disable competing native bottom-load gestures.
 - Compose collections inside native bottom sheets use nested-scroll interop so mid-list downward gestures scroll content rather than dragging or dismissing the sheet.
+- When a native sheet opens a separate child dialog, its nested-scroll bridge must not move the unfocused parent during Compose focus/viewport animation. Preserve native scroll termination after focus loss. Exercise actual numeric date input with the docked IME, Apply/Cancel and Keep editing; retained semantics behind an invisible modal are not acceptance.
 
 ### Identity-only navigation
 - Navigation destinations receive stable IDs and presentation-independent arguments, not complete mutable entities.
 - Activity results must not return a complete application entity to synchronise another screen. Use identity-only or explicit user selections.
+- Fresh media-list navigation must preserve explicit owner, media type and route origin instead of restoring incompatible drawer arguments. Both ROOT and PUSHED routes reject saved media-list entries; only ROOT applies root pop/save behavior. Other destinations retain their existing restoration policy.
 
 ### Per-resource mutation serialisation
 - Mutations affecting the same logical resource execute sequentially via `MutationExecutor` with `ResourceKey`. Unrelated resources may run concurrently.
 - Server-authoritative mutations by default: update state only after server success. Optimistic mutations are prohibited until a revision and rollback protocol is implemented and tested.
 - Stale responses must be rejected using revision ordering; an older response must not overwrite newer committed state.
+- Media-list identity includes the actual AniList `userId`. Canonical records, query snapshots, media indexes and deletion revisions must remain owner-scoped. Public-owner collections must not replace the viewer's detail/browse entry; unknown canonical state preserves the request owner's initial projection, while a committed deletion clears it. Collection read tokens and mutation revisions share the existing singleton `RequestSequence`.
+- Clearing media-list state must invalidate loaded request-owned entries even when the canonical store was already empty. Preserve request ownership per loaded Browse item, not as one owner reassigned by the latest append; account invalidation must not resurrect a previous user's entry or wedge native paging.
 
 ### Reference
 - See `docs/architecture/state-synchronization-and-mutation-refactor.md` for phase gates, prohibited patterns, and completion criteria.
@@ -137,4 +142,4 @@ The full specification lives at `docs/architecture/state-synchronization-and-mut
 - Unit tests: JUnit 4, coroutines test, Mockito.
 - MockK and Koin test are instrumentation-scoped.
 - Turbine is declared for androidTest but currently unused.
-- Instrumentation uses AndroidX test core/runner/rules/ActivityScenario as applicable; Espresso and fragment-testing dependencies are declared but currently unused.
+- Instrumentation uses AndroidX test core/runner/rules/ActivityScenario, Compose UI tests and Espresso for native/OS boundaries. Fragment-testing is declared but currently unused.

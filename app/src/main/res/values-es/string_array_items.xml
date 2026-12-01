@@ -118,7 +118,8 @@
 
     <string name="anime_format_all">Todos</string>
     <string name="anime_format_tv">TV</string>
-    <string name="anime_format_tv_short">TV Cortos</string>
+    <!-- Anime format for a short television production. -->
+    <string name="anime_format_tv_short">Serie corta de TV</string>
     <string name="anime_format_movie">Película</string>
     <string name="anime_format_special">Especial</string>
     <string name="anime_format_ova">OVA</string>
@@ -130,12 +131,18 @@
     <string name="manga_format_novel">Novela</string>
     <string name="manga_format_oneshot">One Shot</string>
 
-    <string name="media_list_status_current">Current</string>
-    <string name="media_list_status_planning">Planning</string>
-    <string name="media_list_status_completed">Completed</string>
-    <string name="media_list_status_dropped">Dropped</string>
-    <string name="media_list_status_paused">Paused</string>
-    <string name="media_list_status_repeating">Repeating</string>
+    <!-- Status label for anime or manga currently being watched or read. -->
+    <string name="media_list_status_current">En curso</string>
+    <!-- Status label for anime or manga the user intends to watch or read later. -->
+    <string name="media_list_status_planning">Pendiente</string>
+    <!-- Status label for anime or manga the user has finished. -->
+    <string name="media_list_status_completed">Completado</string>
+    <!-- Status label for anime or manga the user has chosen to stop. -->
+    <string name="media_list_status_dropped">Abandonado</string>
+    <!-- Status label for anime or manga the user has temporarily paused. -->
+    <string name="media_list_status_paused">En pausa</string>
+    <!-- Status label for anime or manga the user is repeating. -->
+    <string name="media_list_status_repeating">Repitiendo</string>
 
     <string name="messages_page_title_inbox">Inbox</string>
     <string name="messages_page_title_outbox">Outbox</string>
@@ -144,11 +151,17 @@
     <string name="on_list_not_on_list_only">Not on list only</string>
     <string name="on_list_on_list_only">On list only</string>
 
-    <string name="pref_selected_list_view_style_title_default">Default</string>
-    <string name="pref_selected_list_view_style_title_compact_single">Compact (single column)</string>
-    <string name="pref_selected_list_view_style_title_compact_double">Compact (double column)</string>
+    <!-- Appearance option for the standard media-list presentation. -->
+    <string name="pref_selected_list_view_style_title_default">Predeterminado</string>
+    <!-- Appearance option for a compact media list with one column. -->
+    <string name="pref_selected_list_view_style_title_compact_single">Compacto (una columna)</string>
+    <!-- Appearance option for a compact media list with two columns. -->
+    <string name="pref_selected_list_view_style_title_compact_double">Compacto (dos columnas)</string>
 
-    <string name="pref_selected_theme_title_light">Light</string>
-    <string name="pref_selected_theme_title_dark">Dark</string>
-    <string name="pref_selected_theme_title_black">Black</string>
+    <!-- Appearance option for the light application theme. -->
+    <string name="pref_selected_theme_title_light">Claro</string>
+    <!-- Appearance option for the dark application theme. -->
+    <string name="pref_selected_theme_title_dark">Oscuro</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.domain.model.NotificationPageResult
 import com.mxt.anitrend.domain.model.NotificationRecord
 import com.mxt.anitrend.domain.model.PageInfoRecord
+import com.mxt.anitrend.repository.NotificationReadState
 import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.view.fragment.detail.NotificationFragment
@@ -47,6 +48,9 @@ class NotificationFragmentLifecycleTest {
             requestsByPage.computeIfAbsent(page) { AtomicInteger() }.incrementAndGet()
             Result.success(notificationPage(page))
         }
+        coEvery { repository.getNotificationReadState(any()) } returns
+            Result.success(NotificationReadState(hasHistory = true, readIds = emptySet()))
+        coEvery { repository.resetUnreadNotificationCount() } returns Result.success(Unit)
         val koin = GlobalContext.get()
         val originalRepository = koin.get<UserRepository>()
         koin.declare(repository)

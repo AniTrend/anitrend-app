@@ -2,6 +2,7 @@ package com.mxt.anitrend.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mxt.anitrend.data.store.mutation.MutationResult
 import com.mxt.anitrend.data.store.user.UserStore
 import com.mxt.anitrend.domain.model.ToggleUserFollowCommand
 import com.mxt.anitrend.domain.user.interactor.ToggleUserFollowInteractor
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -50,6 +53,9 @@ class UserSearchViewModel(
      */
     private val _followStates = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val followStates: StateFlow<Map<Long, Boolean>> = _followStates.asStateFlow()
+    private val _pendingFollowIds = MutableStateFlow<Set<Long>>(emptySet())
+    val pendingFollowIds: StateFlow<Set<Long>> = _pendingFollowIds.asStateFlow()
+    private val followPendingLock = Any()
 
     init {
         viewModelScope.launch {
@@ -109,12 +115,22 @@ class UserSearchViewModel(
     }
 
     /**
-     * Fire-and-forget toggle routed through [ToggleUserFollowInteractor]. The authoritative
-     * committed state is delivered via [followStates] observation.
+     * Runs one follow mutation per user at a time. Pending is presentation state; committed
+     * state continues to come exclusively from [UserStore].
      */
-    fun toggleFollow(userId: Long) {
-        viewModelScope.launch {
-            toggleUserFollowInteractor(ToggleUserFollowCommand(userId = userId))
+    fun toggleFollow(userId: Long): Deferred<MutationResult>? {
+        synchronized(followPendingLock) {
+            if (userId in _pendingFollowIds.value) return null
+            _pendingFollowIds.value = _pendingFollowIds.value + userId
+        }
+        return viewModelScope.async {
+            try {
+                toggleUserFollowInteractor(ToggleUserFollowCommand(userId = userId))
+            } finally {
+                synchronized(followPendingLock) {
+                    _pendingFollowIds.value = _pendingFollowIds.value - userId
+                }
+            }
         }
     }
 }

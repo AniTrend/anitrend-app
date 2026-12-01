@@ -4,11 +4,21 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -18,21 +28,27 @@ import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.databinding.FragmentListBinding
 import com.mxt.anitrend.domain.model.FeedItemUiModel
 import com.mxt.anitrend.domain.model.PageInfoRecord
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.feed.FeedItemLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
 import com.mxt.anitrend.ui.feed.countNewFeedItems
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.view.fragment.list.renderableFeedItems
 import com.mxt.anitrend.viewmodel.MediaFeedViewModel
+import io.noties.markwon.Markwon
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 /** View-only media feed section backed by the canonical feed store projection. */
 @Suppress("LongParameterList", "TooManyFunctions")
 class MediaFeedSection(
     context: Context,
+    private val markwon: Markwon,
     private val viewModel: MediaFeedViewModel,
     private val mediaId: Long,
     private val isFollowing: Boolean,
@@ -49,6 +65,8 @@ class MediaFeedSection(
 ) : CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
     private val appContext = context
     private var binding: FragmentListBinding? = null
+    private var collectionJob: Job? = null
+    private var composeHost: ComposeView? = null
     private val listState = LazyListState()
     private val items = mutableStateOf<List<FeedItemUiModel>>(emptyList(), referentialEqualityPolicy())
     private val loadMoreRevision = mutableStateOf(0)
@@ -58,6 +76,17 @@ class MediaFeedSection(
     private var activeRequestPage: Int? = null
     private var requestStartFeedIds: Set<Long> = emptySet()
     private var requestInFlight = false
+
+    private sealed interface SurfaceState {
+        data object Loading : SurfaceState
+        data object Content : SurfaceState
+        data class Empty(val message: String) : SurfaceState
+        data class Error(val message: String) : SurfaceState
+    }
+
+    private val surfaceState = mutableStateOf<SurfaceState>(SurfaceState.Loading)
+    private val retainedError = mutableStateOf<String?>(null)
+    private var failedPage = 1
 
     private val rowCallbacks =
         FeedRowCallbacks(
@@ -80,40 +109,73 @@ class MediaFeedSection(
     fun createView(inflater: LayoutInflater, container: ViewGroup?): View {
         val sectionBinding = FragmentListBinding.inflate(inflater, container, false)
         binding = sectionBinding
-        val composeHost =
-            ComposeView(appContext).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
-                        FeedItemLazyList(
-                            items = items.value,
-                            listState = listState,
-                            callbacks = rowCallbacks,
-                            onLoadMore = ::loadNextPage,
-                            loadMoreRevision = loadMoreRevision.value,
-                        )
+        val composeHost = sectionBinding.container
+        this.composeHost = composeHost
+        composeHost.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        composeHost.setContent {
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Box(Modifier.fillMaxSize()) {
+                    when (val state = surfaceState.value) {
+                        SurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
+                        SurfaceState.Content -> {
+                            val error = retainedError.value
+                            if (error == null) {
+                                FeedItemLazyList(
+                                    items = items.value,
+                                    listState = listState,
+                                    callbacks = rowCallbacks,
+                                    markwon = markwon,
+                                    onLoadMore = ::loadNextPage,
+                                    loadMoreRevision = loadMoreRevision.value,
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) {
+                                        FeedItemLazyList(
+                                            items = items.value,
+                                            listState = listState,
+                                            callbacks = rowCallbacks,
+                                            markwon = markwon,
+                                            onLoadMore = ::loadNextPage,
+                                            loadMoreRevision = loadMoreRevision.value,
+                                        )
+                                    }
+                                    InlineRetrySnackbar(
+                                        message = error,
+                                        onRetry = ::retryFailedPage,
+                                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                    )
+                                }
+                            }
+                        }
+                        is SurfaceState.Empty ->
+                            EmptyState(
+                                title = state.message,
+                                actionLabel = stringResource(R.string.try_again),
+                                onAction = ::onRefresh,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is SurfaceState.Error ->
+                            ErrorState(
+                                message = state.message,
+                                onRetry = ::retryFailedPage,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                     }
                 }
             }
-        sectionBinding.refreshLayout.addView(
-            composeHost,
-            0,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        }
         sectionBinding.refreshLayout.setOnRefreshAndLoadListener(this)
         sectionBinding.refreshLayout.scrollBoundary = { direction ->
             if (direction < 0) listState.canScrollBackward else listState.canScrollForward
         }
-        sectionBinding.stateLayout.showLoading()
         return sectionBinding.root
     }
 
     /** Starts collecting feed state for [owner]. */
     fun start(owner: LifecycleOwner) {
-        owner.lifecycleScope.launch {
+        collectionJob?.cancel()
+        collectionJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
                     when (state) {
@@ -139,10 +201,14 @@ class MediaFeedSection(
 
     /** Releases the list's scroll bridge and view resources. */
     fun destroyView() {
+        collectionJob?.cancel()
+        collectionJob = null
         binding?.refreshLayout?.apply {
             setOnRefreshAndLoadListener(null)
             scrollBoundary = null
         }
+        composeHost?.disposeComposition()
+        composeHost = null
         binding = null
     }
 
@@ -150,6 +216,7 @@ class MediaFeedSection(
     override fun onRefresh() {
         currentPage = 1
         pageInfo = null
+        retainedError.value = null
         requestPage(1)
     }
 
@@ -167,7 +234,8 @@ class MediaFeedSection(
         activeRequestPage = page
         requestStartFeedIds = if (page <= 1) emptySet() else items.value.mapTo(mutableSetOf()) { it.id }
         requestInFlight = true
-        appendGate.onRequestStarted()
+        retainedError.value = null
+        if (items.value.isEmpty()) surfaceState.value = SurfaceState.Loading
         viewModel.load(
             mediaId = mediaId,
             isFollowing = isFollowing,
@@ -206,36 +274,46 @@ class MediaFeedSection(
     private fun currentFeedItem(feedId: Long): FeedItemUiModel? = items.value.firstOrNull { it.id == feedId }
 
     private fun showLoading() {
-        binding?.stateLayout?.showLoading()
+        if (items.value.isEmpty()) surfaceState.value = SurfaceState.Loading
     }
 
     private fun showContent() {
         val current = binding ?: return
         finishRefreshIndicators(current)
-        current.stateLayout.showContent()
+        retainedError.value = null
+        surfaceState.value = SurfaceState.Content
     }
 
     private fun showEmpty() {
         val current = binding ?: return
         finishRefreshIndicators(current)
-        current.stateLayout.showError(
-            appContext.getCompatDrawable(R.drawable.ic_emoji_sweat),
-            appContext.getString(R.string.layout_empty_response),
-            appContext.getString(R.string.try_again),
-        ) { onRefresh() }
+        retainedError.value = null
+        surfaceState.value = SurfaceState.Empty(appContext.getString(R.string.layout_empty_response))
     }
 
     private fun showError(message: String) {
+        failedPage = activeRequestPage ?: currentPage
         requestInFlight = false
         activeRequestPage = null
         appendGate.onRequestFailed()
         val current = binding ?: return
         finishRefreshIndicators(current)
-        current.stateLayout.showError(
-            appContext.getCompatDrawable(R.drawable.ic_emoji_cry),
-            message,
-            appContext.getString(R.string.try_again),
-        ) { onRefresh() }
+        if (items.value.isEmpty()) {
+            surfaceState.value = SurfaceState.Error(message)
+        } else {
+            retainedError.value = message
+        }
+    }
+    private fun retryFailedPage() {
+        val page = failedPage
+        retainedError.value = null
+        if (page > 1) {
+            currentPage = page
+            binding?.refreshLayout?.setLoading(true)
+            requestPage(page)
+        } else {
+            onRefresh()
+        }
     }
 
     private fun finishRefreshIndicators(current: FragmentListBinding) {

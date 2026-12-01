@@ -1,10 +1,12 @@
 package com.mxt.anitrend.viewmodel
 
+import com.mxt.anitrend.repository.NotificationReadState
 import com.mxt.anitrend.domain.model.PageInfoRecord
 import com.mxt.anitrend.domain.model.NotificationPageResult
 import com.mxt.anitrend.domain.model.NotificationRecord
 import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.util.KeyUtil
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyCollection
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -31,6 +34,14 @@ class NotificationViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         userRepository = mock(UserRepository::class.java)
+        runBlocking {
+            doReturn(Result.success(NotificationReadState(hasHistory = true, readIds = setOf(Long.MIN_VALUE))))
+                .`when`(userRepository)
+                .getNotificationReadState(anyCollection())
+            doReturn(Result.success(Unit))
+                .`when`(userRepository)
+                .resetUnreadNotificationCount()
+        }
     }
 
     @After
@@ -40,7 +51,7 @@ class NotificationViewModelTest {
 
     @Test
     fun `initial state is Loading with no active request`() = runTest {
-        val vm = NotificationViewModel(userRepository = userRepository)
+        val vm = NotificationViewModel(userRepository = userRepository, ioDispatcher = testDispatcher)
 
         val state = vm.state.value as NotificationViewModel.UiState.Loading
         assertTrue(state.snapshot.notifications.isEmpty())
@@ -53,7 +64,7 @@ class NotificationViewModelTest {
         val secondPage = page(2, hasNextPage = false, ids = listOf(2L, 3L))
         stubPage(page = 1, result = Result.success(firstPage))
         stubPage(page = 2, result = Result.success(secondPage))
-        val vm = NotificationViewModel(userRepository = userRepository)
+        val vm = NotificationViewModel(userRepository = userRepository, ioDispatcher = testDispatcher)
 
         vm.load(page = 1, isRefresh = true)
         val pageOneState = vm.state.value as NotificationViewModel.UiState.Success
@@ -95,7 +106,7 @@ class NotificationViewModelTest {
                 resetNotificationCount = true,
             )
         stubPage(page = 2, result = Result.success(page(2, true, listOf(2L))))
-        val vm = NotificationViewModel(userRepository = userRepository)
+        val vm = NotificationViewModel(userRepository = userRepository, ioDispatcher = testDispatcher)
         vm.load(page = 1, isRefresh = true)
         vm.load(page = 2, isRefresh = false)
         vm.load(page = 1, isRefresh = true)
@@ -120,7 +131,7 @@ class NotificationViewModelTest {
                 perPage = KeyUtil.PAGING_LIMIT,
                 resetNotificationCount = true,
             )
-        val vm = NotificationViewModel(userRepository = userRepository)
+        val vm = NotificationViewModel(userRepository = userRepository, ioDispatcher = testDispatcher)
 
         vm.load(page = 1, isRefresh = true)
         vm.load(page = 2, isRefresh = false)

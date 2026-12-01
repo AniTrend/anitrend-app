@@ -9,9 +9,39 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -19,16 +49,10 @@ import androidx.navigation.fragment.findNavController
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.fragment.FragmentBase
 import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
-import com.mxt.anitrend.base.custom.view.editor.ComposerWidget
-import com.mxt.anitrend.base.interfaces.event.ItemClickListener
 import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.mapper.toUserBase
-import com.mxt.anitrend.data.store.mutation.MutationResult
 import com.mxt.anitrend.databinding.FragmentCommentBinding
-import com.mxt.anitrend.domain.feed.model.FeedRecord
 import com.mxt.anitrend.domain.model.FeedItemUiModel
-import com.mxt.anitrend.domain.model.toFeedReplyRecord
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.model.entity.anilist.FeedList
 import com.mxt.anitrend.model.entity.anilist.FeedReply
 import com.mxt.anitrend.navigation.extension.navigateToMedia
@@ -37,15 +61,22 @@ import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.CommentScreenParam
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
+import com.mxt.anitrend.ui.composer.ComposerContext
+import com.mxt.anitrend.ui.composer.ComposerError
+import com.mxt.anitrend.ui.composer.MarkdownComposer
+import com.mxt.anitrend.ui.composer.toTextFieldValue
+import com.mxt.anitrend.ui.composer.updateFrom
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.feed.CommentReplyRowCallbacks
 import com.mxt.anitrend.ui.feed.CommentThreadLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
-import com.mxt.anitrend.util.DialogUtil
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.media.MediaActionUtil
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.view.sheet.BottomSheetGiphy
 import com.mxt.anitrend.view.sheet.BottomSheetUsers
 import com.mxt.anitrend.viewmodel.CommentViewModel
@@ -65,19 +96,14 @@ class CommentFragment :
     private val binding get() = checkNotNull(_binding)
     private val commentListState = LazyListState()
     private val commentUiState = mutableStateOf<CommentViewModel.CommentUiState?>(null)
-    private var userActivityId: Long = 0L
-
-    private sealed interface ComposerMode {
-        data class Feed(val feedId: Long) : ComposerMode
-
-        data class Reply(
-            val feedId: Long,
-            val replyId: Long? = null,
-        ) : ComposerMode
+    private val commentComposerState = mutableStateOf<CommentViewModel.ComposerState?>(null)
+    private var pendingDestinationExit = false
+    private val destinationBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            handleDestinationBack()
+        }
     }
-
-    private var composerMode: ComposerMode? = null
-
+    private var userActivityId: Long = 0L
     private val feedCallbacks =
         FeedRowCallbacks(
             onToggleLike = { feedId -> viewLifecycleOwner.lifecycleScope.launch { commentViewModel.toggleFeedLike(feedId) } },
@@ -101,6 +127,8 @@ class CommentFragment :
         )
 
     companion object {
+        private const val KEY_PENDING_DESTINATION_EXIT = "comment.pending_destination_exit"
+
         @JvmStatic
         fun newInstance(params: Bundle): CommentFragment = CommentFragment().apply {
             arguments = params
@@ -112,10 +140,17 @@ class CommentFragment :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingDestinationExit = savedInstanceState?.getBoolean(KEY_PENDING_DESTINATION_EXIT) == true
         userActivityId = arguments?.screenParam<CommentScreenParam>()?.feedId ?: fromBundle(arguments)
         setInflateMenu(R.menu.custom_menu)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_PENDING_DESTINATION_EXIT, pendingDestinationExit)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -131,18 +166,205 @@ class CommentFragment :
                 else -> false
             }
         }
+        commentUiState.value = commentViewModel.state.value
+        syncComposerState(commentViewModel.composerState.value)
         binding.commentList.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        binding.commentComposer.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        val markwon = createRouteMarkwon(requireActivity())
         binding.commentList.setContent {
-            AniTrendTheme {
+            val nestedScrollInterop = rememberNestedScrollInteropConnection()
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
                 val state = commentUiState.value
-                CommentThreadLazyList(
-                    feed = state?.feedItem,
-                    replies = state?.replies.orEmpty(),
-                    currentUserId = state?.currentUserId,
-                    listState = commentListState,
-                    feedCallbacks = feedCallbacks,
-                    replyCallbacks = replyCallbacks,
+                when {
+                    state == null || (state.feedItem == null && state.isLoading) -> {
+                        LoadingState(modifier = Modifier.fillMaxSize())
+                    }
+                    state.feedItem == null && state.errorMessage != null -> {
+                        ErrorState(
+                            message = state.errorMessage,
+                            onRetry = ::onRefresh,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    state.feedItem == null -> {
+                        EmptyState(
+                            title = stringResource(R.string.layout_empty_response),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    else -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            state.errorMessage?.let { error ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = error,
+                                        modifier = Modifier.weight(1f),
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                                    )
+                                    TextButton(
+                                        onClick = ::onRefresh,
+                                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                    ) {
+                                        Text(stringResource(R.string.try_again))
+                                    }
+                                }
+                            }
+                            CommentThreadLazyList(
+                                feed = state.feedItem,
+                                replies = state.replies,
+                                currentUserId = state.currentUserId,
+                                listState = commentListState,
+                                feedCallbacks = feedCallbacks,
+                                replyCallbacks = replyCallbacks,
+                                markwon = markwon,
+                                modifier = Modifier.weight(1f).nestedScroll(nestedScrollInterop),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        binding.commentComposer.setContent {
+            val draft = commentComposerState.value ?: return@setContent
+            val currentDraft by rememberUpdatedState(draft)
+            // Operation keys prevent a new reply/edit from inheriting the previous IME composition.
+            val composerTextFieldState = key(draft.mode, draft.feedId, draft.replyId) {
+                rememberTextFieldState(
+                    initialText = draft.value.text,
+                    initialSelection = draft.value.selection,
                 )
+            }
+            val composerValue = composerTextFieldState.toTextFieldValue()
+            val lastOwnerValue = remember(composerTextFieldState) { mutableStateOf<TextFieldValue?>(null) }
+            SideEffect {
+                val ownerValue = draft.value
+                if (lastOwnerValue.value == null || ownerValue != lastOwnerValue.value) {
+                    composerTextFieldState.updateFrom(ownerValue)
+                    lastOwnerValue.value = ownerValue
+                } else if (composerValue != ownerValue) {
+                    lastOwnerValue.value = composerValue
+                    onComposerValueChange(composerValue)
+                }
+            }
+            val modalSheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { target ->
+                    if (target == SheetValue.Hidden && currentDraft.isSubmitting) {
+                        false
+                    } else if (target == SheetValue.Hidden && currentDraft.isDirty && currentDraft.value.text.isNotBlank()) {
+                        requestExpandedComposerDismiss()
+                        false
+                    } else {
+                        true
+                    }
+                },
+            )
+            // Restoration must outlive the transient discard dialog.
+            val sheetScope = rememberCoroutineScope()
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    MarkdownComposer(
+                        value = draft.value,
+                        onValueChange = ::onComposerValueChange,
+                        markwon = markwon,
+                        context = ComposerContext(
+                            heading = when (draft.mode) {
+                                CommentViewModel.ComposerMode.Reply -> stringResource(R.string.title_composer_reply)
+                                CommentViewModel.ComposerMode.EditFeed -> stringResource(R.string.edit_status_title)
+                                CommentViewModel.ComposerMode.EditReply -> stringResource(R.string.title_composer_edit_reply)
+                            },
+                            replyTo = draft.replyTo,
+                            isEditing = draft.isEditing,
+                        ),
+                        onPickGif = ::openGiphyPicker,
+                        modifier = Modifier.fillMaxWidth(),
+                        onSubmit = ::submitComposer,
+                        isSubmitting = draft.isSubmitting,
+                        onCancelEdit = ::cancelComposerEdit.takeIf { draft.isEditing },
+                        onExpand = ::expandComposer,
+                        inline = true,
+                        editorState = composerTextFieldState,
+                    )
+                    draft.error?.let { error ->
+                        Text(
+                            text = stringResource(
+                                when (error) {
+                                    ComposerError.EmptyInput -> R.string.warning_empty_input
+                                    ComposerError.SubmissionFailed -> R.string.text_error_request
+                                },
+                            ),
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                if (draft.isExpanded) {
+                    ModalBottomSheet(
+                        onDismissRequest = ::requestExpandedComposerDismiss,
+                        sheetState = modalSheetState,
+                    ) {
+                        MarkdownComposer(
+                            value = draft.value,
+                            onValueChange = ::onComposerValueChange,
+                            markwon = markwon,
+                            context = ComposerContext(
+                                heading = when (draft.mode) {
+                                    CommentViewModel.ComposerMode.Reply -> stringResource(R.string.title_composer_reply)
+                                    CommentViewModel.ComposerMode.EditFeed -> stringResource(R.string.edit_status_title)
+                                    CommentViewModel.ComposerMode.EditReply -> stringResource(R.string.title_composer_edit_reply)
+                                },
+                                replyTo = draft.replyTo,
+                                isEditing = draft.isEditing,
+                            ),
+                            onPickGif = ::openGiphyPicker,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 720.dp),
+                            onSubmit = ::submitComposer,
+                            isSubmitting = draft.isSubmitting,
+                            onCancelEdit = ::cancelComposerEdit.takeIf { draft.isEditing },
+                            inline = false,
+                            editorState = composerTextFieldState,
+                        )
+                        draft.error?.let { error ->
+                            val message = when (error) {
+                                ComposerError.EmptyInput -> R.string.warning_empty_input
+                                ComposerError.SubmissionFailed -> R.string.text_error_request
+                            }
+                            Text(
+                                text = stringResource(message),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+                if (draft.discardConfirmation) {
+                    val keepEditing: () -> Unit = {
+                        dismissDiscardConfirmation()
+                        if (currentDraft.isExpanded) {
+                            sheetScope.launch { modalSheetState.show() }
+                        }
+                    }
+                    AlertDialog(
+                        onDismissRequest = keepEditing,
+                        title = { Text(stringResource(R.string.title_composer_discard)) },
+                        text = { Text(stringResource(R.string.message_composer_discard)) },
+                        confirmButton = {
+                            TextButton(onClick = ::discardComposerDraft) {
+                                Text(stringResource(R.string.action_composer_discard))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = keepEditing) {
+                                Text(stringResource(R.string.action_composer_keep_editing))
+                            }
+                        },
+                    )
+                }
             }
         }
         return binding.root
@@ -150,9 +372,14 @@ class CommentFragment :
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, destinationBackCallback)
+        syncComposerState(commentViewModel.composerState.value)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                commentViewModel.state.collect(::renderState)
+                launch { commentViewModel.state.collect(::renderState) }
+                launch {
+                    commentViewModel.composerState.collect(::syncComposerState)
+                }
             }
         }
     }
@@ -184,7 +411,7 @@ class CommentFragment :
                     )
                 } else {
                     context?.let {
-                        NotifyUtil.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
                     }
                 }
                 return true
@@ -196,9 +423,7 @@ class CommentFragment :
 
     override fun onStart() {
         super.onStart()
-        configureComposer()
         if (currentState().feed == null) {
-            showLoading()
             onRefresh()
         } else {
             updateUI()
@@ -206,13 +431,7 @@ class CommentFragment :
     }
 
     override fun updateUI() {
-        val current = _binding ?: return
-        if (currentState().feedItem != null) {
-            finishRefreshIndicators(current)
-            current.stateLayout.showContent()
-        } else if (!currentState().isLoading) {
-            showEmpty(getString(R.string.layout_empty_response))
-        }
+        renderState(currentState())
     }
 
     override fun makeRequest() {
@@ -227,146 +446,144 @@ class CommentFragment :
     override fun onLoad() = Unit
 
     override fun showError(error: String) {
-        super.showError(error)
         val current = _binding ?: return
         finishRefreshIndicators(current)
-        current.stateLayout.showError(
-            context?.getCompatDrawable(R.drawable.ic_emoji_cry),
-            error,
-            getString(R.string.try_again),
-        ) { onRefresh() }
+        commentUiState.value = (commentUiState.value ?: currentState()).copy(
+            isLoading = false,
+            errorMessage = error,
+        )
     }
 
     override fun showEmpty(message: String) {
-        super.showEmpty(message)
         val current = _binding ?: return
         finishRefreshIndicators(current)
-        current.stateLayout.showError(
-            context?.getCompatDrawable(R.drawable.ic_emoji_sweat),
-            message,
-            getString(R.string.try_again),
-        ) { onRefresh() }
+        commentUiState.value = (commentUiState.value ?: currentState()).copy(
+            isLoading = false,
+            errorMessage = message,
+        )
     }
 
     override fun onDestroyView() {
         _binding?.apply {
             refreshLayout.setOnRefreshAndLoadListener(null)
             refreshLayout.scrollBoundary = null
-            composerWidget.setListener(null)
-            composerWidget.onViewRecycled()
+            commentList.disposeComposition()
+            commentComposer.disposeComposition()
         }
-        commentUiState.value = null
         _binding = null
         super.onDestroyView()
     }
 
     override fun onChanged(value: FeedList?) = Unit
 
-    private fun configureComposer() {
-        val composerWidget = binding.composerWidget
-        composerWidget.lifecycle = viewLifecycleOwner.lifecycle
-        composerWidget.itemClickListener =
-            object : ItemClickListener<Any> {
-                override fun onItemClick(
-                    target: View,
-                    data: IndexedValue<Any>,
-                ) {
-                    when (target.id) {
-                        R.id.insert_emoticon -> Unit
-                        R.id.insert_gif -> {
-                            mBottomSheet =
-                                BottomSheetGiphy().apply {
-                                    arguments = Bundle().apply {
-                                        putInt(KeyUtil.arg_title, R.string.title_bottom_sheet_giphy)
-                                    }
-                                }.also { it.onGiphySelected = { giphy -> composerWidget.insertGiphy(giphy) } }
-                            showBottomSheet()
-                        }
-                        R.id.widget_flipper -> Unit
-                        else -> context?.let {
-                            DialogUtil.createDialogAttachMedia(target.id, composerWidget.editor, it)
-                        }
-                    }
-                }
+    private fun onComposerValueChange(value: TextFieldValue) {
+        commentViewModel.onComposerValueChange(value)
+        syncComposerState()
+    }
 
-                override fun onItemLongClick(
-                    target: View,
-                    data: IndexedValue<Any>,
-                ) = Unit
-            }
-        composerWidget.setListener(
-            object : ComposerWidget.Listener {
-                override fun onSubmit(
-                    text: String,
-                    requestType: Int,
-                    onResult: (Boolean) -> Unit,
-                ) {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        val result =
-                            when (val mode = composerMode) {
-                                is ComposerMode.Feed -> commentViewModel.editFeed(mode.feedId, text)
-                                is ComposerMode.Reply -> commentViewModel.submitReply(mode.feedId, text, mode.replyId)
-                                null -> MutationResult.Success
-                            }
-                        val success = result is MutationResult.Success
-                        if (success) currentState().feed?.let(::setReplyComposer)
-                        onResult(success)
-                    }
-                }
-            },
-        )
+    private fun cancelComposerEdit() {
+        pendingDestinationExit = false
+        commentViewModel.cancelComposerEdit()
+        syncComposerState()
+    }
+
+    private fun expandComposer() {
+        pendingDestinationExit = false
+        commentViewModel.setComposerExpanded(true)
+        syncComposerState()
+    }
+
+    private fun submitComposer() {
+        commentViewModel.submitComposer()
+        syncComposerState()
+    }
+
+    private fun requestExpandedComposerDismiss() {
+        pendingDestinationExit = false
+        commentViewModel.requestComposerDismiss()
+        syncComposerState()
+    }
+
+    private fun handleDestinationBack() {
+        val canLeave = commentViewModel.requestComposerDismiss()
+        val state = commentViewModel.composerState.value
+        syncComposerState(state)
+        if (canLeave) {
+            pendingDestinationExit = false
+            delegateBackToActivity(state)
+        } else if (!state.isSubmitting) {
+            pendingDestinationExit = true
+        }
+    }
+
+    private fun dismissDiscardConfirmation() {
+        pendingDestinationExit = false
+        commentViewModel.dismissDiscardConfirmation()
+        syncComposerState()
+    }
+
+    private fun discardComposerDraft() {
+        val shouldLeave = pendingDestinationExit && !commentViewModel.composerState.value.isSubmitting
+        pendingDestinationExit = false
+        commentViewModel.discardComposerDraft()
+        val state = commentViewModel.composerState.value
+        syncComposerState(state)
+        if (shouldLeave) {
+            delegateBackToActivity(state)
+        }
+    }
+
+    private fun delegateBackToActivity(state: CommentViewModel.ComposerState) {
+        destinationBackCallback.isEnabled = false
+        requireActivity().onBackPressedDispatcher.onBackPressed()
+        syncComposerState(state)
+    }
+
+    private fun syncComposerState(state: CommentViewModel.ComposerState = commentViewModel.composerState.value) {
+        commentComposerState.value = state
+        destinationBackCallback.isEnabled = !state.isExpanded && (state.isDirty || state.isSubmitting)
     }
 
     private fun renderState(state: CommentViewModel.CommentUiState) {
         commentUiState.value = state
-        if (state.feed != null && composerMode == null) setReplyComposer(state.feed)
+        if (state.feed != null && commentViewModel.composerState.value.feedId != state.feed.id) {
+            commentViewModel.beginReply(state.feed.id, state.feed.user?.name)
+            syncComposerState()
+        }
+        if (!state.isLoading) _binding?.let(::finishRefreshIndicators)
         if (state.isDeleted) {
             runCatching { findNavController().navigateUp() }.getOrElse { activity?.finish() }
-            return
         }
-        when {
-            state.errorMessage != null && state.feed == null -> showError(state.errorMessage)
-            state.isLoading && state.feed == null -> showLoading()
-            state.feed != null -> updateUI()
-            !state.isLoading -> showEmpty(getString(R.string.layout_empty_response))
-        }
-    }
-
-    private fun showLoading() {
-        _binding?.stateLayout?.showLoading()
-    }
-
-    private fun setReplyComposer(feed: FeedRecord) {
-        composerMode = ComposerMode.Reply(feedId = feed.id)
-        _binding?.composerWidget?.setModel(feed, KeyUtil.MUT_SAVE_FEED_REPLY)
     }
 
     private fun startFeedEdit(feedId: Long) {
-        val feedItem = resolveCurrentFeedItem(feedId)?.takeIf { it.canEdit } ?: return
-        val feed = currentState().feed?.takeIf { it.id == feedItem.id } ?: return
-        composerMode = ComposerMode.Feed(feedId)
-        _binding?.composerWidget?.apply {
-            setModel(feed, KeyUtil.MUT_SAVE_TEXT_FEED)
-            editor.text?.clear()
-            setText(feed.text)
-        }
+        resolveCurrentFeedItem(feedId)?.takeIf { it.canEdit } ?: return
+        commentViewModel.beginFeedEdit(feedId)
+        syncComposerState()
     }
 
     private fun startReplyEdit(replyId: Long) {
-        val state = currentState()
-        val reply = state.replies.firstOrNull { it.id == replyId } ?: return
-        if (reply.userId == null || reply.userId != state.currentUserId) return
-        composerMode = ComposerMode.Reply(feedId = userActivityId, replyId = replyId)
-        _binding?.composerWidget?.apply {
-            setModel(reply.toFeedReplyRecord(activityId = userActivityId), KeyUtil.MUT_SAVE_FEED_REPLY)
-            editor.text?.clear()
-            setText(reply.reply)
-        }
+        commentViewModel.beginReplyEdit(replyId)
+        syncComposerState()
     }
 
     private fun mentionReply(replyId: Long) {
-        val reply = currentState().replies.firstOrNull { it.id == replyId } ?: return
-        _binding?.composerWidget?.mentionUserFrom(reply.toFeedReplyRecord())
+        commentViewModel.mentionReply(replyId)
+        syncComposerState()
+    }
+
+    private fun openGiphyPicker() {
+        mBottomSheet =
+            BottomSheetGiphy().apply {
+                arguments = Bundle().apply {
+                    putInt(KeyUtil.arg_title, R.string.title_bottom_sheet_giphy)
+                }
+                onGiphySelected = { giphy ->
+                    commentViewModel.insertGiphy(giphy)
+                    syncComposerState()
+                }
+            }
+        showBottomSheet()
     }
 
     private fun deleteCurrentReply(replyId: Long) {
@@ -387,7 +604,7 @@ class CommentFragment :
                 .build()
             showBottomSheet()
         } else {
-            activity?.let { NotifyUtil.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show() }
+            activity?.let { Toast.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -401,7 +618,7 @@ class CommentFragment :
                 .build()
             showBottomSheet()
         } else {
-            activity?.let { NotifyUtil.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show() }
+            activity?.let { Toast.makeText(it, R.string.text_no_likes, Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -428,12 +645,7 @@ class CommentFragment :
     private fun onFeedMediaLongPressed(feedId: Long): Boolean {
         if (!settings.isAuthenticated) {
             context?.let {
-                NotifyUtil.makeText(
-                    it,
-                    R.string.info_login_req,
-                    R.drawable.ic_group_add_grey_600_18dp,
-                    Toast.LENGTH_SHORT,
-                ).show()
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
             }
             return false
         }

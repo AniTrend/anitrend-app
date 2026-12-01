@@ -1,37 +1,47 @@
 package com.mxt.anitrend.view.fragment.search
 
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.KeyEvent
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.CombinedLoadStates
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.textfield.TextInputEditText
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.fragment.FragmentBaseList
 import com.mxt.anitrend.data.DatabaseHelper
-import com.mxt.anitrend.databinding.FragmentListBinding
 import com.mxt.anitrend.domain.model.MediaSearchItemUiModel
 import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.model.entity.base.UserBase
@@ -56,11 +66,11 @@ import com.mxt.anitrend.ui.staff.StaffGrid
 import com.mxt.anitrend.ui.staff.StaffRowUiState
 import com.mxt.anitrend.ui.user.UserList
 import com.mxt.anitrend.ui.user.UserRowUiState
-import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.media.MediaActionUtil
+import com.mxt.anitrend.view.SingleChoiceFilterChips
 import com.mxt.anitrend.viewmodel.CharacterSearchViewModel
 import com.mxt.anitrend.viewmodel.MediaSearchViewModel
 import com.mxt.anitrend.viewmodel.StaffSearchViewModel
@@ -88,26 +98,16 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
         USERS(R.string.search_titles_auth_users),
     }
 
-    private var listBinding: FragmentListBinding? = null
-    private lateinit var sectionSelector: ChipGroup
-    private lateinit var mediaComposeView: ComposeView
-    private lateinit var loadStateRenderer: PagingLoadStateRenderer
-    private lateinit var userComposeView: ComposeView
     private val mediaRefreshSignal = mutableStateOf(0)
-
-    // The refresh signal is one-shot across ComposeView recreation.
     private var consumedMediaRefreshSignal = 0
     private val mediaPaging = MutableStateFlow<MediaPagingSnapshot?>(null)
+    private val pagingRetry = mutableStateOf<(() -> Unit)?>(null)
     private val mediaListState = LazyGridState()
     private val characterGridState = LazyGridState()
     private val staffGridState = LazyGridState()
     private val studioGridState = LazyGridState()
     private val userListState = LazyGridState()
 
-    /**
-     * Load state and item count from one paging snapshot: count-only changes must
-     * re-trigger rendering, so both travel through the single observed holder.
-     */
     private data class MediaPagingSnapshot(
         val states: CombinedLoadStates,
         val count: Int,
@@ -115,12 +115,10 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
 
     private var section by mutableStateOf(Section.ANIME)
 
-    // Search identity changes only on submit or tab selection, never on keystrokes.
+    // Search identity changes only on submit or section selection, never on keystrokes.
     private var searchQuery: String? = null
-    private var draftQuery = ""
+    private var draftQuery by mutableStateOf(TextFieldValue())
     private var draftQueryChanged = false
-    private var queryInput: TextInputEditText? = null
-    private lateinit var composeView: ComposeView
 
     // Compose-grid paging state for the character, staff, and studio sections.
     private var composeHasMore = true
@@ -143,6 +141,7 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
     private val settings: Settings by inject()
     private val databaseHelper: DatabaseHelper by inject()
     private val mediaViewModel: MediaSearchViewModel by viewModel()
+    private lateinit var loadStateRenderer: PagingLoadStateRenderer
     private val characterViewModel: CharacterSearchViewModel by viewModel()
     private val staffViewModel: StaffSearchViewModel by viewModel()
     private val studioViewModel: StudioSearchViewModel by viewModel()
@@ -165,9 +164,13 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observeAdultContentChanges {
+            if (section.mediaType != null) makeRequest()
+        }
         searchQuery = savedInstanceState?.getString(STATE_QUERY)
             ?: resolveLegacyQuery(arguments?.getString(KeyUtil.arg_search))
-        draftQuery = savedInstanceState?.getString(STATE_DRAFT_QUERY) ?: searchQuery.orEmpty()
+        val initialDraft = savedInstanceState?.getString(STATE_DRAFT_QUERY) ?: searchQuery.orEmpty()
+        draftQuery = TextFieldValue(initialDraft, TextRange(initialDraft.length))
         draftQueryChanged = savedInstanceState?.getBoolean(STATE_DRAFT_QUERY_CHANGED) ?: false
         section = savedInstanceState?.getString(STATE_SECTION)?.let { value ->
             runCatching { Section.valueOf(value) }.getOrDefault(Section.ANIME)
@@ -180,131 +183,133 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        val root = inflater.inflate(R.layout.fragment_search, container, false)
-        queryInput = root.findViewById<TextInputEditText>(R.id.search_query_input).apply {
-            setText(draftQuery)
-            setSelection(text?.length ?: 0)
-            addTextChangedListener(
-                object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                        draftQuery = s?.toString().orEmpty()
-                        draftQueryChanged = true
-                    }
-
-                    override fun afterTextChanged(s: Editable?) = Unit
-                },
-            )
-            setOnEditorActionListener { _, actionId, event ->
-                val isSearchAction = actionId == EditorInfo.IME_ACTION_SEARCH
-                val isEnterAction = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
-                if (isSearchAction || isEnterAction) {
-                    submitSearchQuery()
-                    true
-                } else {
-                    false
+        val root = super.onCreateView(inflater, container, savedInstanceState)
+        val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
+        listComposeView.setContent {
+            val lazyPagingItems = mediaViewModel.pagingDataFlow.collectAsLazyPagingItems()
+            LaunchedEffect(mediaRefreshSignal.value) {
+                val refreshSignal = mediaRefreshSignal.value
+                if (refreshSignal > consumedMediaRefreshSignal) {
+                    consumedMediaRefreshSignal = refreshSignal
+                    lazyPagingItems.refresh()
                 }
             }
-        }
-        sectionSelector = root.findViewById(R.id.search_section_selector)
-        val listContainer = root.findViewById<ViewGroup>(R.id.search_list_container)
-        listBinding = FragmentListBinding.inflate(inflater, listContainer, true)
-        val binding = requireNotNull(listBinding)
-        swipeRefreshLayout = binding.refreshLayout
-        stateLayout = binding.stateLayout
-        composeView = ComposeView(requireContext()).apply {
-            visibility = View.GONE
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AniTrendTheme {
-                    when (section) {
-                        Section.CHARACTERS -> CharacterGrid(
-                            items = characterItems.value,
-                            gridState = characterGridState,
-                            onCharacterClick = { navigateToCharacter(CharacterScreenParam(it)) },
-                            onLoadMore = ::onComposeLoadMore,
-                        )
-                        Section.STAFF -> StaffGrid(
-                            items = staffItems.value,
-                            gridState = staffGridState,
-                            onStaffClick = { navigateToStaff(StaffScreenParam(it)) },
-                            onLoadMore = ::onComposeLoadMore,
-                        )
-                        Section.STUDIO -> StudioGrid(
-                            items = studioItems.value,
-                            gridState = studioGridState,
-                            onStudioClick = { navigateToStudio(StudioScreenParam(it)) },
-                            onLoadMore = ::onComposeLoadMore,
-                        )
-                        else -> Unit
+            LaunchedEffect(lazyPagingItems) {
+                pagingRetry.value = { lazyPagingItems.retry() }
+                snapshotFlow { lazyPagingItems.loadState to lazyPagingItems.itemCount }
+                    .collect { (states, count) ->
+                        mediaPaging.value = MediaPagingSnapshot(states, count)
                     }
-                }
             }
-        }
-        mediaComposeView = ComposeView(requireContext()).apply {
-            visibility = View.GONE
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                val lazyPagingItems = mediaViewModel.pagingDataFlow.collectAsLazyPagingItems()
-                LaunchedEffect(mediaRefreshSignal.value) {
-                    val refreshSignal = mediaRefreshSignal.value
-                    if (refreshSignal > consumedMediaRefreshSignal) {
-                        consumedMediaRefreshSignal = refreshSignal
-                        lazyPagingItems.refresh()
-                    }
-                }
-                LaunchedEffect(lazyPagingItems) {
-                    snapshotFlow { lazyPagingItems.loadState to lazyPagingItems.itemCount }
-                        .collect { (states, count) ->
-                            mediaPaging.value = MediaPagingSnapshot(states, count)
-                        }
-                }
-                AniTrendTheme {
-                    MediaSearchPagingList(
-                        lazyPagingItems = lazyPagingItems,
-                        listState = mediaListState,
-                        onMediaClick = ::openMedia,
-                        onMediaLongClick = ::longPressMedia,
-                    )
-                }
-            }
-        }
-        userComposeView = ComposeView(requireContext()).apply {
-            visibility = View.GONE
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                LaunchedEffect(section, userListState) {
-                    if (section == Section.USERS) {
-                        snapshotFlow {
-                            val layoutInfo = userListState.layoutInfo
-                            layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { lastVisibleIndex ->
-                                layoutInfo.totalItemsCount to lastVisibleIndex
+            val keyboardController = LocalSoftwareKeyboardController.current
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    OutlinedTextField(
+                        value = draftQuery,
+                        onValueChange = { value ->
+                            draftQuery = value
+                            draftQueryChanged = true
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = { Text(stringResource(R.string.action_search)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                submitSearchQuery()
+                                keyboardController?.hide()
+                            },
+                        ),
+                        trailingIcon = {
+                            if (draftQuery.text.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        draftQuery = TextFieldValue()
+                                        draftQueryChanged = true
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.dialog_button_clear))
+                                }
                             }
-                        }.distinctUntilChanged().collect { visibleRange ->
-                            if (
-                                visibleRange != null &&
-                                visibleRange.first - visibleRange.second - 1 <= USER_LIST_VISIBLE_THRESHOLD
-                            ) {
-                                onUserLoadMore()
+                        },
+                    )
+                    val visible = remember(settings.isAuthenticated) { visibleSections() }
+                    SingleChoiceFilterChips(
+                        options = visible,
+                        selected = section,
+                        label = { stringResource(it.title) },
+                        onSelected = { selectSection(it) },
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        when (section) {
+                            Section.ANIME, Section.MANGA ->
+                                ListSurfaceContent {
+                                    MediaSearchPagingList(
+                                        lazyPagingItems = lazyPagingItems,
+                                        scoreFormat = scoreFormat,
+                                        listState = mediaListState,
+                                        onMediaClick = ::openMedia,
+                                        onMediaLongClick = ::longPressMedia,
+                                    )
+                                }
+                            Section.CHARACTERS ->
+                                ListSurfaceContent {
+                                    CharacterGrid(
+                                        items = characterItems.value,
+                                        gridState = characterGridState,
+                                        onCharacterClick = { navigateToCharacter(CharacterScreenParam(it)) },
+                                        onLoadMore = ::onComposeLoadMore,
+                                    )
+                                }
+                            Section.STAFF ->
+                                ListSurfaceContent {
+                                    StaffGrid(
+                                        items = staffItems.value,
+                                        gridState = staffGridState,
+                                        onStaffClick = { navigateToStaff(StaffScreenParam(it)) },
+                                        onLoadMore = ::onComposeLoadMore,
+                                    )
+                                }
+                            Section.STUDIO ->
+                                ListSurfaceContent {
+                                    StudioGrid(
+                                        items = studioItems.value,
+                                        gridState = studioGridState,
+                                        onStudioClick = { navigateToStudio(StudioScreenParam(it)) },
+                                        onLoadMore = ::onComposeLoadMore,
+                                    )
+                                }
+                            Section.USERS -> {
+                                LaunchedEffect(section, userListState) {
+                                    snapshotFlow {
+                                        val layoutInfo = userListState.layoutInfo
+                                        layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { lastVisibleIndex ->
+                                            layoutInfo.totalItemsCount to lastVisibleIndex
+                                        }
+                                    }.distinctUntilChanged().collect { visibleRange ->
+                                        if (
+                                            visibleRange != null &&
+                                            visibleRange.first - visibleRange.second - 1 <= USER_LIST_VISIBLE_THRESHOLD
+                                        ) {
+                                            onUserLoadMore()
+                                        }
+                                    }
+                                }
+                                ListSurfaceContent {
+                                    UserList(
+                                        items = userItems.value,
+                                        listState = userListState,
+                                        currentUser = databaseHelper.currentUser,
+                                        onUserClick = { navigateToProfile(UserScreenParam(it)) },
+                                        onToggleFollow = { userId -> userViewModel.toggleFollow(userId) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                AniTrendTheme {
-                    UserList(
-                        items = userItems.value,
-                        listState = userListState,
-                        currentUser = databaseHelper.currentUser,
-                        onUserClick = { navigateToProfile(UserScreenParam(it)) },
-                        onToggleFollow = userViewModel::toggleFollow,
-                    )
-                }
             }
         }
-        swipeRefreshLayout.setOnRefreshAndLoadListener(this)
-        activity?.let { CompatUtil.configureSwipeRefreshLayout(swipeRefreshLayout, it) }
-        buildSectionSelector()
         attachSectionSurface()
         return root
     }
@@ -339,7 +344,7 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
                 launch {
                     // Re-renders on load-state changes and on section changes: the
                     // query-keyed Pager is idempotent, so returning to the media
-                    // tabs emits no new load state and the cached state must drive
+                    // sections emits no new load state and the cached state must drive
                     // the surfaces again. Both signals stay reactive (snapshotFlow
                     // alone would not observe the StateFlow).
                     combine(mediaPaging, snapshotFlow { section }) { paging, currentSection ->
@@ -354,7 +359,13 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
                 launch { staffViewModel.state.collect { state -> if (section == Section.STAFF) renderStaff(state) } }
                 launch { studioViewModel.state.collect { state -> if (section == Section.STUDIO) renderStudio(state) } }
                 launch { userViewModel.state.collect { state -> if (section == Section.USERS) renderUser(state) } }
-                launch { userViewModel.followStates.collect(::rebindFollowStates) }
+                launch {
+                    combine(userViewModel.followStates, userViewModel.pendingFollowIds) { states, pendingIds ->
+                        states to pendingIds
+                    }.collect { (states, pendingIds) ->
+                        rebindFollowStates(states, pendingIds)
+                    }
+                }
             }
         }
         if (!searchQuery.isNullOrBlank()) {
@@ -376,20 +387,23 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_SECTION, section.name)
         outState.putString(STATE_QUERY, searchQuery)
-        outState.putString(STATE_DRAFT_QUERY, queryInput?.text?.toString() ?: draftQuery)
+        outState.putString(STATE_DRAFT_QUERY, draftQuery.text)
         outState.putBoolean(STATE_DRAFT_QUERY_CHANGED, draftQueryChanged)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroyView() {
-        queryInput = null
-        listBinding = null
+        pagingRetry.value = null
         super.onDestroyView()
     }
 
     override fun onRefresh() {
         if (section.mediaType != null) {
-            mediaRefreshSignal.value++
+            if (mediaPaging.value?.states?.refresh is LoadState.Error) {
+                pagingRetry.value?.invoke() ?: run { mediaRefreshSignal.value++ }
+            } else {
+                mediaRefreshSignal.value++
+            }
         } else {
             if (section.isComposeGrid()) resetComposePaging()
             if (section == Section.USERS) {
@@ -443,27 +457,13 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
 
     override fun onChanged(value: Any?) = Unit
 
-    private fun buildSectionSelector() {
-        visibleSections().forEach { value ->
-            val chip = Chip(requireContext()).apply {
-                id = View.generateViewId()
-                text = getString(value.title)
-                isCheckable = true
-                setOnClickListener { selectSection(value) }
-            }
-            sectionSelector.addView(chip)
-        }
-        val initialIndex = visibleSections().indexOf(section).coerceAtLeast(0)
-        sectionSelector.check(sectionSelector.getChildAt(initialIndex).id)
-    }
-
     private fun submitSearchQuery() {
-        val query = normalizeSubmittedQuery(queryInput?.text?.toString())
+        val query = normalizeSubmittedQuery(draftQuery.text)
         if (query == null) {
             Toast.makeText(requireContext(), R.string.text_search_empty, Toast.LENGTH_SHORT).show()
             return
         }
-        searchQuery = query
+        prepareSubmittedQuery(query)
         draftQueryChanged = false
         pageState.onRefreshPage()
         if (section.mediaType != null) {
@@ -472,97 +472,59 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
         } else {
             clearComposeItems()
             resetComposePaging()
-            showLoading()
             makeRequest()
         }
+    }
+
+    private fun prepareSubmittedQuery(query: String?) {
+        clearListContent()
+        if (searchQuery == query) return
+        searchQuery = query
+        mediaListState.requestScrollToItem(0)
+        characterGridState.requestScrollToItem(0)
+        staffGridState.requestScrollToItem(0)
+        studioGridState.requestScrollToItem(0)
+        userListState.requestScrollToItem(0)
     }
 
     private fun selectSection(value: Section, reload: Boolean = true) {
         if (section == value && reload) return
         section = value
         isPager = value.mediaType == null
-        sectionSelector.getChildAt(visibleSections().indexOf(value))?.let { sectionSelector.check(it.id) }
+
         attachSectionSurface()
         if (reload && view != null) {
-            // Tab changes remain an explicit search action for the current draft.
-            if (draftQueryChanged) {
-                searchQuery = draftQuery.takeIf { it.isNotEmpty() }
-                draftQueryChanged = false
-            }
+            prepareSubmittedQuery(if (draftQueryChanged) draftQuery.text.takeIf { it.isNotEmpty() } else searchQuery)
+            draftQueryChanged = false
             clearComposeItems()
             resetComposePaging()
-            showLoading()
-            makeRequest()
+            if (searchQuery.isNullOrBlank()) {
+                showContent()
+            } else {
+                makeRequest()
+            }
         }
-        // Returning to a media tab emits no new paging state (the query-keyed
-        // Pager is idempotent), so the cached state must re-drive the surfaces
-        // synchronously or the selection loading state never dismisses.
         if (section.mediaType != null) {
             mediaPaging.value?.let { loadStateRenderer.render(it.states) }
         }
     }
 
     private fun attachSectionSurface() {
-        if (listBinding == null) return
-        val composeGrid = section.isComposeGrid()
-        val mediaTab = section.mediaType != null
-        val usersTab = section == Section.USERS
-        composeView.visibility = if (composeGrid) View.VISIBLE else View.GONE
-        mediaComposeView.visibility = if (mediaTab) View.VISIBLE else View.GONE
-        userComposeView.visibility = if (usersTab) View.VISIBLE else View.GONE
-        when {
-            mediaTab -> {
-                swipeRefreshLayout.setPermitLoad(false)
-                swapRefreshTarget(mediaComposeView)
-            }
-            composeGrid -> {
-                swipeRefreshLayout.setPermitLoad(false)
-                swapRefreshTarget(composeView)
-            }
-            usersTab -> {
-                swipeRefreshLayout.setPermitLoad(false)
-                swapRefreshTarget(userComposeView)
-            }
-        }
-    }
-
-    /**
-     * CustomSwipeRefreshLayout measures and scroll-gates only its single cached
-     * target, so the active Compose host owns that slot and inactive hosts leave
-     * the container (the container re-resolves a target that left).
-     */
-    private fun swapRefreshTarget(host: View) {
-        if (host !== composeView && composeView.parent === swipeRefreshLayout) {
-            swipeRefreshLayout.removeView(composeView)
-        }
-        if (host !== mediaComposeView && mediaComposeView.parent === swipeRefreshLayout) {
-            swipeRefreshLayout.removeView(mediaComposeView)
-        }
-        if (host !== userComposeView && userComposeView.parent === swipeRefreshLayout) {
-            swipeRefreshLayout.removeView(userComposeView)
-        }
+        if (!::swipeRefreshLayout.isInitialized) return
+        swipeRefreshLayout.setPermitLoad(false)
         swipeRefreshLayout.scrollBoundary = { direction ->
-            when (host) {
-                mediaComposeView -> if (direction < 0) mediaListState.canScrollBackward else mediaListState.canScrollForward
-                userComposeView -> if (direction < 0) userListState.canScrollBackward else userListState.canScrollForward
-                composeView -> when (section) {
-                    Section.CHARACTERS ->
-                        if (direction < 0) characterGridState.canScrollBackward else characterGridState.canScrollForward
-                    Section.STAFF ->
-                        if (direction < 0) staffGridState.canScrollBackward else staffGridState.canScrollForward
-                    Section.STUDIO ->
-                        if (direction < 0) studioGridState.canScrollBackward else studioGridState.canScrollForward
-                    else -> false
-                }
-                else -> host.canScrollVertically(direction)
+            when (section) {
+                Section.ANIME, Section.MANGA ->
+                    if (direction < 0) mediaListState.canScrollBackward else mediaListState.canScrollForward
+                Section.USERS ->
+                    if (direction < 0) userListState.canScrollBackward else userListState.canScrollForward
+                Section.CHARACTERS ->
+                    if (direction < 0) characterGridState.canScrollBackward else characterGridState.canScrollForward
+                Section.STAFF ->
+                    if (direction < 0) staffGridState.canScrollBackward else staffGridState.canScrollForward
+                Section.STUDIO ->
+                    if (direction < 0) studioGridState.canScrollBackward else studioGridState.canScrollForward
             }
-        }
-        if (host.parent !== swipeRefreshLayout) {
-            swipeRefreshLayout.addView(
-                host,
-                0,
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-            )
         }
     }
 
@@ -570,7 +532,7 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
         usersLoading = false
         val mapped = content.orEmpty().map { it.toUserRowUiState() }
         userItems.value = mapped
-        rebindFollowStates(userViewModel.followStates.value)
+        rebindFollowStates(userViewModel.followStates.value, userViewModel.pendingFollowIds.value)
         if (swipeRefreshLayout.isRefreshing()) swipeRefreshLayout.setRefreshing(false)
         if (swipeRefreshLayout.isLoading()) swipeRefreshLayout.setLoading(false)
         if (mapped.isNotEmpty()) {
@@ -779,14 +741,15 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
         isFollowing = isFollowing,
     )
 
-    private fun rebindFollowStates(states: Map<Long, Boolean>) {
+    private fun rebindFollowStates(states: Map<Long, Boolean>, pendingIds: Set<Long>) {
         if (section != Section.USERS) return
         var changed = false
         val updated = userItems.value.map { item ->
-            val isFollowing = states[item.model.id] ?: return@map item
-            if (item.isFollowing == isFollowing) return@map item
+            val isFollowing = states[item.model.id] ?: item.isFollowing
+            val isFollowPending = item.model.id in pendingIds
+            if (item.isFollowing == isFollowing && item.isFollowPending == isFollowPending) return@map item
             changed = true
-            item.copy(isFollowing = isFollowing)
+            item.copy(isFollowing = isFollowing, isFollowPending = isFollowPending)
         }
         if (changed) userItems.value = updated
     }
@@ -801,12 +764,7 @@ class SearchFragment : FragmentBaseList<Any, Any>() {
             mediaActionUtil.startSeriesAction()
             return true
         }
-        NotifyUtil.makeText(
-            requireContext(),
-            R.string.info_login_req,
-            R.drawable.ic_group_add_grey_600_18dp,
-            Toast.LENGTH_SHORT,
-        ).show()
+        Toast.makeText(requireContext(), R.string.info_login_req, Toast.LENGTH_SHORT).show()
         return true
     }
 }
