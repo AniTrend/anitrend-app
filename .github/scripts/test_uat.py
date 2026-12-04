@@ -352,6 +352,18 @@ class AcceptanceGateTest(unittest.TestCase):
 
 
 class SourceIdentityTest(unittest.TestCase):
+    def test_editorconfig_changes_invalidate_prepared_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(uat, "ROOT", root):
+                uat.require_command(["git", "init", "--quiet"])
+                config = root / ".editorconfig"
+                config.write_text("root = true\n")
+                uat.require_command(["git", "add", "-f", "--", ".editorconfig"])
+                original = uat.source_fingerprint()
+                config.write_text("root = true\n[*.kt]\nindent_size = 4\n")
+                self.assertNotEqual(original, uat.source_fingerprint())
+
     def test_build_logic_scripts_invalidate_prepared_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

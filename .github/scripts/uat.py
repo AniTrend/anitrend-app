@@ -115,7 +115,7 @@ def plan_source_blockers(run):
 
 
 def source_fingerprint():
-    paths = ["app", "buildSrc", "gradle", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", ".java-version", "gradlew"]
+    paths = ["app", "buildSrc", "gradle", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", ".java-version", ".editorconfig", "gradlew"]
     output = require_command(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths])
     names = set(output.split("\0")) - {""}
     secrets = ROOT / "app/.config/secrets.properties"

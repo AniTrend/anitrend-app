@@ -43,7 +43,7 @@ python3 .github/scripts/uat.py instrument captures/uat/current-acceptance/app/ru
 python3 .github/scripts/uat.py reset captures/uat/current-acceptance/app/run.json
 ```
 
-Preparation builds both app/test APKs, runs both unit variants and Spotless, then records source/configuration fingerprints and APK hashes. The secret file contributes only to the aggregate fingerprint; its contents are never printed. Start verifies the installed package/version and clears application data. Device commands also verify installed APK bytes and use a nonblocking device lease. Both flavors share the package, so test them sequentially.
+Preparation builds both app/test APKs, runs both unit variants and Spotless, then records source/configuration fingerprints and APK hashes. The fingerprint includes the root `.editorconfig`; changes to it invalidate earlier build records. The secret file contributes only to the aggregate fingerprint; its contents are never printed. Start verifies the installed package/version and clears application data. Device commands also verify installed APK bytes and use a nonblocking device lease. Both flavors share the package, so test them sequentially.
 
 Every `start` stores the canonical acceptance-plan path and SHA-256 alongside its run snapshot. `verdict` reloads that file and blocks a missing or changed plan; legacy runs without a plan binding are blocked at verdict time. A custom plan must be passed to `start` for that flavor and to `finalize` below. Captures, logs and records remain available for historical diagnostics even when an old run cannot earn a verdict.
 
