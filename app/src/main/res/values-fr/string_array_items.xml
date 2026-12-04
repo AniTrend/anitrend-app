@@ -36,13 +36,19 @@
     <string name="search_titles_auth_studio">studio</string>
     <string name="search_titles_auth_staff">staff</string>
     <string name="search_titles_auth_characters">characters</string>
-    <string name="search_titles_auth_users">utilisateurs</string>
+    <!-- Search category for AniList users. -->
+    <string name="search_titles_auth_users">Utilisateurs</string>
 
-    <string name="search_title_anime">anime</string>
-    <string name="search_title_manga">manga</string>
-    <string name="search_title_studio">studio</string>
-    <string name="search_title_staff">staff</string>
-    <string name="search_title_characters">characters</string>
+    <!-- Search category for anime. -->
+    <string name="search_title_anime">Anime</string>
+    <!-- Search category for manga. -->
+    <string name="search_title_manga">Manga</string>
+    <!-- Search category for studios. -->
+    <string name="search_title_studio">Studio</string>
+    <!-- Search category for staff. -->
+    <string name="search_title_staff">Staff</string>
+    <!-- Search category for characters. -->
+    <string name="search_title_characters">Personnages</string>
 
     <string name="order_by_type_ascending">Ascending</string>
     <string name="order_by_type_descending">Descending</string>
