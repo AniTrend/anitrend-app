@@ -422,9 +422,14 @@ class SharedContentDismissalTest {
         val launchIntent = Intent(context, MainActivity::class.java)
         var primaryFailure: Throwable? = null
         try {
-            setSystemSetting("system", "font_scale", "2.0")
             ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
                 try {
+                    setSystemSetting("system", "font_scale", "2.0")
+                    compose.waitUntil(timeoutMillis = 10_000L) {
+                        var fontScale = 0f
+                        scenario.onActivity { activity -> fontScale = activity.resources.configuration.fontScale }
+                        fontScale == 2f
+                    }
                     deliverSharedContent(scenario)
                     val (draft, selection) = createDirtyWebsiteDraft(scenario)
                     hideSharedIme(scenario)
