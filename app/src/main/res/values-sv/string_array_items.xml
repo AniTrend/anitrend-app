@@ -76,10 +76,10 @@
     <string name="profile_page_title_progress">framsteg</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">översikt</string>
-    <string name="staff_page_title_anime_roles">anime roller</string>
-    <string name="staff_page_title_manga_roles">manga roller</string>
-    <string name="staff_page_title_staff_roles">personal roller</string>
+    <string name="staff_page_title_overview">Översikt</string>
+    <string name="staff_page_title_anime_roles">Anime roller</string>
+    <string name="staff_page_title_manga_roles">Manga roller</string>
+    <string name="staff_page_title_staff_roles">Personal roller</string>
 
     <!-- Media-detail tab for the overview section. -->
     <string name="anime_page_title_overview">Översikt</string>
@@ -96,19 +96,19 @@
     <string name="manga_page_title_staff">personal</string>
     <string name="manga_page_title_reviews">studior</string>
 
-    <string name="favorites_page_title_anime">animes</string>
-    <string name="favorites_page_title_characters">karaktär</string>
-    <string name="favorites_page_title_manga">mangas</string>
-    <string name="favorites_page_title_staff">personal</string>
-    <string name="favorites_page_title_studios">studior</string>
+    <string name="favorites_page_title_anime">Animes</string>
+    <string name="favorites_page_title_characters">Karaktär</string>
+    <string name="favorites_page_title_manga">Mangas</string>
+    <string name="favorites_page_title_staff">Personal</string>
+    <string name="favorites_page_title_studios">Studior</string>
 
-    <string name="character_page_title_overview">översikt</string>
-    <string name="character_page_title_anime_roles">anime roller</string>
-    <string name="character_page_title_manga_roles">manga roller</string>
-    <string name="character_page_title_actor_roles">skådespelare rollerr</string>
+    <string name="character_page_title_overview">Översikt</string>
+    <string name="character_page_title_anime_roles">Anime roller</string>
+    <string name="character_page_title_manga_roles">Manga roller</string>
+    <string name="character_page_title_actor_roles">Skådespelare rollerr</string>
 
-    <string name="hub_title_suggestions">förslag</string>
-    <string name="hub_title_most_popular">mest populär</string>
+    <string name="hub_title_suggestions">Förslag</string>
+    <string name="hub_title_most_popular">Mest populär</string>
 
     <string name="post_share_type_plain_text">Oformatterad text</string>
     <string name="post_share_type_website">Website</string>

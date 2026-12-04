@@ -61,10 +61,10 @@
     <string name="profile_page_title_progress">avanzamento</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">panoramica</string>
-    <string name="staff_page_title_anime_roles">ruolo nell\'anime</string>
-    <string name="staff_page_title_manga_roles">ruolo nel manga</string>
-    <string name="staff_page_title_staff_roles">ruolo nello staff</string>
+    <string name="staff_page_title_overview">Panoramica</string>
+    <string name="staff_page_title_anime_roles">Ruolo nell\'anime</string>
+    <string name="staff_page_title_manga_roles">Ruolo nel manga</string>
+    <string name="staff_page_title_staff_roles">Ruolo nello staff</string>
 
     <!-- Media-detail tab for the overview section. -->
     <string name="anime_page_title_overview">Panoramica</string>
@@ -81,19 +81,19 @@
     <string name="manga_page_title_staff">staff</string>
     <string name="manga_page_title_reviews">recensioni</string>
 
-    <string name="favorites_page_title_anime">anime</string>
-    <string name="favorites_page_title_characters">personaggi</string>
-    <string name="favorites_page_title_manga">manga</string>
-    <string name="favorites_page_title_staff">staff</string>
-    <string name="favorites_page_title_studios">studio</string>
+    <string name="favorites_page_title_anime">Anime</string>
+    <string name="favorites_page_title_characters">Personaggi</string>
+    <string name="favorites_page_title_manga">Manga</string>
+    <string name="favorites_page_title_staff">Staff</string>
+    <string name="favorites_page_title_studios">Studio</string>
 
-    <string name="character_page_title_overview">panoramica</string>
-    <string name="character_page_title_anime_roles">ruolo nell\'anime</string>
-    <string name="character_page_title_manga_roles">ruolo nel manga</string>
-    <string name="character_page_title_actor_roles">ruoli dell\'attore</string>
+    <string name="character_page_title_overview">Panoramica</string>
+    <string name="character_page_title_anime_roles">Ruolo nell\'anime</string>
+    <string name="character_page_title_manga_roles">Ruolo nel manga</string>
+    <string name="character_page_title_actor_roles">Ruoli dell\'attore</string>
 
-    <string name="hub_title_suggestions">suggerimenti</string>
-    <string name="hub_title_most_popular">più popolarir</string>
+    <string name="hub_title_suggestions">Suggerimenti</string>
+    <string name="hub_title_most_popular">Più popolarir</string>
 
     <string name="post_share_type_plain_text">Inserisci un testo</string>
     <string name="post_share_type_website">Website</string>

@@ -76,10 +76,10 @@
     <string name="profile_page_title_progress">progresso</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">visão geral</string>
-    <string name="staff_page_title_anime_roles">papéis em animes</string>
-    <string name="staff_page_title_manga_roles">papéis em mangás</string>
-    <string name="staff_page_title_staff_roles">papéis como staff</string>
+    <string name="staff_page_title_overview">Visão geral</string>
+    <string name="staff_page_title_anime_roles">Papéis em animes</string>
+    <string name="staff_page_title_manga_roles">Papéis em mangás</string>
+    <string name="staff_page_title_staff_roles">Papéis como staff</string>
 
     <!-- Media-detail tab for the overview section. -->
     <string name="anime_page_title_overview">Visão geral</string>
@@ -96,19 +96,19 @@
     <string name="manga_page_title_staff">staff</string>
     <string name="manga_page_title_reviews">reviews</string>
 
-    <string name="favorites_page_title_anime">animes</string>
-    <string name="favorites_page_title_characters">personagens</string>
-    <string name="favorites_page_title_manga">mangás</string>
-    <string name="favorites_page_title_staff">staff</string>
-    <string name="favorites_page_title_studios">estúdios</string>
+    <string name="favorites_page_title_anime">Animes</string>
+    <string name="favorites_page_title_characters">Personagens</string>
+    <string name="favorites_page_title_manga">Mangás</string>
+    <string name="favorites_page_title_staff">Staff</string>
+    <string name="favorites_page_title_studios">Estúdios</string>
 
     <string name="character_page_title_overview">Visão Geral</string>
-    <string name="character_page_title_anime_roles">papéis em animes</string>
-    <string name="character_page_title_manga_roles">papéis em mangás</string>
-    <string name="character_page_title_actor_roles">papéis como staff</string>
+    <string name="character_page_title_anime_roles">Papéis em animes</string>
+    <string name="character_page_title_manga_roles">Papéis em mangás</string>
+    <string name="character_page_title_actor_roles">Papéis como staff</string>
 
-    <string name="hub_title_suggestions">sugestões</string>
-    <string name="hub_title_most_popular">mais popular</string>
+    <string name="hub_title_suggestions">Sugestões</string>
+    <string name="hub_title_most_popular">Mais popular</string>
 
     <string name="post_share_type_plain_text">Texto Simples</string>
     <string name="post_share_type_website">Website</string>

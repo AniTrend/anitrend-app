@@ -76,9 +76,9 @@
     <string name="profile_page_title_progress">vooruitgang</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">overzicht</string>
-    <string name="staff_page_title_anime_roles">anime rollen</string>
-    <string name="staff_page_title_manga_roles">manga rollen</string>
+    <string name="staff_page_title_overview">Overzicht</string>
+    <string name="staff_page_title_anime_roles">Anime rollen</string>
+    <string name="staff_page_title_manga_roles">Manga rollen</string>
     <string name="staff_page_title_staff_roles">Staff rollen</string>
 
     <!-- Media-detail tab for the overview section. -->
@@ -96,19 +96,19 @@
     <string name="manga_page_title_staff">personeel</string>
     <string name="manga_page_title_reviews">reviews</string>
 
-    <string name="favorites_page_title_anime">anime</string>
-    <string name="favorites_page_title_characters">karakters</string>
-    <string name="favorites_page_title_manga">manga</string>
-    <string name="favorites_page_title_staff">personeel</string>
-    <string name="favorites_page_title_studios">studios</string>
+    <string name="favorites_page_title_anime">Anime</string>
+    <string name="favorites_page_title_characters">Karakters</string>
+    <string name="favorites_page_title_manga">Manga</string>
+    <string name="favorites_page_title_staff">Personeel</string>
+    <string name="favorites_page_title_studios">Studios</string>
 
-    <string name="character_page_title_overview">overzicht</string>
-    <string name="character_page_title_anime_roles">anime rollen</string>
-    <string name="character_page_title_manga_roles">manga rollen</string>
-    <string name="character_page_title_actor_roles">acteur rollen</string>
+    <string name="character_page_title_overview">Overzicht</string>
+    <string name="character_page_title_anime_roles">Anime rollen</string>
+    <string name="character_page_title_manga_roles">Manga rollen</string>
+    <string name="character_page_title_actor_roles">Acteur rollen</string>
 
-    <string name="hub_title_suggestions">suggesties</string>
-    <string name="hub_title_most_popular">meest populair</string>
+    <string name="hub_title_suggestions">Suggesties</string>
+    <string name="hub_title_most_popular">Meest populair</string>
 
     <string name="post_share_type_plain_text">Lege Tekst</string>
     <string name="post_share_type_website">Website</string>

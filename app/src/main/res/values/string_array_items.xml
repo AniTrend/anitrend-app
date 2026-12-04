@@ -76,10 +76,10 @@
     <string name="profile_page_title_progress">Progress</string>
     <string name="profile_page_title_status">Status</string>
 
-    <string name="staff_page_title_overview">overview</string>
-    <string name="staff_page_title_anime_roles">anime roles</string>
-    <string name="staff_page_title_manga_roles">manga roles</string>
-    <string name="staff_page_title_staff_roles">staff roles</string>
+    <string name="staff_page_title_overview">Overview</string>
+    <string name="staff_page_title_anime_roles">Anime Roles</string>
+    <string name="staff_page_title_manga_roles">Manga Roles</string>
+    <string name="staff_page_title_staff_roles">Staff Roles</string>
 
     <!-- Media-detail tab for the overview section. -->
     <string name="anime_page_title_overview">Overview</string>
@@ -96,19 +96,19 @@
     <string name="manga_page_title_staff">staff</string>
     <string name="manga_page_title_reviews">reviews</string>
 
-    <string name="favorites_page_title_anime">anime</string>
-    <string name="favorites_page_title_characters">characters</string>
-    <string name="favorites_page_title_manga">manga</string>
-    <string name="favorites_page_title_staff">staff</string>
-    <string name="favorites_page_title_studios">studios</string>
+    <string name="favorites_page_title_anime">Anime</string>
+    <string name="favorites_page_title_characters">Characters</string>
+    <string name="favorites_page_title_manga">Manga</string>
+    <string name="favorites_page_title_staff">Staff</string>
+    <string name="favorites_page_title_studios">Studios</string>
 
-    <string name="character_page_title_overview">overview</string>
-    <string name="character_page_title_anime_roles">anime roles</string>
-    <string name="character_page_title_manga_roles">manga roles</string>
-    <string name="character_page_title_actor_roles">actor roles</string>
+    <string name="character_page_title_overview">Overview</string>
+    <string name="character_page_title_anime_roles">Anime Roles</string>
+    <string name="character_page_title_manga_roles">Manga Roles</string>
+    <string name="character_page_title_actor_roles">Actor Roles</string>
 
-    <string name="hub_title_suggestions">suggestions</string>
-    <string name="hub_title_most_popular">most popular</string>
+    <string name="hub_title_suggestions">Suggestions</string>
+    <string name="hub_title_most_popular">Most Popular</string>
 
     <string name="post_share_type_plain_text">Plain Text</string>
     <string name="post_share_type_website">Website</string>

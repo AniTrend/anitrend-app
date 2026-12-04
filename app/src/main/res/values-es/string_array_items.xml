@@ -76,7 +76,7 @@
     <string name="profile_page_title_progress">progreso</string>
     <string name="profile_page_title_status">estado</string>
 
-    <string name="staff_page_title_overview">resumen</string>
+    <string name="staff_page_title_overview">Resumen</string>
     <string name="staff_page_title_anime_roles">Papeles en anime</string>
     <string name="staff_page_title_manga_roles">Papeles en manga</string>
     <string name="staff_page_title_staff_roles">Papel del personal</string>
@@ -96,18 +96,18 @@
     <string name="manga_page_title_staff">personal</string>
     <string name="manga_page_title_reviews">reseñas</string>
 
-    <string name="favorites_page_title_anime">animes</string>
-    <string name="favorites_page_title_characters">personajes</string>
-    <string name="favorites_page_title_manga">mangas</string>
-    <string name="favorites_page_title_staff">personal</string>
-    <string name="favorites_page_title_studios">estudios</string>
+    <string name="favorites_page_title_anime">Animes</string>
+    <string name="favorites_page_title_characters">Personajes</string>
+    <string name="favorites_page_title_manga">Mangas</string>
+    <string name="favorites_page_title_staff">Personal</string>
+    <string name="favorites_page_title_studios">Estudios</string>
 
-    <string name="character_page_title_overview">resumen</string>
+    <string name="character_page_title_overview">Resumen</string>
     <string name="character_page_title_anime_roles">Papeles en anime</string>
     <string name="character_page_title_manga_roles">Paples en manga</string>
     <string name="character_page_title_actor_roles">Papeles de actor</string>
 
-    <string name="hub_title_suggestions">sugerencias</string>
+    <string name="hub_title_suggestions">Sugerencias</string>
     <string name="hub_title_most_popular">Lo más popular</string>
 
     <string name="post_share_type_plain_text">Introduce texto plano</string>
