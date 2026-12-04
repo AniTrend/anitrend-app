@@ -42,34 +42,39 @@ class ShareTypeSelectorHostTest {
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "https://example.com")
 
-            runOnUiThread {
-                mainActivity.javaClass.getDeclaredMethod("onNewIntent", Intent::class.java).apply {
-                    isAccessible = true
-                }.invoke(mainActivity, shareIntent)
-            }
-            waitForIdle()
-
-            var selectedIndex = KeyUtil.PLAIN_TYPE
-            onNodeWithText(shareTypes[selectedIndex]).assertIsDisplayed().assertIsSelected()
-
-            for (index in shareTypes.indices) {
-                if (index == selectedIndex) continue
-
-                val selectedLabel = shareTypes[selectedIndex]
-                val nextLabel = shareTypes[index]
-                val horizontalSelector =
-                    SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
-                        hasAnyDescendant(hasText(selectedLabel))
-
-                onNode(horizontalSelector, useUnmergedTree = true)
-                    .performScrollToNode(hasText(nextLabel))
-                onNodeWithText(nextLabel)
-                    .assertIsDisplayed()
-                    .assertIsNotSelected()
-                    .performClick()
+            val launchIntent = Intent(mainActivity.intent)
+            try {
+                runOnUiThread {
+                    mainActivity.javaClass.getDeclaredMethod("onNewIntent", Intent::class.java).apply {
+                        isAccessible = true
+                    }.invoke(mainActivity, shareIntent)
+                }
                 waitForIdle()
-                onNodeWithText(nextLabel).assertIsSelected()
-                selectedIndex = index
+
+                var selectedIndex = KeyUtil.PLAIN_TYPE
+                onNodeWithText(shareTypes[selectedIndex]).assertIsDisplayed().assertIsSelected()
+
+                for (index in shareTypes.indices) {
+                    if (index == selectedIndex) continue
+
+                    val selectedLabel = shareTypes[selectedIndex]
+                    val nextLabel = shareTypes[index]
+                    val horizontalSelector =
+                        SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                            hasAnyDescendant(hasText(selectedLabel))
+
+                    onNode(horizontalSelector, useUnmergedTree = true)
+                        .performScrollToNode(hasText(nextLabel))
+                    onNodeWithText(nextLabel)
+                        .assertIsDisplayed()
+                        .assertIsNotSelected()
+                        .performClick()
+                    waitForIdle()
+                    onNodeWithText(nextLabel).assertIsSelected()
+                    selectedIndex = index
+                }
+            } finally {
+                runOnUiThread { mainActivity.intent = launchIntent }
             }
         }
     }

@@ -44,7 +44,7 @@ class RankingsGridComposeTest {
         MediaRank(
             rank = 1,
             type = KeyUtil.POPULAR,
-            format = KeyUtil.ANIME,
+            format = KeyUtil.TV,
             context = "Popular",
         ),
     )
@@ -52,7 +52,9 @@ class RankingsGridComposeTest {
     @Test
     fun rankRowsShowFormattedTextAndAccessibleTypeLabels() {
         ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
-            scenario.onActivity { activity -> installRankings(activity) }
+            lateinit var hostActivity: ProgressLayoutTestActivity
+            scenario.onActivity { hostActivity = it }
+            installRankings(hostActivity)
             compose.waitForIdle()
 
             compose.onNodeWithContentDescription(context.getString(R.string.title_score), useUnmergedTree = true)
@@ -62,8 +64,11 @@ class RankingsGridComposeTest {
             scenario.onActivity { activity ->
                 val captions = findRankCaptions(activity)
                 assertEquals(2, captions.size)
-                assertEquals("#64 TOP RANK SUMMER 2015 (Manga )", captions[0].text.toString().trim())
-                assertEquals("#1 POPULAR (Anime )", captions[1].text.toString().trim())
+                val season = activity.getString(R.string.seasons_title_summer)
+                val manga = activity.getString(R.string.manga_format_manga)
+                val television = activity.getString(R.string.anime_format_tv)
+                assertEquals("#64 TOP RANK $season 2015 ($manga)", captions[0].text.toString().trim())
+                assertEquals("#1 POPULAR ($television)", captions[1].text.toString().trim())
             }
         }
     }
@@ -73,13 +78,13 @@ class RankingsGridComposeTest {
         ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
             val clicked = mutableListOf<MediaRank>()
             val longClicked = mutableListOf<MediaRank>()
-            scenario.onActivity { activity ->
-                installRankings(
-                    activity = activity,
-                    onRankClick = { clicked += it },
-                    onRankLongClick = { longClicked += it },
-                )
-            }
+            lateinit var hostActivity: ProgressLayoutTestActivity
+            scenario.onActivity { hostActivity = it }
+            installRankings(
+                activity = hostActivity,
+                onRankClick = { clicked += it },
+                onRankLongClick = { longClicked += it },
+            )
             compose.waitForIdle()
 
             val ratedIcon = compose.onNodeWithContentDescription(
