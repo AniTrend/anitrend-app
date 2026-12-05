@@ -1,6 +1,7 @@
 package com.mxt.anitrend.ui.media
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,10 +11,12 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.Role
@@ -35,10 +38,11 @@ internal fun LinkGrid(
     onLinkLongClick: (ExternalLink) -> Unit,
 ) {
     val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val siteCounts = links.groupingBy { it.site.orEmpty() }.eachCount()
 
     // The stats section is inside a NestedScrollView, so the lazy grid needs a finite viewport.
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(148.dp),
+        columns = GridCells.Adaptive(148.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         modifier =
         modifier
             .fillMaxWidth()
@@ -64,11 +68,21 @@ internal fun LinkGrid(
                 colors = CardDefaults.cardColors(containerColor = cardColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                MediaMetadataRow(
-                    iconResource = R.drawable.ic_link_white_24dp,
-                    label = link.site.orEmpty(),
-                    modifier = Modifier.padding(dimensionResource(R.dimen.xl_margin)),
-                )
+                Column(modifier = Modifier.padding(dimensionResource(R.dimen.xl_margin))) {
+                    MediaMetadataRow(
+                        iconResource = R.drawable.ic_link_white_24dp,
+                        label = link.site.orEmpty(),
+                    )
+                    val url = link.url
+                    if ((siteCounts[link.site.orEmpty()] ?: 0) > 1 && !url.isNullOrBlank()) {
+                        Text(
+                            text = url,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

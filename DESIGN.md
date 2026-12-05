@@ -133,6 +133,10 @@ Review-card Read More and vote controls use the full card width independently of
 
 Use Compose zoom/pan for image/GIF viewing, compatible Media3 Compose UI for direct video, and Compose Canvas plus accessible textual summaries for charts. Preserve lifecycle/error/Back behavior and real values. YouTube remains the existing external URL action, not an embedded player or an upload feature.
 
+Chart selection labels and values appear below the ring, with room to wrap at large text sizes. They must not overlap the chart or rely on fixed center dimensions; the chart and its selectable legend retain the same values and selection.
+
+When multiple external links share a site name, show each actual destination beneath the site label so sighted and accessibility users can distinguish the links. Preserve each link's open and copy actions. Scale the link grid's minimum column width with font size so service names remain whole and destination text can wrap at 200% in LTR and RTL.
+
 ## Accessibility, motion and feedback
 
 Use at least 48dp interactive targets, labeled meaningful icons, heading/selected/loading/disabled semantics and visible keyboard focus. Support RTL and 200% font scaling. Meaningful icons require at least 3:1 contrast against their surface and ordinary text 4.5:1 where applicable. Popup surfaces and foregrounds must remain paired in all three modes.

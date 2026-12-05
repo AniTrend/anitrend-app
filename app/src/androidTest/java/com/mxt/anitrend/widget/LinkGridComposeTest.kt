@@ -76,10 +76,47 @@ class LinkGridComposeTest {
         }
     }
 
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun repeatedSiteNamesShowDestinationsAndKeepTheirActionsDistinct() {
+        val dubbed = "https://example.com/series/naruto-dubbed"
+        val subbed = "https://example.com/series/naruto-subbed"
+        val unique = "https://example.com/unique"
+        val openedUrls = CopyOnWriteArrayList<String>()
+        val copiedUrls = CopyOnWriteArrayList<String>()
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val hostActivity = requireNotNull(activity)
+            runOnUiThread {
+                installLinkGrid(
+                    activity = hostActivity,
+                    onLinkClick = { link -> openedUrls += link.url.orEmpty() },
+                    onLinkLongClick = { link -> copiedUrls += link.url.orEmpty() },
+                    links = listOf(
+                        ExternalLink(url = dubbed, site = "Hoopla"),
+                        ExternalLink(url = subbed, site = "Hoopla"),
+                        ExternalLink(url = unique, site = "Unique"),
+                    ),
+                )
+            }
+            waitForIdle()
+
+            onNodeWithText(dubbed).assertIsDisplayed().performClick()
+            onNodeWithText(subbed).assertIsDisplayed().performTouchInput { longClick() }
+            onNodeWithText(unique).assertDoesNotExist()
+
+            runOnIdle {
+                assertEquals(listOf(dubbed), openedUrls.toList())
+                assertEquals(listOf(subbed), copiedUrls.toList())
+            }
+        }
+    }
+
     private fun installLinkGrid(
         activity: ProgressLayoutTestActivity,
         onLinkClick: (ExternalLink) -> Unit,
         onLinkLongClick: (ExternalLink) -> Unit,
+        links: List<ExternalLink> = listOf(ExternalLink(url = "https://twitter.com", site = "Twitter")),
     ) {
         activity.setContentView(
             ComposeView(activity).apply {
@@ -87,7 +124,7 @@ class LinkGridComposeTest {
                 setContent {
                     AniTrendTheme {
                         LinkGrid(
-                            links = listOf(ExternalLink(url = "https://twitter.com", site = "Twitter")),
+                            links = links,
                             modifier = Modifier.fillMaxSize(),
                             onLinkClick = onLinkClick,
                             onLinkLongClick = onLinkLongClick,
