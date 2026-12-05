@@ -25,9 +25,7 @@ object GroupingUtil {
      * @see KeyUtil.MediaFormat
      * <br></br>
      *
-     * Only to be used when the sort type is @{@link KeyUtil.MediaSort.FORMAT}
-     * which is the default sort type for the request @{@link KeyUtil.STAFF_MEDIA_REQ}
-     * <br></br>
+     * Use when the server response is ordered by [KeyUtil.MediaSort.FORMAT].
      *
      *
      * @param edges The potential external model response which needs to be grouped
@@ -57,9 +55,7 @@ object GroupingUtil {
      * @see KeyUtil.StaffSort
      * <br></br>
      *
-     * Only to be used when the sort type is @{@link KeyUtil.StaffSort.LANGUAGE}
-     * which is the default sort type for the request @{@link KeyUtil.STAFF_MEDIA_REQ}
-     * <br></br>
+     * Use when the server response is ordered by [KeyUtil.StaffSort.LANGUAGE].
      *
      *
      * @param edges The potential external model response which needs to be grouped
@@ -104,7 +100,6 @@ object GroupingUtil {
             if (!edge.characterRole.isNullOrBlank()) {
                 edge.node.subGroupTitle = edge.characterRole
             }
-            edge.node.contentType = KeyUtil.RECYCLER_TYPE_HEADER
             entityMap.add(edge.node)
             edge.voiceActors?.let { voiceActors ->
                 if (!CompatUtil.isEmpty(voiceActors)) {
@@ -146,34 +141,19 @@ object GroupingUtil {
     }
 
     /**
-     * Groups characters by role, assuming that the characters have been sorted by format
+     * Groups characters by role without requiring contiguous input roles.
      * @see KeyUtil.CharacterRole
      * <br></br>
-     *
-     * Only to be used when the sort type is @{@link KeyUtil.CharacterSort.ROLE}
-     * which is the default sort type for the request @{@link KeyUtil.CHARACTER_ACTORS_REQ}
-     * <br></br>
-     *
      *
      * @param edges The potential external model response which needs to be grouped
      * @param model The current model item/s containing all data minus current mediaItems
      */
-    fun groupCharactersByRole(edges: List<CharacterEdge>, model: List<RecyclerItem>?): List<RecyclerItem> {
-        val entityMap = model.orEmpty().toMutableList()
-        for (edge in edges) {
-            val role = edge.role.orEmpty()
-            val recyclerHeaderItem = RecyclerHeaderItem(role)
-            if (!entityMap.contains(recyclerHeaderItem)) {
-                val totalItems = edges.map { it.role.orEmpty() }
-                    .filter { otherRole -> CompatUtil.equals(otherRole, role) }
-                    .count()
-                recyclerHeaderItem.size = totalItems
-                entityMap.add(recyclerHeaderItem)
-            }
-            entityMap.add(edge.node)
-        }
-        return getDifference(model, entityMap)
-    }
+    fun groupCharactersByRole(edges: List<CharacterEdge>, model: List<RecyclerItem>?): List<RecyclerItem> = groupEdgesByRole(
+        edges,
+        model,
+        roleOf = { it.role.orEmpty() },
+        nodeOf = { it.node },
+    )
 
     /**
      * Groups characters by year
@@ -218,56 +198,55 @@ object GroupingUtil {
     }
 
     /**
-     * Groups media by the staff role, assuming that the staff has be sorted by role
+     * Groups staff by role without requiring contiguous input roles.
      * <br></br>
      *
      * @param edges The potential external model response which needs to be grouped
      * @param model The current model item/s containing all data minus current mediaItems
      */
-    fun groupStaffByRole(edges: List<StaffEdge>, model: List<RecyclerItem>?): List<RecyclerItem> {
-        val entityMap = model.orEmpty().toMutableList()
-        for (edge in edges) {
-            val role = edge.role.orEmpty()
-            val recyclerHeaderItem = RecyclerHeaderItem(role)
-            if (!entityMap.contains(recyclerHeaderItem)) {
-                val totalItems = edges.map { it.role.orEmpty() }
-                    .filter { otherRole -> CompatUtil.equals(otherRole, role) }
-                    .count()
-                recyclerHeaderItem.size = totalItems
-                entityMap.add(recyclerHeaderItem)
-            }
-            entityMap.add(edge.node)
-        }
-        return getDifference(model, entityMap)
-    }
+    fun groupStaffByRole(edges: List<StaffEdge>, model: List<RecyclerItem>?): List<RecyclerItem> = groupEdgesByRole(
+        edges,
+        model,
+        roleOf = { it.role.orEmpty() },
+        nodeOf = { it.node },
+    )
 
     /**
-     * Groups media by the staff role, assuming that the staff items have be sorted by format
+     * Groups media by staff role without requiring contiguous input roles.
      * <br></br>
      *
      * @param edges The potential external model response which needs to be grouped
      * @param model The current model item/s containing all data minus current mediaItems
      */
-    fun groupMediaByStaffRole(edges: List<MediaEdge>, model: List<RecyclerItem>?): List<RecyclerItem> {
-        val entityMap = model.orEmpty().toMutableList()
-        for (edge in edges) {
-            val staffRole = edge.staffRole.orEmpty()
-            val recyclerHeaderItem = RecyclerHeaderItem(staffRole)
-            if (!entityMap.contains(recyclerHeaderItem)) {
-                val totalItems = edges.map { it.staffRole.orEmpty() }
-                    .filter { role ->
-                        CompatUtil.equals(
-                            role,
-                            staffRole,
-                        )
-                    }
-                    .count()
-                recyclerHeaderItem.size = totalItems
-                entityMap.add(recyclerHeaderItem)
-            }
-            entityMap.add(edge.node)
+    fun groupMediaByStaffRole(edges: List<MediaEdge>, model: List<RecyclerItem>?): List<RecyclerItem> = groupEdgesByRole(
+        edges,
+        model,
+        roleOf = { it.staffRole.orEmpty() },
+        nodeOf = { it.node },
+    )
+
+    /**
+     * Keep each role's nodes together before flattening accepted, possibly paged input.
+     * Preserve first-seen role order and the original node order within each role.
+     */
+    private inline fun <T> groupEdgesByRole(
+        edges: List<T>,
+        model: List<RecyclerItem>?,
+        roleOf: (T) -> String,
+        nodeOf: (T) -> RecyclerItem,
+    ): List<RecyclerItem> {
+        if (edges.isEmpty()) return emptyList()
+
+        val groups = edges.groupBy(roleOf)
+        val items = ArrayList<RecyclerItem>((model?.size ?: 0) + edges.size + groups.size)
+        if (model != null) items.addAll(model)
+
+        for ((role, group) in groups) {
+            val header = RecyclerHeaderItem(role, group.size)
+            if (model?.contains(header) != true) items.add(header)
+            for (edge in group) items.add(nodeOf(edge))
         }
-        return getDifference(model, entityMap)
+        return if (model == null) items else getDifference(model, items)
     }
 
     /**
@@ -281,6 +260,4 @@ object GroupingUtil {
         val currentSize = model?.size ?: 0
         return if (currentSize < recyclerItems.size) recyclerItems.subList(currentSize, recyclerItems.size) else emptyList()
     }
-
-    fun <T : RecyclerItem> wrapInGroup(data: List<T>): List<RecyclerItem> = ArrayList<RecyclerItem>(data)
 }

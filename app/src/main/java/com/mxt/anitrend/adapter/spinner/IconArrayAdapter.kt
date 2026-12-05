@@ -23,6 +23,7 @@ import com.mxt.anitrend.ui.share.ShareTypeOptionRow
 private class ShareTypeOptionAdapterView(
     context: Context,
     viewTreeOwner: SavedStateRegistryOwner,
+    private val theme: String,
 ) : FrameLayout(context) {
     private val composeView =
         ComposeView(context).apply {
@@ -118,7 +119,7 @@ private class ShareTypeOptionAdapterView(
         val label = rowLabel ?: return
         val iconRes = rowIconRes ?: return
         composeView.setContent {
-            AniTrendTheme {
+            AniTrendTheme(theme = theme) {
                 ShareTypeOptionRow(
                     label = label,
                     iconRes = iconRes,
@@ -139,6 +140,7 @@ class IconArrayAdapter(
     context: Context,
     private val viewTreeOwner: SavedStateRegistryOwner,
     objects: List<String>,
+    private val theme: String,
 ) : ArrayAdapter<String>(context, 0, objects) {
     private lateinit var indexIconMap: Map<Int, Int>
 
@@ -180,7 +182,7 @@ class IconArrayAdapter(
         val label = getItem(position).orEmpty()
         val adapterView =
             (convertView as? ShareTypeOptionAdapterView)
-                ?: ShareTypeOptionAdapterView(parent.context, viewTreeOwner)
+                ?: ShareTypeOptionAdapterView(parent.context, viewTreeOwner, theme)
 
         adapterView.bind(label, drawable)
         return adapterView

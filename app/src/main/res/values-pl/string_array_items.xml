@@ -5,33 +5,50 @@
     <string name="feed_title_status">status</string>
     <string name="feed_title_public_status">publiczny status</string>
 
-    <string name="seasons_title_winter">zima</string>
-    <string name="seasons_title_spring">wiosna</string>
-    <string name="seasons_title_summer">lato</string>
-    <string name="seasons_title_fall">jesień</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Zima</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Wiosna</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Lato</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Jesień</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">ostatnio dodane</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Ostatnio dodane</string>
 
-    <string name="airing_title_anime">wychodzące anime</string>
-    <string name="airing_title_latest_episodes">najnowsze odcinki</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Wychodzące anime</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Najnowsze odcinki</string>
 
-    <string name="manga_title_manga_list">lista mang</string>
-    <string name="manga_title_recently_added">ostatnio dodane</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Lista mang</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Ostatnio dodane</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">manga</string>
     <string name="search_titles_auth_studio">studio</string>
     <string name="search_titles_auth_staff">obsada</string>
     <string name="search_titles_auth_characters">postacie</string>
-    <string name="search_titles_auth_users">użytkownicy</string>
+    <!-- Search category for AniList users. -->
+    <string name="search_titles_auth_users">Użytkownicy</string>
 
-    <string name="search_title_anime">anime</string>
-    <string name="search_title_manga">manga</string>
-    <string name="search_title_studio">studio</string>
-    <string name="search_title_staff">obsada</string>
-    <string name="search_title_characters">postacie</string>
+    <!-- Search category for anime. -->
+    <string name="search_title_anime">Anime</string>
+    <!-- Search category for manga. -->
+    <string name="search_title_manga">Manga</string>
+    <!-- Search category for studios. -->
+    <string name="search_title_studio">Studio</string>
+    <!-- Search category for staff. -->
+    <string name="search_title_staff">Obsada</string>
+    <!-- Search category for characters. -->
+    <string name="search_title_characters">Postacie</string>
 
     <string name="order_by_type_ascending">Ascending</string>
     <string name="order_by_type_descending">Descending</string>
@@ -59,15 +76,18 @@
     <string name="profile_page_title_progress">postęp</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">podsumowanie</string>
-    <string name="staff_page_title_anime_roles">role w anime</string>
-    <string name="staff_page_title_manga_roles">role w mangach</string>
-    <string name="staff_page_title_staff_roles">role w obsadzie</string>
+    <string name="staff_page_title_overview">Podsumowanie</string>
+    <string name="staff_page_title_anime_roles">Role w anime</string>
+    <string name="staff_page_title_manga_roles">Role w mangach</string>
+    <string name="staff_page_title_staff_roles">Role w obsadzie</string>
 
-    <string name="anime_page_title_overview">podsumowanie</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Podsumowanie</string>
     <string name="anime_page_title_stats">statystyki</string>
-    <string name="anime_page_title_characters">postacie</string>
-    <string name="anime_page_title_staff">obsada</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Postacie</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Obsada</string>
     <string name="anime_page_title_reviews">recenzje</string>
 
     <string name="manga_page_title_overview">podsumowanie</string>
@@ -76,19 +96,19 @@
     <string name="manga_page_title_staff">obsada</string>
     <string name="manga_page_title_reviews">recenzje</string>
 
-    <string name="favorites_page_title_anime">anime</string>
-    <string name="favorites_page_title_characters">postacie</string>
-    <string name="favorites_page_title_manga">manga</string>
-    <string name="favorites_page_title_staff">obsada</string>
-    <string name="favorites_page_title_studios">studio</string>
+    <string name="favorites_page_title_anime">Anime</string>
+    <string name="favorites_page_title_characters">Postacie</string>
+    <string name="favorites_page_title_manga">Manga</string>
+    <string name="favorites_page_title_staff">Obsada</string>
+    <string name="favorites_page_title_studios">Studio</string>
 
-    <string name="character_page_title_overview">podsumowanie</string>
-    <string name="character_page_title_anime_roles">role w anime</string>
-    <string name="character_page_title_manga_roles">role w mangach</string>
-    <string name="character_page_title_actor_roles">role aktorskie</string>
+    <string name="character_page_title_overview">Podsumowanie</string>
+    <string name="character_page_title_anime_roles">Role w anime</string>
+    <string name="character_page_title_manga_roles">Role w mangach</string>
+    <string name="character_page_title_actor_roles">Role aktorskie</string>
 
-    <string name="hub_title_suggestions">propozycje</string>
-    <string name="hub_title_most_popular">najbardziej popularne</string>
+    <string name="hub_title_suggestions">Propozycje</string>
+    <string name="hub_title_most_popular">Najbardziej popularne</string>
 
     <string name="post_share_type_plain_text">Zwykły tekst</string>
     <string name="post_share_type_website">Website</string>
@@ -104,17 +124,21 @@
 
     <string name="anime_format_all">Wszystko</string>
     <string name="anime_format_tv">TV</string>
-    <string name="anime_format_tv_short">TV Short</string>
+    <!-- Anime format option for a short-form television series. -->
+    <string name="anime_format_tv_short">Krótki serial TV</string>
     <string name="anime_format_movie">Film</string>
-    <string name="anime_format_special">Special</string>
+    <!-- Anime format option for a special release. -->
+    <string name="anime_format_special">Odcinek specjalny</string>
     <string name="anime_format_ova">OVA</string>
     <string name="anime_format_ona">ONA</string>
     <string name="anime_format_music">Muzyka</string>
 
     <string name="manga_format_all">Wszystko</string>
     <string name="manga_format_manga">Manga</string>
-    <string name="manga_format_novel">Novelka</string>
-    <string name="manga_format_oneshot">One Shot</string>
+    <!-- Manga format option for a prose novel. -->
+    <string name="manga_format_novel">Powieść</string>
+    <!-- Manga format option for a standalone story told in one chapter. -->
+    <string name="manga_format_oneshot">Jednorozdziałowa</string>
 
     <string name="media_list_status_current">Bieżące</string>
     <string name="media_list_status_planning">Planowane</string>
@@ -130,11 +154,17 @@
     <string name="on_list_not_on_list_only">Not on list only</string>
     <string name="on_list_on_list_only">On list only</string>
 
-    <string name="pref_selected_list_view_style_title_default">Default</string>
-    <string name="pref_selected_list_view_style_title_compact_single">Compact (single column)</string>
-    <string name="pref_selected_list_view_style_title_compact_double">Compact (double column)</string>
+    <!-- Appearance option for the standard media-list presentation. -->
+    <string name="pref_selected_list_view_style_title_default">Domyślny</string>
+    <!-- Appearance option for a compact media list with one column. -->
+    <string name="pref_selected_list_view_style_title_compact_single">Kompaktowy (jedna kolumna)</string>
+    <!-- Appearance option for a compact media list with two columns. -->
+    <string name="pref_selected_list_view_style_title_compact_double">Kompaktowy (dwie kolumny)</string>
 
-    <string name="pref_selected_theme_title_light">Light</string>
-    <string name="pref_selected_theme_title_dark">Dark</string>
-    <string name="pref_selected_theme_title_black">Black</string>
+    <!-- Appearance option for the light application theme. -->
+    <string name="pref_selected_theme_title_light">Jasny</string>
+    <!-- Appearance option for the dark application theme. -->
+    <string name="pref_selected_theme_title_dark">Ciemny</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 </resources>

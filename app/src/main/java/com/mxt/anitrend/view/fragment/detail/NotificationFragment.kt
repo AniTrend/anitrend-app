@@ -8,31 +8,30 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.detail.NotificationListAdapter
-import com.mxt.anitrend.base.custom.async.ThreadPool
 import com.mxt.anitrend.base.custom.fragment.FragmentBaseList
-import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.mapper.toPageInfo
 import com.mxt.anitrend.domain.model.NotificationItemUiModel
 import com.mxt.anitrend.domain.model.NotificationPageResult
 import com.mxt.anitrend.domain.model.NotificationRecord
 import com.mxt.anitrend.domain.model.commentActivityId
-import com.mxt.anitrend.domain.model.toNotificationItemUiModel
-import com.mxt.anitrend.model.entity.base.NotificationHistory
-import com.mxt.anitrend.model.entity.base.NotificationHistory_
 import com.mxt.anitrend.navigation.extension.navigateToComment
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.extension.navigateToProfile
 import com.mxt.anitrend.navigation.model.CommentScreenParam
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.media.ManualGridAppendGate
+import com.mxt.anitrend.ui.notification.NotificationList
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.viewmodel.NotificationViewModel
@@ -44,63 +43,64 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
  * Created by max on 2017/12/06.
  * NotificationFragment
  *
- * Migrated to the immutable [NotificationItemUiModel] / [NotificationPageResult]
- * lane. The fragment remains on the legacy [FragmentBaseList] shell for the list
- * layout, swipe-to-refresh, and pagination scaffolding; it supplies read state
- * from the ObjectBox `NotificationHistory` box and renders through the
- * [NotificationListAdapter]. Do not migrate back to the mutable
- * `Notification` entity lane.
+ * The ViewModel owns immutable paging snapshots and notification read-state
+ * projection. The fragment renders those rows and forwards actions to the owner;
+ * it does not access ObjectBox or update cached user data directly.
  */
 
 class NotificationFragment : FragmentBaseList<NotificationItemUiModel, NotificationPageResult>() {
 
     private val settings: Settings by inject()
-    private val databaseHelper by inject<DatabaseHelper>()
 
     private val notificationViewModel: NotificationViewModel by viewModel()
 
-    private lateinit var notificationAdapter: NotificationListAdapter
+    private val items = mutableStateOf(emptyList<NotificationItemUiModel>())
+    private val notificationListState = LazyGridState()
+    private val appendGate = ManualGridAppendGate()
 
-    /**
-     * Every successfully loaded page projected into immutable UI models. Appends
-     * on pagination, replaced on refresh, and re-projected whenever the read
-     * state changes.
-     */
-    private var loadedItems: List<NotificationItemUiModel> = emptyList()
-
-    /**
-     * Override and set presenter, mColumnSize, and fetch argument/s
-     *
-     * @param savedInstanceState
-     */
+    /** Configures the notification menu. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mColumnSize = R.integer.single_list_x1
         isPager = true
         setInflateMenu(R.menu.notification_menu)
-        notificationAdapter =
-            NotificationListAdapter(
-                onItemClick = ::onNotificationClick,
-                onItemLongClick = ::onNotificationLongClick,
-            )
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        listComposeView.setContent {
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                ListSurfaceContent {
+                    NotificationList(
+                        items = items.value,
+                        listState = notificationListState,
+                        onRowClick = ::onNotificationRowClick,
+                        onAvatarClick = ::onNotificationAvatarClick,
+                        onRowLongClick = ::onNotificationLongClick,
+                        onLoadMore = ::onComposeLoadMore,
+                    )
+                }
+            }
+        }
+        swipeRefreshLayout.scrollBoundary = { direction ->
+            if (direction < 0) notificationListState.canScrollBackward else notificationListState.canScrollForward
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 notificationViewModel.state.collect { state ->
                     when (state) {
                         is NotificationViewModel.UiState.Loading -> {
-                            // Loading is handled by swipeRefreshLayout in the base class
+                            applySnapshot(state.snapshot)
+                            state.request?.let { request ->
+                                pageState.currentPage = request.page
+                                pageState.currentOffset = (request.page - 1) * KeyUtil.PAGING_LIMIT
+                                if (request.page > 1) appendGate.onRequestStarted()
+                            }
+                            if (items.value.isEmpty()) showLoading() else showContent()
                         }
-                        is NotificationViewModel.UiState.Success -> {
-                            handleSuccess(state.content)
-                        }
-                        is NotificationViewModel.UiState.Error -> {
-                            showError(state.message)
-                        }
+                        is NotificationViewModel.UiState.Success -> handleSuccess(state)
+                        is NotificationViewModel.UiState.Error -> handleError(state)
                     }
                 }
             }
@@ -113,46 +113,45 @@ class NotificationFragment : FragmentBaseList<NotificationItemUiModel, Notificat
         if (!isMenuDisabled) {
             setHasOptionsMenu(true)
         }
-        showLoading()
-        if (notificationAdapter.itemCount < 1) {
-            onRefresh()
-        } else {
-            updateUI()
+        val state = notificationViewModel.state.value
+        when (state) {
+            is NotificationViewModel.UiState.Loading -> {
+                applySnapshot(state.snapshot)
+                state.request?.let { request ->
+                    pageState.currentPage = request.page
+                    pageState.currentOffset = (request.page - 1) * KeyUtil.PAGING_LIMIT
+                    if (request.page > 1) appendGate.onRequestStarted()
+                }
+                if (items.value.isEmpty()) {
+                    showLoading()
+                    if (state.request == null) onRefresh()
+                } else {
+                    showContent()
+                }
+            }
+            is NotificationViewModel.UiState.Success -> {
+                appendGate.onRequestSucceeded(state.snapshot.lastPageUniqueCount)
+                updateUI()
+            }
+            is NotificationViewModel.UiState.Error -> handleError(state)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (this::notificationAdapter.isInitialized) {
-            refreshReadStates()
-        }
+        notificationViewModel.refreshReadState()
     }
 
     /**
      * Is automatically called in the @onStart Method if overridden in list implementation
      */
     override fun updateUI() {
-        with(databaseHelper) {
-            val historyItems = getBoxStore(NotificationHistory::class.java).count()
-            if (historyItems < 1) {
-                markAllNotificationsAsRead()
-            }
-
-            currentUser?.also {
-                it.unreadNotificationCount = 0
-                currentUser = it
-            }
+        if (swipeRefreshLayout.isRefreshing()) {
+            swipeRefreshLayout.setRefreshing(false)
+        } else if (swipeRefreshLayout.isLoading()) {
+            swipeRefreshLayout.setLoading(false)
         }
-
-        if (notificationAdapter.itemCount > 0) {
-            if (recyclerView.adapter !== notificationAdapter) {
-                recyclerView.adapter = notificationAdapter
-            }
-            if (swipeRefreshLayout.isRefreshing()) {
-                swipeRefreshLayout.setRefreshing(false)
-            } else if (swipeRefreshLayout.isLoading()) {
-                swipeRefreshLayout.setLoading(false)
-            }
+        if (items.value.isNotEmpty()) {
             showContent()
         } else {
             showEmpty(getString(R.string.layout_empty_response))
@@ -168,64 +167,98 @@ class NotificationFragment : FragmentBaseList<NotificationItemUiModel, Notificat
 
     @Deprecated("Deprecated in Java")
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_mark_all -> {
-                if (notificationAdapter.itemCount > 0) {
-                    ThreadPool.execute { markAllNotificationsAsRead() }
-                } else {
-                    context?.also {
-                        NotifyUtil.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT)
-                    }
+        if (item.itemId == R.id.action_mark_all) {
+            if (items.value.isNotEmpty()) {
+                notificationViewModel.markAllAsRead()
+            } else {
+                context?.also {
+                    Toast.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
                 }
-                return true
             }
+            return true
         }
         @Suppress("DEPRECATION")
         return super.onOptionsItemSelected(item)
     }
-
     override fun makeRequest() {
-        notificationViewModel.load(page = mScrollListener.currentPage)
+        val page = pageState.currentPage
+        pageState.currentOffset = (page - 1) * KeyUtil.PAGING_LIMIT
+        if (page > 1) appendGate.onRequestStarted()
+        notificationViewModel.load(page = page, isRefresh = false)
     }
 
-    private fun handleSuccess(value: NotificationPageResult) {
-        value.pageInfo?.let { setPageInfo(it.toPageInfo()) }
-        val readIds = readNotificationIds()
-        val pageItems = value.notifications.mapNotNull { record ->
-            record.toNotificationItemUiModel(isRead = record.id in readIds)
+    override fun onRefresh() {
+        isLimit = false
+        pageState.onRefreshPage()
+        appendGate.onRequestSucceeded(itemsInPage = 1)
+        if (items.value.isEmpty()) showLoading()
+        notificationViewModel.load(page = 1, isRefresh = true)
+    }
+
+    private fun onComposeLoadMore() {
+        val state = notificationViewModel.state.value
+        if (
+            state is NotificationViewModel.UiState.Loading ||
+            state is NotificationViewModel.UiState.Error ||
+            !state.snapshot.hasMore ||
+            !appendGate.canRequestNextPage
+        ) {
+            return
         }
-        loadedItems =
-            if (isPager && !swipeRefreshLayout.isRefreshing() && loadedItems.isNotEmpty()) {
-                loadedItems + pageItems
-            } else {
-                pageItems
-            }
-        mScrollListener.getPageInfo()?.perPage = pageItems.size
-        if (loadedItems.isEmpty()) {
-            notificationAdapter.submitList(emptyList())
+        val page = state.snapshot.nextPage
+        pageState.currentPage = page
+        pageState.currentOffset = (page - 1) * KeyUtil.PAGING_LIMIT
+        appendGate.onRequestStarted()
+        swipeRefreshLayout.setLoading(true)
+        notificationViewModel.load(page = page, isRefresh = false)
+    }
+
+    private fun handleSuccess(state: NotificationViewModel.UiState.Success) {
+        applySnapshot(state.snapshot)
+        appendGate.onRequestSucceeded(state.snapshot.lastPageUniqueCount)
+        if (items.value.isEmpty()) {
             setLimitReached()
             showEmpty(getString(R.string.layout_empty_response))
         } else {
-            // updateUI is deferred to the submit commit callback so the adapter's
-            // itemCount has settled before the content/empty teardown runs.
-            notificationAdapter.submitList(loadedItems) { updateUI() }
+            updateUI()
         }
+    }
+
+    private fun handleError(state: NotificationViewModel.UiState.Error) {
+        applySnapshot(state.snapshot)
+        pageState.currentPage = state.request.page
+        pageState.currentOffset = (state.request.page - 1) * KeyUtil.PAGING_LIMIT
+        if (state.request.page > 1) appendGate.onRequestFailed()
+        showError(state.message)
+    }
+
+    private fun applySnapshot(snapshot: NotificationViewModel.Snapshot) {
+        pageState.setPageInfo(snapshot.pageInfo?.toPageInfo())
+        if (snapshot.lastLoadedPage > 0) {
+            pageState.currentPage = snapshot.lastLoadedPage
+            pageState.currentOffset = (snapshot.lastLoadedPage - 1) * KeyUtil.PAGING_LIMIT
+        }
+        items.value = snapshot.notifications
     }
 
     /** No-op: StateFlow collector above handles the response. */
     override fun onChanged(value: NotificationPageResult?) = Unit
 
-    /** Click and long-click affordances are forwarded through the adapter callbacks. */
-    override fun onItemClick(target: View, data: IndexedValue<NotificationItemUiModel>) = Unit
+    private fun onNotificationRowClick(item: NotificationItemUiModel) {
+        notificationViewModel.markAsRead(item.id)
+        dispatchNotificationTarget(item, avatarClicked = false)
+    }
 
-    override fun onItemLongClick(target: View, data: IndexedValue<NotificationItemUiModel>) = Unit
+    private fun onNotificationAvatarClick(item: NotificationItemUiModel) {
+        notificationViewModel.markAsRead(item.id)
+        dispatchNotificationTarget(item, avatarClicked = true)
+    }
 
-    private fun onNotificationClick(target: View, item: NotificationItemUiModel) {
+    private fun dispatchNotificationTarget(item: NotificationItemUiModel, avatarClicked: Boolean) {
         val host = activity ?: return
         val record = item.record
         val intent: Intent
-        setItemAsRead(item)
-        if (target.id == R.id.notification_img &&
+        if (avatarClicked &&
             !CompatUtil.equals(record.type, KeyUtil.AIRING) &&
             !CompatUtil.equals(record.type, KeyUtil.RELATED_MEDIA_ADDITION) &&
             !CompatUtil.equals(record.type, KeyUtil.MEDIA_DATA_CHANGE) &&
@@ -293,17 +326,17 @@ class NotificationFragment : FragmentBaseList<NotificationItemUiModel, Notificat
         val activityId = record.commentActivityId()
         if (activityId == null) {
             context?.also {
-                NotifyUtil.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
+                Toast.makeText(it, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
             }
             return
         }
         navigateToComment(CommentScreenParam(activityId))
     }
 
-    private fun onNotificationLongClick(target: View, item: NotificationItemUiModel) {
+    private fun onNotificationLongClick(item: NotificationItemUiModel) {
         val record = item.record
         if (CompatUtil.equals(record.type, KeyUtil.AIRING)) {
-            setItemAsRead(item)
+            notificationViewModel.markAsRead(item.id)
             record.media?.also {
                 if (settings.isAuthenticated) {
                     val host = activity ?: return
@@ -313,64 +346,6 @@ class NotificationFragment : FragmentBaseList<NotificationItemUiModel, Notificat
                 }
             }
         }
-    }
-
-    /**
-     * Ran on a background thread to assure we don't skip frames
-     * @see ThreadPool
-     */
-    private fun setItemAsRead(data: NotificationItemUiModel) {
-        ThreadPool.execute {
-            val isNotificationRead = databaseHelper.getBoxStore(NotificationHistory::class.java)
-                .query().equal(NotificationHistory_.id, data.record.id).build().count() != 0L
-            if (!isNotificationRead) {
-                val dismissibleNotifications = loadedItems
-                    .map { item -> item.record }
-                    .filter { item -> item.activityId != null && item.activityId != 0L && item.activityId == data.record.activityId }
-                    .map { item -> NotificationHistory(item.id) }
-
-                if (!CompatUtil.isEmpty(dismissibleNotifications)) {
-                    databaseHelper.getBoxStore(NotificationHistory::class.java)
-                        .put(dismissibleNotifications)
-                } else {
-                    databaseHelper.getBoxStore(NotificationHistory::class.java)
-                        .put(NotificationHistory(data.record.id))
-                }
-                activity?.runOnUiThread { refreshReadStates() }
-            }
-        }
-    }
-
-    /**
-     * Ran on a background thread to assure we don't skip frames
-     * @see ThreadPool
-     */
-    private fun markAllNotificationsAsRead() {
-        val notificationHistories = loadedItems
-            .map { item -> NotificationHistory(item.record.id) }
-
-        databaseHelper.getBoxStore(NotificationHistory::class.java)
-            .put(notificationHistories)
-
-        activity?.runOnUiThread { refreshReadStates() }
-    }
-
-    /**
-     * Reads the current read-state ids from the `NotificationHistory` box.
-     */
-    private fun readNotificationIds(): Set<Long> = databaseHelper.getBoxStore(NotificationHistory::class.java).all.mapTo(mutableSetOf()) { it.id }
-
-    /**
-     * Re-projects the loaded rows with the current read state and re-submits so
-     * the unread indicators stay in sync after marks-as-read and on resume. The
-     * canonical fragment list is updated in place before submitting so it never
-     * diverges from the adapter list.
-     */
-    private fun refreshReadStates() {
-        if (!this::notificationAdapter.isInitialized) return
-        val readIds = readNotificationIds()
-        loadedItems = loadedItems.map { item -> item.copy(isRead = item.id in readIds) }
-        notificationAdapter.submitList(loadedItems)
     }
 
     companion object {

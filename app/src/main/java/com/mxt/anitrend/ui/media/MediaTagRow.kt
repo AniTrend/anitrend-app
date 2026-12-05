@@ -15,9 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
+
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -37,18 +40,25 @@ internal fun MediaTagRow(
     modifier: Modifier = Modifier,
 ) {
     val iconSize = dimensionResource(R.dimen.menu_item_icon_size)
-    val iconSpacing = dimensionResource(R.dimen.xl_margin)
+    val iconSpacing = dimensionResource(R.dimen.mg_margin)
     val rankSpacing = dimensionResource(R.dimen.lg_margin)
     val accentColor = MaterialTheme.colorScheme.primary
     val nameColor =
         if (state.isSpoiler) {
-            colorResource(R.color.colorStateOrange)
+            MaterialTheme.colorScheme.tertiary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }
+    val spoilerLabel = if (state.isSpoiler) {
+        stringResource(R.string.title_bottom_sheet_spoiler)
+    } else {
+        null
+    }
+    val spoilerStateModifier = spoilerLabel?.let { label ->
+        Modifier.semantics { stateDescription = label }
+    } ?: Modifier
     val captionStyle =
-        MaterialTheme.typography.bodySmall.copy(
-            fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
+        MaterialTheme.typography.bodyMedium.copy(
             letterSpacing = 0.sp,
         )
 
@@ -65,7 +75,7 @@ internal fun MediaTagRow(
         Spacer(modifier = Modifier.width(iconSpacing))
         Text(
             text = state.name,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(spoilerStateModifier),
             style = captionStyle,
             color = nameColor,
             maxLines = 1,

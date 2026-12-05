@@ -3,12 +3,10 @@
 package com.mxt.anitrend.widget
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,14 +24,17 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.detail.ImagePreviewAdapter
-import com.mxt.anitrend.base.custom.view.widget.StatusContentWidget
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.media.FeedSlideRow
+import com.mxt.anitrend.ui.media.FeedAttachment
+import com.mxt.anitrend.ui.media.FeedAttachmentCarousel
+import androidx.compose.ui.test.swipeRight
 import com.mxt.anitrend.util.markdown.RegexUtil
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -50,27 +51,17 @@ class FeedSlideComposeTest {
             val hostActivity = requireNotNull(activity)
             val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
             val expectedCenterColor = resourceCenterPixel(hostActivity)
-            lateinit var statusWidget: StatusContentWidget
-            lateinit var recyclerView: RecyclerView
-            runOnUiThread {
-                statusWidget = StatusContentWidget(hostActivity)
-                val margin = hostActivity.resources.getDimensionPixelSize(R.dimen.lg_margin)
-                hostActivity.setContentView(
-                    FrameLayout(hostActivity).apply {
-                        addView(
-                            statusWidget,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { setMargins(margin, margin, margin, margin) },
-                        )
-                    },
-                )
-                recyclerView = statusWidget.findViewById(R.id.widget_status_recycler)
-                statusWidget.setTextData(RegexUtil.createImageStandard(imageUrl))
-            }
-            waitUntil("feed slide holder binds", 5_000L) {
-                recyclerView.findViewHolderForAdapterPosition(0) != null
+            var selected: String? = null
+            hostActivity.installComposeContent {
+                AniTrendTheme {
+                    FeedSlideRow(
+                        imageUrl = imageUrl,
+                        centerCrop = false,
+                        showPlayback = false,
+                        roundedCorners = true,
+                        onClick = { selected = imageUrl },
+                    )
+                }
             }
             waitUntil("local feed image pixels are visible", 5_000L) {
                 val images =
@@ -87,13 +78,8 @@ class FeedSlideComposeTest {
             onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed().assertHasClickAction()
             onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true).assertIsDisplayed()
             assertEquals(0, onAllNodesWithTag(FEED_SLIDE_PLAY_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
-            var transitionName: String? = null
-            runOnUiThread {
-                transitionName =
-                    requireNotNull(recyclerView.findViewHolderForAdapterPosition(0)?.itemView as? ComposeView)
-                        .transitionName
-            }
-            assertEquals(imageUrl, transitionName)
+            onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).performClick()
+            assertEquals(imageUrl, selected)
         }
     }
 
@@ -126,54 +112,6 @@ class FeedSlideComposeTest {
 
             onNodeWithTag(FEED_SLIDE_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed().assertHasClickAction()
             onNodeWithTag(FEED_SLIDE_PLAY_TAG, useUnmergedTree = true).assertIsDisplayed()
-        }
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun imageSlideUsesWideImageHeightFormula() {
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
-            lateinit var statusWidget: StatusContentWidget
-            lateinit var recyclerView: RecyclerView
-            runOnUiThread {
-                statusWidget = StatusContentWidget(hostActivity)
-                val margin = hostActivity.resources.getDimensionPixelSize(R.dimen.lg_margin)
-                hostActivity.setContentView(
-                    FrameLayout(hostActivity).apply {
-                        addView(
-                            statusWidget,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { setMargins(margin, margin, margin, margin) },
-                        )
-                    },
-                )
-                recyclerView = statusWidget.findViewById(R.id.widget_status_recycler)
-                statusWidget.setTextData(RegexUtil.createImageStandard(imageUrl))
-            }
-            waitUntil("feed image row attaches", 5_000L) {
-                recyclerView.findViewHolderForAdapterPosition(0)?.itemView?.isShown == true &&
-                    onAllNodesWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-                        .fetchSemanticsNodes()
-                        .size == 1
-            }
-            waitForIdle()
-
-            val expectedHeight = wideImageHeightPixels(hostActivity)
-            val imageHeight =
-                onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .boundsInRoot
-                    .height
-            assertEquals(expectedHeight.toFloat(), imageHeight, 1f)
-            var rowHeight = 0
-            runOnUiThread {
-                rowHeight = requireNotNull(recyclerView.findViewHolderForAdapterPosition(0)).itemView.height
-            }
-            assertEquals("Feed row retains the legacy wide-image sizing formula", expectedHeight, rowHeight)
         }
     }
 
@@ -274,61 +212,32 @@ class FeedSlideComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun reusedPreviewHostClearsTransitionNameForBlankImage() {
+    fun swipingTheAttachmentPagerUpdatesTheIndicatorAndOpensTheSelectedImage() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
             val hostActivity = requireNotNull(activity)
-            val imageUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
-            val expectedCenterColor = resourceCenterPixel(hostActivity)
-            lateinit var recyclerView: RecyclerView
-            lateinit var adapter: ImagePreviewAdapter
-            runOnUiThread {
-                adapter =
-                    ImagePreviewAdapter(listOf(RegexUtil.KEY_IMG), hostActivity).apply {
-                        onItemsInserted(listOf(imageUrl))
-                    }
-                recyclerView =
-                    RecyclerView(hostActivity).apply {
-                        layoutManager = LinearLayoutManager(hostActivity, LinearLayoutManager.HORIZONTAL, false)
-                        itemAnimator = null
-                        this.adapter = adapter
-                    }
-                hostActivity.setContentView(recyclerView)
-            }
-            waitUntil("image preview host receives its shared transition name", 5_000L) {
-                val host = recyclerView.findViewHolderForAdapterPosition(0)?.itemView as? ComposeView
-                host?.transitionName == imageUrl
-            }
-            val originalHost = requireNotNull(recyclerView.findViewHolderForAdapterPosition(0)?.itemView as? ComposeView)
-            val imageContent = onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-            waitUntil("local image is visible before blank rebind", 5_000L) {
-                onAllNodesWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size == 1 &&
-                    isColorNear(imageCenterPixel(imageContent), expectedCenterColor)
-            }
-            val originalPixels = imageContent.captureToImage().asAndroidBitmap()
-            try {
-                runOnUiThread { adapter.onItemChanged("", 0) }
-                waitUntil("reused image preview host clears its transition name", 5_000L) {
-                    val host = recyclerView.findViewHolderForAdapterPosition(0)?.itemView as? ComposeView
-                    host === originalHost && host.transitionName == null
-                }
-                waitForIdle()
-                val blankImage = onNodeWithTag(FEED_SLIDE_IMAGE_CONTENT_TAG, useUnmergedTree = true)
-                blankImage.assertIsDisplayed()
-                val blankPixels = blankImage.captureToImage().asAndroidBitmap()
-                try {
-                    assertTrue("blank image binding removes the previous local pixels", !originalPixels.sameAs(blankPixels))
-                    assertTrue("blank image binding leaves a uniform surface", blankPixels.isUniformColor())
-                    assertEquals(
-                        wideImageHeightPixels(hostActivity).toFloat(),
-                        blankImage.fetchSemanticsNode().boundsInRoot.height,
-                        1f,
+            val firstUrl = "android.resource://${hostActivity.packageName}/${R.drawable.reg_bg}"
+            val secondUrl = "android.resource://${hostActivity.packageName}/${R.drawable.empty_icon}"
+            var selected: String? = null
+            var selectedPage = 0
+            hostActivity.installComposeContent {
+                AniTrendTheme {
+                    FeedAttachmentCarousel(
+                        attachments = listOf(firstUrl, secondUrl).map { FeedAttachment.from(RegexUtil.KEY_IMG, it) },
+                        onOpen = { selected = it.url },
+                        onPageChanged = { selectedPage = it },
                     )
-                } finally {
-                    blankPixels.recycle()
                 }
-            } finally {
-                originalPixels.recycle()
             }
+            waitForIdle()
+            val pager = onNodeWithTag("feed-attachment-pager", useUnmergedTree = true)
+            pager.performTouchInput { click(center) }
+            assertEquals(firstUrl, selected)
+            val rtl = hostActivity.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+            pager.performTouchInput { if (rtl) swipeRight() else swipeLeft() }
+            waitForIdle()
+            pager.performTouchInput { click(center) }
+            assertEquals(secondUrl, selected)
+            assertEquals(1, selectedPage)
         }
     }
 
@@ -348,22 +257,6 @@ class FeedSlideComposeTest {
         } finally {
             bitmap.recycle()
         }
-    }
-
-    private fun Bitmap.isUniformColor(): Boolean {
-        val firstPixel = getPixel(0, 0)
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                if (getPixel(x, y) != firstPixel) return false
-            }
-        }
-        return true
-    }
-
-    private fun wideImageHeightPixels(context: Context): Int {
-        val maximumHeight = context.resources.getDimensionPixelSize(R.dimen.app_bar_height)
-        val defaultMargin = context.resources.getDimensionPixelSize(R.dimen.sm_margin)
-        return ((maximumHeight - defaultMargin) * 0.95f).toInt()
     }
 
     private fun isColorNear(

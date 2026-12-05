@@ -21,13 +21,14 @@ internal fun GroupTitleRow(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val captionStyle = mediaCaptionTextStyle()
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val countStyle = MaterialTheme.typography.bodyMedium
 
     Box(modifier = modifier.fillMaxWidth()) {
         Text(
             text = title,
             modifier = Modifier.align(Alignment.CenterStart),
-            style = captionStyle,
+            style = titleStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -37,7 +38,7 @@ internal fun GroupTitleRow(
             Text(
                 text = count.toString(),
                 modifier = Modifier.align(Alignment.CenterEnd),
-                style = captionStyle,
+                style = countStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,

@@ -1,40 +1,81 @@
 package com.mxt.anitrend.view.fragment.list
 
+import android.content.Intent
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
+import android.net.Uri
 import android.os.Bundle
 import android.os.Parcelable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import com.mxt.anitrend.BuildConfig
+import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.index.EpisodeAdapter
-import com.mxt.anitrend.base.custom.fragment.FragmentChannelBase
-import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.base.custom.fragment.FragmentBase
+import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
+import com.mxt.anitrend.databinding.FragmentListBinding
+import com.mxt.anitrend.extension.parcelableArrayList
 import com.mxt.anitrend.model.entity.anilist.ExternalLink
+import com.mxt.anitrend.model.entity.crunchy.Episode
 import com.mxt.anitrend.navigation.model.MediaScreenParam
-import com.mxt.anitrend.repository.CrunchyrollRepository
-import com.mxt.anitrend.repository.MediaRepository
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.episode.EpisodeList
+import com.mxt.anitrend.ui.episode.EpisodeRowUiState
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
+import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.util.DialogUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.collection.EpisodeUtil
+
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
+import com.mxt.anitrend.viewmodel.WatchListViewModel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-import timber.log.Timber
+import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
  * Created by max on 2017/11/03.
  * WatchListFragment for anime types
  */
 class WatchListFragment :
-    FragmentChannelBase(),
-    KoinComponent {
-    private val mediaRepository: MediaRepository by inject()
-    private val crunchyrollRepository: CrunchyrollRepository by inject()
+    FragmentBase<Episode, WatchListViewModel.UiState>(),
+    CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
+    private val watchListViewModel: WatchListViewModel by viewModel()
+    private val settings: Settings by inject()
 
-    private var mediaId: Long = 0
-
-    @KeyUtil.MediaType
-    private var mediaType: String? = null
+    private var viewBinding: FragmentListBinding? = null
+    private var composeView: ComposeView? = null
+    private val episodes = mutableStateOf(emptyList<EpisodeRowUiState>())
+    private val episodeListState = LazyGridState()
+    private sealed interface SurfaceState {
+        data object Loading : SurfaceState
+        data object Content : SurfaceState
+        data class Empty(val message: String) : SurfaceState
+        data class Error(val message: String) : SurfaceState
+    }
+    private val surfaceState = mutableStateOf<SurfaceState>(SurfaceState.Loading)
+    private val inlineError = mutableStateOf<String?>(null)
 
     companion object {
         const val ARG_FEED_ROUTE = "navigation_watch_feed"
@@ -43,7 +84,7 @@ class WatchListFragment :
         fun newInstance(
             params: Bundle,
             popular: Boolean,
-        ): FragmentChannelBase {
+        ): WatchListFragment {
             val args =
                 Bundle(params).apply {
                     putBoolean(KeyUtil.arg_popular, popular)
@@ -57,7 +98,7 @@ class WatchListFragment :
         fun newInstance(
             externalLinks: List<ExternalLink>,
             popular: Boolean,
-        ): FragmentChannelBase {
+        ): WatchListFragment {
             val args =
                 Bundle().apply {
                     putParcelableArrayList(
@@ -72,10 +113,9 @@ class WatchListFragment :
         }
 
         /**
-         * Documented legacy channel: the airing pager host (MainActivity) writes no
-         * typed media parameter, so the media identity stays on the legacy arg_id /
-         * arg_mediaType extras. Reads mirror the pre-refactor getters exactly
-         * (absent resolves to id 0 / null type).
+         * The airing feed route has no media parameter and resolves to id 0 /
+         * null type. Media-specific producers retain arg_id / arg_mediaType for
+         * this compatibility reader.
          */
         fun fromBundle(bundle: Bundle?): MediaScreenParam? = resolve(
             legacyId = bundle?.getLong(KeyUtil.arg_id) ?: 0L,
@@ -88,79 +128,243 @@ class WatchListFragment :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val ctx = requireContext()
-        if (arguments?.getBoolean(ARG_FEED_ROUTE) == true) {
-            targetLink = BuildConfig.FEEDS_LINK
+        observeAdultContentChanges(::onRefresh)
+        val args = arguments
+        val mediaIdentity = fromBundle(args)
+        watchListViewModel.configure(
+            mediaId = mediaIdentity?.mediaId ?: 0L,
+            mediaType = mediaIdentity?.mediaType,
+            isPopular = args?.getBoolean(KeyUtil.arg_popular) ?: false,
+            isFeedRoute = args?.getBoolean(ARG_FEED_ROUTE) == true,
+            externalLinks = args?.parcelableArrayList(KeyUtil.arg_list_model),
+        )
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        val binding = FragmentListBinding.inflate(inflater, container, false)
+        viewBinding = binding
+        binding.refreshLayout.setOnRefreshAndLoadListener(this)
+        // RSS episodes have no paginated endpoint; only pull-to-refresh is supported.
+        binding.refreshLayout.setPermitLoad(false)
+        activity?.let { CompatUtil.configureSwipeRefreshLayout(binding.refreshLayout, it) }
+        return binding.root
+    }
+
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
+        super.onViewCreated(view, savedInstanceState)
+        val host = requireNotNull(viewBinding).container.apply {
+            // Preserve the legacy series-image action target for the row dialog.
+            id = R.id.series_image
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Box(Modifier.fillMaxSize()) {
+                        when (val state = surfaceState.value) {
+                            SurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
+                            SurfaceState.Content -> {
+                                val error = inlineError.value
+                                if (error == null) {
+                                    EpisodeList(
+                                        items = episodes.value,
+                                        listState = episodeListState,
+                                        onEpisodeClick = ::dispatchEpisodeClick,
+                                        onEpisodeLongClick = {},
+                                    )
+                                } else {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Box(Modifier.weight(1f)) {
+                                            EpisodeList(
+                                                items = episodes.value,
+                                                listState = episodeListState,
+                                                onEpisodeClick = ::dispatchEpisodeClick,
+                                                onEpisodeLongClick = {},
+                                            )
+                                        }
+                                        InlineRetrySnackbar(
+                                            message = error,
+                                            onRetry = ::retryFailedRequest,
+                                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            is SurfaceState.Empty ->
+                                EmptyState(
+                                    title = state.message,
+                                    actionLabel = stringResource(R.string.try_again),
+                                    onAction = ::retryFailedRequest,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            is SurfaceState.Error ->
+                                ErrorState(
+                                    message = state.message,
+                                    onRetry = ::retryFailedRequest,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                        }
+                    }
+                }
+            }
         }
-        // Documented legacy channel: see fromBundle. The popular flag and the
-        // external-links list stay on the legacy channel (read by FragmentChannelBase)
-        // because they are presentation/data state, not destination identity.
-        fromBundle(arguments)?.let { args ->
-            mediaId = args.mediaId
-            mediaType = args.mediaType
+        composeView = host
+        val refreshLayout = requireNotNull(viewBinding).refreshLayout
+        refreshLayout.scrollBoundary = { direction ->
+            if (direction < 0) episodeListState.canScrollBackward else episodeListState.canScrollForward
         }
-        mAdapter = EpisodeAdapter(ctx)
-        mAdapter?.setClickListener(clickListener)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                watchListViewModel.state.collect { state -> onChanged(state) }
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        viewBinding?.apply {
+            refreshLayout.scrollBoundary = null
+            container.disposeComposition()
+        }
+        super.onDestroyView()
+        composeView = null
+        viewBinding = null
+    }
+
+    private fun dispatchEpisodeClick(index: Int) {
+        val host = context ?: return
+        if (composeView?.id != R.id.series_image) return
+        val episode = watchListViewModel.episodeActionAt(index) ?: return
+        DialogUtil.createMessage(
+            context = host,
+            title = episode.title,
+            content = episode.description + "<br/><br/>" + (episode.copyright ?: ""),
+            markwon = createRouteMarkwon(host),
+            positive = R.string.Watch,
+            negative = R.string.Dismiss,
+            neutral = R.string.action_search,
+            onPositive = {
+                if (episode.link != null) {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(episode.link))
+                    startActivity(intent)
+                } else {
+                    Toast.makeText(host, R.string.text_premium_show, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onNegative = {},
+            onNeutral = {},
+        )
+    }
+
+    override fun onChanged(value: WatchListViewModel.UiState?) {
+        when (value) {
+            null, is WatchListViewModel.UiState.Loading -> {
+                if (!watchListViewModel.hasContent()) {
+                    episodes.value = emptyList()
+                    showLoading()
+                }
+            }
+            is WatchListViewModel.UiState.Content -> {
+                episodes.value = value.rows
+                clearProgressIndicators()
+                if (value.rows.isNotEmpty()) {
+                    showContent()
+                } else {
+                    showEmpty(getString(R.string.layout_empty_response))
+                }
+            }
+            is WatchListViewModel.UiState.Empty -> {
+                val message =
+                    when (value.reason) {
+                        WatchListViewModel.EmptyReason.NO_EPISODES -> getString(R.string.layout_empty_response)
+                        WatchListViewModel.EmptyReason.MISSING_EPISODE_LINKS -> getString(R.string.waring_missing_episode_links)
+                    }
+                showEmpty(message)
+            }
+            is WatchListViewModel.UiState.Error -> showError(value.message ?: getString(R.string.layout_empty_response))
+        }
+    }
+
+    /** The ViewModel's source RSS snapshot, not its filtered projection, owns content-on-return. */
+    private fun hasContent(): Boolean = watchListViewModel.hasContent()
+
+    /** Called by the toolbar filter bridge; query state and row projection live in the ViewModel. */
+    fun applySearchQuery(searchQuery: String?) {
+        watchListViewModel.onSearchQueryChanged(searchQuery)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (hasContent()) {
+            watchListViewModel.restoreContent()
+            updateUI()
+        } else {
+            showLoading()
+            makeRequest()
+        }
     }
 
     override fun updateUI() {
-        injectAdapter()
+        onChanged(watchListViewModel.state.value)
     }
 
     override fun makeRequest() {
-        if (externalLinks != null) {
-            val feed = targetLink != null && targetLink?.startsWith(BuildConfig.FEEDS_LINK) == true
-            val link = targetLink
-            if (link == null) {
-                showEmpty(getString(R.string.waring_missing_episode_links))
-                return
-            }
-            viewLifecycleOwner.lifecycleScope.launch {
-                val result = when {
-                    feed && isPopular -> crunchyrollRepository.getPopularFeed()
-                    feed -> crunchyrollRepository.getLatestFeed()
-                    else -> crunchyrollRepository.getRss(link)
-                }
-                result
-                    .onSuccess { rss ->
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            onChanged(rss)
-                        }
-                    }
-                    .onFailure { throwable ->
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            Timber.e(throwable)
-                            showEmpty(throwable.message ?: getString(R.string.layout_empty_response))
-                        }
-                    }
-            }
+        watchListViewModel.refresh()
+    }
+
+    override fun onRefresh() {
+        inlineError.value = null
+        showLoading()
+        watchListViewModel.refresh()
+    }
+
+    // The custom container requires this callback, but bottom-loading is disabled for RSS.
+    override fun onLoad() = Unit
+
+    override fun showError(error: String) {
+        super.showError(error)
+        clearProgressIndicators()
+        if (episodes.value.isEmpty()) {
+            surfaceState.value = SurfaceState.Error(error)
         } else {
-            viewLifecycleOwner.lifecycleScope.launch {
-                val isAdult = if (presenter.settings.displayAdultContent) null else false
-                val mediaType = mediaType?.let { MediaType.valueOf(it) }
-                mediaRepository.getMediaEpisodes(id = mediaId, type = mediaType, isAdult = isAdult)
-                    .onSuccess { connectionContainer ->
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            if (!connectionContainer.isEmpty) {
-                                externalLinks = connectionContainer.connection
-                                val links = externalLinks
-                                if ((mAdapter?.itemCount ?: 0) < 1 && links != null) {
-                                    targetLink = EpisodeUtil.episodeSupport(links)
-                                }
-                                if (targetLink == null) {
-                                    showEmpty(getString(R.string.waring_missing_episode_links))
-                                } else {
-                                    makeRequest()
-                                }
-                            }
-                        }
-                    }
-                    .onFailure { throwable ->
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            Timber.w(throwable)
-                        }
-                    }
-            }
+            surfaceState.value = SurfaceState.Content
+            inlineError.value = error
+        }
+    }
+
+    override fun showEmpty(message: String) {
+        super.showEmpty(message)
+        clearProgressIndicators()
+        inlineError.value = null
+        surfaceState.value = SurfaceState.Empty(message)
+    }
+
+    private fun showLoading() {
+        if (episodes.value.isEmpty()) {
+            inlineError.value = null
+            surfaceState.value = SurfaceState.Loading
+        }
+    }
+
+    private fun showContent() {
+        inlineError.value = null
+        surfaceState.value = SurfaceState.Content
+    }
+
+    private fun retryFailedRequest() {
+        inlineError.value = null
+        onRefresh()
+    }
+    private fun clearProgressIndicators() {
+        val refreshLayout = viewBinding?.refreshLayout ?: return
+        if (refreshLayout.isRefreshing()) {
+            refreshLayout.setRefreshing(false)
+        } else if (refreshLayout.isLoading()) {
+            refreshLayout.setLoading(false)
         }
     }
 }

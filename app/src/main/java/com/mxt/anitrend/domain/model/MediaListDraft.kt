@@ -4,7 +4,6 @@ import com.mxt.anitrend.graphql.generated.FuzzyDateInput
 import com.mxt.anitrend.graphql.generated.MediaListStatus
 import com.mxt.anitrend.model.entity.anilist.MediaList
 import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
-import com.mxt.anitrend.model.entity.base.MediaBase
 
 data class MediaListDraft(
     val status: String?,
@@ -40,41 +39,12 @@ fun MediaList.toDraft(): MediaListDraft = MediaListDraft(
     completedAt = completedAt?.copyOf(),
 )
 
-fun MediaList.copyForEditing(mediaBase: MediaBase): MediaList = MediaList().apply {
-    id = this@copyForEditing.id
-    mediaId = this@copyForEditing.mediaId.takeIf { it > 0 } ?: mediaBase.id
-    status = this@copyForEditing.status
-    score = this@copyForEditing.score
-    scoreRaw = this@copyForEditing.scoreRaw
-    progress = this@copyForEditing.progress
-    progressVolumes = this@copyForEditing.progressVolumes
-    repeat = this@copyForEditing.repeat
-    priority = this@copyForEditing.priority
-    notes = this@copyForEditing.notes
-    isHidden = this@copyForEditing.isHidden
-    isHiddenFromStatusLists = this@copyForEditing.isHiddenFromStatusLists
-    advancedScores = this@copyForEditing.advancedScores?.toMap()
-    customLists = this@copyForEditing.customLists?.toList()
-    startedAt = this@copyForEditing.startedAt?.copyOf()
-    completedAt = this@copyForEditing.completedAt?.copyOf()
-    updatedAt = this@copyForEditing.updatedAt
-    createdAt = this@copyForEditing.createdAt
-    media = this@copyForEditing.media.takeIf { it.id > 0 } ?: mediaBase
-}
-
-fun createEditableMediaList(
-    source: MediaList?,
-    mediaBase: MediaBase,
-): MediaList = source?.copyForEditing(mediaBase) ?: MediaList().apply {
-    mediaId = mediaBase.id
-    media = mediaBase
-}
-
 fun MediaListDraft.toSaveMediaListEntryCommand(
-    committedModel: MediaList,
+    mediaId: Long,
+    entryId: Long?,
 ): SaveMediaListEntryCommand = SaveMediaListEntryCommand(
-    id = committedModel.id.takeIf { it > 0 }?.toInt(),
-    mediaId = committedModel.mediaId.takeIf { it > 0 } ?: committedModel.media.id.takeIf { it > 0 },
+    id = entryId?.takeIf { it > 0 }?.toInt(),
+    mediaId = mediaId.takeIf { it > 0 },
     status = status?.toMediaListStatus(),
     score = score.toDouble(),
     scoreRaw = scoreRaw,
@@ -84,7 +54,7 @@ fun MediaListDraft.toSaveMediaListEntryCommand(
     priority = priority,
     isPrivate = isHidden,
     hiddenFromStatusLists = isHiddenFromStatusLists,
-    customLists = customLists.orEmpty(),
+    customLists = customLists,
     advancedScores = advancedScores?.values?.map { it.toDouble() },
     notes = notes,
     startedAt = startedAt?.toInput(),

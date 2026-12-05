@@ -4,13 +4,19 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.StaggeredGridLayoutManager
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import com.mxt.anitrend.R
 import com.mxt.anitrend.databinding.FragmentListBinding
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.view.SingleChoiceFilterChips
+import org.koin.android.ext.android.inject
 
 /** Unified root-host destination for the former anime and manga browse-review pager. */
 class ReviewBrowseFragment : BrowseReviewFragment() {
@@ -22,15 +28,15 @@ class ReviewBrowseFragment : BrowseReviewFragment() {
         MANGA(R.string.manga, KeyUtil.MANGA),
     }
 
-    private lateinit var sectionSelector: ChipGroup
-    private var section = Section.ANIME
+    private lateinit var sectionChips: ComposeView
+    private var section by mutableStateOf(Section.ANIME)
 
     /** Saved-state helpers for the review section selector. */
     companion object {
         private const val STATE_SECTION = "review_browse_section"
-
-        internal fun resolveSection(raw: String?): String = raw ?: Section.ANIME.name
     }
+
+    private val routeSettings: Settings by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         section = savedInstanceState?.getString(STATE_SECTION)
@@ -46,21 +52,10 @@ class ReviewBrowseFragment : BrowseReviewFragment() {
         savedInstanceState: Bundle?,
     ): View {
         val root = inflater.inflate(R.layout.fragment_review, container, false)
-        sectionSelector = root.findViewById(R.id.review_section_selector)
+        sectionChips = root.findViewById(R.id.review_section_chips)
         val listContainer = root.findViewById<ViewGroup>(R.id.review_list_container)
         val binding = FragmentListBinding.inflate(inflater, listContainer, true)
-        swipeRefreshLayout = binding.refreshLayout
-        recyclerView = binding.recyclerView
-        stateLayout = binding.stateLayout
-        recyclerView.setHasFixedSize(true)
-        recyclerView.isNestedScrollingEnabled = true
-        mLayoutManager = StaggeredGridLayoutManager(
-            resources.getInteger(mColumnSize),
-            StaggeredGridLayoutManager.VERTICAL,
-        )
-        recyclerView.layoutManager = mLayoutManager
-        swipeRefreshLayout.setOnRefreshAndLoadListener(this)
-        activity?.let { CompatUtil.configureSwipeRefreshLayout(swipeRefreshLayout, it) }
+        setupListHost(binding)
         buildSectionSelector()
         return root
     }
@@ -71,16 +66,19 @@ class ReviewBrowseFragment : BrowseReviewFragment() {
     }
 
     private fun buildSectionSelector() {
-        Section.values().forEach { value ->
-            val chip = Chip(requireContext()).apply {
-                id = View.generateViewId()
-                text = getString(value.title)
-                isCheckable = true
-                setOnClickListener { selectSection(value) }
+        sectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = routeSettings.theme) {
+                    SingleChoiceFilterChips(
+                        options = Section.entries,
+                        selected = section,
+                        label = { stringResource(it.title) },
+                        onSelected = ::selectSection,
+                    )
+                }
             }
-            sectionSelector.addView(chip)
         }
-        sectionSelector.check(sectionSelector.getChildAt(section.ordinal).id)
     }
 
     private fun selectSection(value: Section) {
@@ -88,10 +86,9 @@ class ReviewBrowseFragment : BrowseReviewFragment() {
         section = value
         mediaType = value.mediaType
         arguments = Bundle().apply { putString(KeyUtil.arg_mediaType, value.mediaType) }
-        reviewAdapter?.submitList(emptyList())
-        mScrollListener.onRefreshPage()
-        sectionSelector.check(sectionSelector.getChildAt(value.ordinal).id)
+        clearReviewItems()
+
         showLoading()
-        makeRequest()
+        onRefresh()
     }
 }

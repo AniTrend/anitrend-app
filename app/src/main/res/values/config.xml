@@ -7,4 +7,7 @@
 
     <integer name="single_list_x1">1</integer>
     <integer name="grid_emoji_x3">3</integer>
+
+    <!-- Preserve pre-R adjustment; API 30+ delegates IME space to Compose in values-v30. -->
+    <integer name="main_window_soft_input_mode">0</integer>
 </resources>

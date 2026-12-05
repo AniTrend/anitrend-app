@@ -129,13 +129,13 @@ private fun SettingsToggleRowPreview() {
 )
 @Composable
 private fun SettingsToggleRowDisabledPreview() {
-    AniTrendTheme {
+    AniTrendTheme(theme = "dark") {
         SettingsToggleRow(
-            title = "Notification workaround",
-            summary = "Enable only if notifications are missing",
+            title = "New message notifications",
+            summary = "Notifications are turned off",
             checked = false,
             enabled = false,
-            contentDescription = "Notification workaround, Off",
+            contentDescription = "New message notifications, Off",
             onCheckedChange = {},
         )
     }

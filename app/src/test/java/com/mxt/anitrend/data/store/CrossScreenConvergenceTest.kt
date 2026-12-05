@@ -68,11 +68,12 @@ class CrossScreenConvergenceTest {
 
     @Test
     fun `save interactor updates store query for multiple observers`() = runTest(testDispatcher) {
-        val savedEntry = aMediaList(id = 5, mediaId = 101, progress = 9)
+        val savedEntry = aMediaList(id = 5, mediaId = 101, progress = 9, userId = 42L)
 
         store.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 42L,
                 token = 1L,
                 entries = emptyList(),
                 pageInfo = null,

@@ -72,6 +72,12 @@ enum class AccountSettingsField {
     DISPLAY_ADULT_CONTENT,
 }
 
+/** The operation an account settings error row should retry. */
+enum class AccountSettingsRetryAction {
+    REFRESH,
+    SAVE,
+}
+
 /**
  * Immutable form state of the account settings screen.
  *
@@ -101,6 +107,7 @@ data class AccountSettingsUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
+    val retryAction: AccountSettingsRetryAction? = null,
 ) {
 
     /** Fields that differ from the committed server state. */
@@ -161,7 +168,7 @@ internal fun MutableStateFlow<AccountSettingsUiState>.updateDirty(
         val reduced = reduce(current)
         // A no-op selection returns the same instance; keep the state fully
         // unchanged (dirty flags and error message) in that case.
-        if (reduced === current) reduced else reduced.copy(errorMessage = null)
+        if (reduced === current) reduced else reduced.copy(errorMessage = null, retryAction = null)
     }
 }
 
@@ -177,22 +184,29 @@ internal fun MutableStateFlow<AccountSettingsUiState>.updateDirty(
  */
 internal fun MutableStateFlow<AccountSettingsUiState>.beginRefreshIfIdle(): Boolean {
     val previous = getAndUpdate { state ->
-        if (state.isLoading) state else state.copy(isLoading = true, errorMessage = null)
+        if (state.isLoading) {
+            state
+        } else {
+            state.copy(isLoading = true, errorMessage = null, retryAction = null)
+        }
     }
     return !previous.isLoading
 }
 
 /**
- * Builds the sparse `UpdateUser` wire payload containing only the dirty fields.
+ * Builds the sparse `UpdateUser` wire payload, excluding adult content when
+ * the current product flavor does not expose that account setting.
  */
-internal fun AccountSettingsUiState.toSparseUserSettingsUpdate(): UserSettingsUpdate = UserSettingsUpdate(
+internal fun AccountSettingsUiState.toSparseUserSettingsUpdate(
+    adultContentAllowed: Boolean,
+): UserSettingsUpdate = UserSettingsUpdate(
     about = if (AccountSettingsField.ABOUT in dirtyFields) about else null,
     profileColor = if (AccountSettingsField.PROFILE_COLOR in dirtyFields) profileColor else null,
     scoreFormat = if (AccountSettingsField.SCORE_FORMAT in dirtyFields) scoreFormat else null,
     titleLanguage = if (AccountSettingsField.TITLE_LANGUAGE in dirtyFields) titleLanguage else null,
     rowOrder = if (AccountSettingsField.ROW_ORDER in dirtyFields) rowOrder else null,
     airingNotifications = if (AccountSettingsField.AIRING_NOTIFICATIONS in dirtyFields) airingNotifications else null,
-    displayAdultContent = if (AccountSettingsField.DISPLAY_ADULT_CONTENT in dirtyFields) displayAdultContent else null,
+    displayAdultContent = if (adultContentAllowed && AccountSettingsField.DISPLAY_ADULT_CONTENT in dirtyFields) displayAdultContent else null,
 )
 
 /**
@@ -205,7 +219,7 @@ internal fun AccountSettingsUiState.mergeServerRecord(
     record: UserSettingsRecord,
     savedFields: Set<AccountSettingsField>,
 ): AccountSettingsUiState {
-    var next = copy(isSaving = false, errorMessage = null)
+    var next = copy(isSaving = false, errorMessage = null, retryAction = null)
     if (AccountSettingsField.ABOUT in savedFields) {
         next = next.copy(about = record.about.orEmpty(), aboutDirty = false)
     }
