@@ -19,7 +19,7 @@
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/action_share"
+        android:id="@+id/action_share_app"
         android:icon="@drawable/ic_share_grey_600_24dp"
         android:orderInCategory="102"
         android:title="@string/drawer_title_share"

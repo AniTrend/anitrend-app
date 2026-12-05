@@ -369,10 +369,11 @@ class MainActivity : CommonActivity() {
                 navController.navigateToAbout()
                 return true
             }
-            R.id.action_share -> {
-                intent = Intent()
-                intent.action = Intent.ACTION_SEND
-                intent.setDataAndType(getString(R.string.campaign_link).toUri(), "text/plain")
+            R.id.action_share_app -> {
+                intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, getString(R.string.campaign_link))
+                }
                 startActivity(Intent.createChooser(intent, getString(R.string.abc_shareactionprovider_share_with)))
                 return true
             }
