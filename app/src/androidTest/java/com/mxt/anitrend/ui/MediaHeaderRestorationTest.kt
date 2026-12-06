@@ -5,6 +5,8 @@ package com.mxt.anitrend.ui
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,14 +21,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.core.view.children
 import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.appbar.AppBarLayout
 import com.mxt.anitrend.R
+import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
 import com.mxt.anitrend.domain.mediadetail.model.MediaDetailRecord
 import com.mxt.anitrend.domain.mediadetail.model.MediaOverviewRecord
 import com.mxt.anitrend.domain.model.CharacterRecord
@@ -49,6 +56,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -82,7 +90,12 @@ class MediaHeaderRestorationTest {
         exerciseRestoration(Reentry.BACKGROUND_RECREATION)
     }
 
-    private fun exerciseRestoration(reentry: Reentry) {
+    @Test
+    fun terminalCharacterBodyGestureExposesLastRowWithoutBannerDrag() {
+        exerciseRestoration(Reentry.BACK, terminalScroll = true)
+    }
+
+    private fun exerciseRestoration(reentry: Reentry, terminalScroll: Boolean = false) {
         val koin = GlobalContext.get()
         val originalMedia = koin.get<MediaRepository>()
         val originalCharacter = koin.get<CharacterRepository>()
@@ -128,11 +141,61 @@ class MediaHeaderRestorationTest {
                 composeRule.waitUntil("Deterministic Characters are rendered", WAIT_TIMEOUT_MILLIS) {
                     composeRule.onAllNodes(hasText("Header character 1")).fetchSemanticsNodes().isNotEmpty()
                 }
-                scenario.onActivity { activity -> mediaAppBar(activity).setExpanded(false, false) }
-                composeRule.waitForIdle()
                 val grid = hasScrollToIndexAction() and
                     SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
                     !hasTestTag(MAIN_NAV_DRAWER_LIST_TAG)
+                if (terminalScroll) {
+                    composeRule.onNode(grid).performScrollToNode(hasText("Header character 30"))
+                    lateinit var activity: MainActivity
+                    lateinit var refresh: CustomSwipeRefreshLayout
+                    val visible = android.graphics.Rect()
+                    var headerBefore = 0
+                    scenario.onActivity {
+                        activity = it
+                        mediaAppBar(it).setExpanded(true, false)
+                        refresh = it.findViewById<ViewGroup>(R.id.media_section_container)
+                            .children.single { child -> child.isShown }
+                            .findViewById(R.id.refreshLayout)
+                    }
+                    composeRule.waitForIdle()
+                    scenario.onActivity {
+                        headerBefore = mediaAppBar(it).top
+                        assertTrue("The character body has a visible native viewport", refresh.getGlobalVisibleRect(visible))
+                    }
+                    val listTop = composeRule.onNode(grid).fetchSemanticsNode().boundsInWindow.top
+                    val visibleBodyHeight = visible.bottom - listTop
+                    var headerAfter = headerBefore
+                    var nativeLoading = false
+                    try {
+                        composeRule.onNode(grid).performTouchInput {
+                            swipe(
+                                start = Offset(center.x, visibleBodyHeight * 0.9f),
+                                end = Offset(center.x, visibleBodyHeight * 0.1f),
+                                durationMillis = 600,
+                            )
+                        }
+                        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                            headerAfter = mediaAppBar(activity).top
+                            nativeLoading = refresh.isLoading()
+                        }
+                        assertTrue("A body gesture must collapse the expanded header", headerAfter < headerBefore)
+                        assertFalse("The terminal gesture must not start native loading", nativeLoading)
+                        composeRule.waitForIdle()
+                        scenario.onActivity { assertTrue(refresh.getGlobalVisibleRect(visible)) }
+                        val lastRow = composeRule.onNodeWithText("Header character 30").fetchSemanticsNode().boundsInWindow
+                        assertTrue(
+                            "The last character must be wholly within the native viewport: row=$lastRow viewport=$visible",
+                            lastRow.top >= visible.top && lastRow.bottom <= visible.bottom,
+                        )
+                    } finally {
+                        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                            (refresh.parent as? ViewGroup)?.removeView(refresh)
+                        }
+                    }
+                    return@use
+                }
+                scenario.onActivity { activity -> mediaAppBar(activity).setExpanded(false, false) }
+                composeRule.waitForIdle()
                 composeRule.onNode(grid).performScrollToNode(hasText(ANCHOR_TITLE))
                 composeRule.onNodeWithText(ANCHOR_TITLE).assertIsDisplayed()
                 val before = windowAnchor()

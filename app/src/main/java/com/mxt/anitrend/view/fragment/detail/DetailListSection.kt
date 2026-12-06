@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -82,7 +84,7 @@ class DetailListSection(
         }
         composeHost.setContent {
             AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection())) {
                     when (val state = surfaceState.value) {
                         SurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
                         SurfaceState.Content -> {
