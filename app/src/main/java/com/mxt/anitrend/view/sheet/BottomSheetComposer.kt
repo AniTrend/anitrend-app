@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -34,6 +31,7 @@ import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.navigation.model.FeedComposerScreenParam
 import com.mxt.anitrend.ui.composer.ComposerContext
 import com.mxt.anitrend.ui.composer.ComposerError
+import com.mxt.anitrend.ui.composer.DraftDiscardDialog
 import com.mxt.anitrend.ui.composer.MarkdownComposer
 import com.mxt.anitrend.ui.composer.toComposerParam
 import com.mxt.anitrend.ui.composer.giphyMarkup
@@ -149,28 +147,11 @@ class BottomSheetComposer : BottomSheetBase<Unit>() {
                         }
                     }
                     if (discardConfirmation.value) {
-                        AlertDialog(
-                            onDismissRequest = { discardConfirmation.value = false },
-                            title = { Text(stringResource(R.string.title_composer_discard)) },
-                            text = { Text(stringResource(R.string.message_composer_discard)) },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        discardConfirmation.value = false
-                                        dismiss()
-                                    },
-                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Text(stringResource(R.string.action_composer_discard))
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(
-                                    onClick = { discardConfirmation.value = false },
-                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Text(stringResource(R.string.action_composer_keep_editing))
-                                }
+                        DraftDiscardDialog(
+                            onKeepEditing = { discardConfirmation.value = false },
+                            onDiscard = {
+                                discardConfirmation.value = false
+                                dismiss()
                             },
                         )
                     }

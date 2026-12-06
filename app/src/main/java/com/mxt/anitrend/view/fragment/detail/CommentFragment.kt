@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.sizeIn
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -63,6 +62,7 @@ import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.ui.composer.ComposerContext
 import com.mxt.anitrend.ui.composer.ComposerError
+import com.mxt.anitrend.ui.composer.DraftDiscardDialog
 import com.mxt.anitrend.ui.composer.MarkdownComposer
 import com.mxt.anitrend.ui.composer.toTextFieldValue
 import com.mxt.anitrend.ui.composer.updateFrom
@@ -349,20 +349,9 @@ class CommentFragment :
                             sheetScope.launch { modalSheetState.show() }
                         }
                     }
-                    AlertDialog(
-                        onDismissRequest = keepEditing,
-                        title = { Text(stringResource(R.string.title_composer_discard)) },
-                        text = { Text(stringResource(R.string.message_composer_discard)) },
-                        confirmButton = {
-                            TextButton(onClick = ::discardComposerDraft) {
-                                Text(stringResource(R.string.action_composer_discard))
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = keepEditing) {
-                                Text(stringResource(R.string.action_composer_keep_editing))
-                            }
-                        },
+                    DraftDiscardDialog(
+                        onKeepEditing = keepEditing,
+                        onDiscard = ::discardComposerDraft,
                     )
                 }
             }

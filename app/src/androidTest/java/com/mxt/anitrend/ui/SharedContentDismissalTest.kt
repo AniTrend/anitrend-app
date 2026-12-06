@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -162,7 +163,16 @@ class SharedContentDismissalTest {
                     compose.onAllNodesWithText(discardTitle).fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithText(discardTitle).assertIsDisplayed()
-                compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing)).performClick()
+                val keep = compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing))
+                val discard = compose.onNodeWithText(context.getString(R.string.action_composer_discard))
+                assertFalse(discard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+                if (keep.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) != true) {
+                    InstrumentationRegistry.getInstrumentation().uiAutomation
+                        .executeShellCommand("input keyevent KEYCODE_TAB").use { descriptor ->
+                            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+                        }
+                }
+                keep.assertIsFocused().performClick()
                 compose.waitUntil(timeoutMillis = 5_000L) {
                     compose.onAllNodesWithText(discardTitle).fetchSemanticsNodes().isEmpty()
                 }

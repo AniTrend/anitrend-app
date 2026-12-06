@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.sizeIn
 
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -61,6 +60,7 @@ import com.mxt.anitrend.databinding.ActivityShareContentBinding
 import com.mxt.anitrend.model.entity.giphy.Giphy
 import com.mxt.anitrend.ui.composer.ComposerContext
 import com.mxt.anitrend.ui.composer.ComposerError
+import com.mxt.anitrend.ui.composer.DraftDiscardDialog
 import com.mxt.anitrend.ui.composer.MarkdownComposer
 import com.mxt.anitrend.ui.composer.giphyMarkup
 import com.mxt.anitrend.ui.composer.insertAtSelection
@@ -176,34 +176,14 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
                     }
                 }
                 if (discardConfirmation.value) {
-                    AlertDialog(
-                        onDismissRequest = {
+                    DraftDiscardDialog(
+                        onKeepEditing = {
                             discardConfirmation.value = false
                             bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
                         },
-                        title = { Text(stringResource(R.string.title_composer_discard)) },
-                        text = { Text(stringResource(R.string.message_composer_discard)) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    discardConfirmation.value = false
-                                    popShareSheet()
-                                },
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.action_composer_discard))
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    discardConfirmation.value = false
-                                    bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
-                                },
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.action_composer_keep_editing))
-                            }
+                        onDiscard = {
+                            discardConfirmation.value = false
+                            popShareSheet()
                         },
                     )
                 }

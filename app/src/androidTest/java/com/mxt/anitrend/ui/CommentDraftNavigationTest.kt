@@ -5,11 +5,14 @@ package com.mxt.anitrend.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.ImageButton
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -94,7 +97,16 @@ class CommentDraftNavigationTest {
                 awaitDiscardConfirmation(context)
                 assertCommentAndCaller(scenario, caller)
 
-                compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing)).performClick()
+                val keep = compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing))
+                val discard = compose.onNodeWithText(context.getString(R.string.action_composer_discard))
+                assertFalse(discard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+                if (keep.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) != true) {
+                    InstrumentationRegistry.getInstrumentation().uiAutomation
+                        .executeShellCommand("input keyevent KEYCODE_TAB").use { descriptor ->
+                            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+                        }
+                }
+                keep.assertIsFocused().performClick()
                 compose.waitForIdle()
                 assertCommentAndCaller(scenario, caller)
                 assertDraftAndSelection(DRAFT_TEXT, DRAFT_SELECTION)

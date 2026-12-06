@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -445,7 +446,13 @@ class NativeDraftSheetDismissalTest {
                 sheet = activity.supportFragmentManager.findFragmentByTag("message-confirmation-recreation") as BottomSheetComposer
             }
             compose.onNodeWithText(context.getString(R.string.title_composer_discard)).assertIsDisplayed()
-            compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing)).performClick()
+            val keep = compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing))
+            val discard = compose.onNodeWithText(context.getString(R.string.action_composer_discard))
+            assertFalse(discard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+            if (keep.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) != true) {
+                shell("input keyevent KEYCODE_TAB")
+            }
+            keep.assertIsFocused().performClick()
             compose.onNodeWithText("Changed draft").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.text_message_to, "Test recipient")).assertIsDisplayed()
             scenario.onActivity {

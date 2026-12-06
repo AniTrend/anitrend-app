@@ -77,7 +77,7 @@ On API 30+, MainActivity does not natively pan or resize for the keyboard: each 
 
 Sheet header titles wrap within the space reserved between independent action targets. Expanded recipient-bound message sheets keep a concise native title and show the complete recipient identity in the scrollable body rather than repeating it in the pinned header. Other long header titles must not overlap Close or search, and both actions keep at least 48dp targets in LTR, RTL and 200% text.
 
-Destructive confirmations use an error-role text action, with clear Cancel. Draft changes remain staged until successful save; failed requests do not erase the draft. Changed, nonempty drafts require discard confirmation on explicit Back, dismissal or sheet drag.
+Destructive confirmations use an error-role text action, with clear Cancel. Composer draft discard dialogs initially focus Keep editing so a repeated keyboard confirmation does not discard the draft. Draft changes remain staged until successful save; failed requests do not erase the draft. Changed, nonempty drafts require discard confirmation on explicit Back, dismissal or sheet drag.
 
 Native cancellation must reach the draft/pending guard before the window is removed, not through a late hidden-state callback. An open discard confirmation remains visible across activity recreation until the user chooses Keep or Discard. Confirmed discard commits dismissal or navigation immediately; configuration recreation must not replay the discarded draft.
 
