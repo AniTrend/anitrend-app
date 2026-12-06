@@ -413,4 +413,14 @@ class ManageSheetLogicTest {
         )
         assertThat(result.advancedScores, `is`(existingScores))
     }
+
+    @Test
+    fun manageScoreFormatCoversAllSupportedAniListFormats() {
+        assertThat(manageScoreFormat(KeyUtil.POINT_100), `is`(ManageScoreFormat(100f, 1f, false)))
+        assertThat(manageScoreFormat(KeyUtil.POINT_10_DECIMAL), `is`(ManageScoreFormat(10f, 0.1f, true)))
+        assertThat(manageScoreFormat(KeyUtil.POINT_10), `is`(ManageScoreFormat(10f, 1f, false)))
+        assertThat(manageScoreFormat(KeyUtil.POINT_5), `is`(ManageScoreFormat(5f, 1f, false)))
+        assertThat(manageScoreFormat(KeyUtil.POINT_3), `is`(ManageScoreFormat(3f, 1f, false)))
+        assertThat(manageScoreFormat("UNRECOGNIZED"), `is`(ManageScoreFormat(100f, 1f, false)))
+    }
 }

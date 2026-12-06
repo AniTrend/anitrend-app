@@ -1,133 +1,67 @@
 package com.mxt.anitrend.view.activity.index
 
-import android.content.Intent
 import android.os.Bundle
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.async.WebTokenRequest
-import com.mxt.anitrend.databinding.ActivitySplashBinding
-import com.mxt.anitrend.extension.getCompatTintedDrawable
-import com.mxt.anitrend.repository.UserRepository
-import com.mxt.anitrend.util.CompatUtil
-import com.mxt.anitrend.util.DialogUtil
-import com.mxt.anitrend.util.JobSchedulerUtil
-import com.mxt.anitrend.util.migration.MigrationUtil
-import com.mxt.anitrend.util.migration.Migrations
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.startup.StartupScreen
 import com.mxt.anitrend.view.activity.CommonActivity
 import com.mxt.anitrend.view.activity.base.WelcomeActivity
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.koin.android.ext.android.inject
+import com.mxt.anitrend.viewmodel.StartupViewModel
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
-/**
- * Created by max on 2017/10/04.
- * Base splash screen
- */
-
+/** Base splash host; the startup owner performs startup once per ViewModel owner. */
 class SplashActivity : CommonActivity() {
-    private lateinit var binding: ActivitySplashBinding
-    private val userRepository: UserRepository by inject()
+    private val startupViewModel: StartupViewModel by viewModel()
+    private var routeStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        binding = ActivitySplashBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun onPostCreate(savedInstanceState: Bundle?) {
-        super.onPostCreate(savedInstanceState)
-        binding.previewCredits.setImageResource(
-            if (!CompatUtil.isLightTheme(settings)) {
-                R.drawable.powered_by_giphy_light
-            } else {
-                R.drawable.powered_by_giphy_dark
-            },
-        )
-        onActivityReady()
-    }
-
-    /**
-     * Make decisions, check for permissions or fire background threads from this method
-     * N.B. Must be called after onPostCreate
-     */
-    private fun onActivityReady() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                checkForUpdates(true)
-                checkValidAuth()
-                delay(500)
-                makeRequest()
+        routeStarted = savedInstanceState?.getBoolean(KEY_ROUTE_STARTED) ?: false
+        startupViewModel.start()
+        setContent {
+            val state by startupViewModel.state.collectAsStateWithLifecycle()
+            val theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme
+            LaunchedEffect(state) {
+                if (state == StartupViewModel.UiState.Ready) {
+                    if (routeStarted) {
+                        finish()
+                    } else if (startupViewModel.consumeNavigation()) {
+                        routeStarted = true
+                        routeAfterStartup()
+                    }
+                }
+            }
+            AniTrendTheme(theme = theme) {
+                StartupScreen(
+                    theme = theme,
+                    migrationFailed = state == StartupViewModel.UiState.MigrationFailed,
+                    onFailureAcknowledged = ::finish,
+                )
             }
         }
     }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_ROUTE_STARTED, routeStarted)
+        super.onSaveInstanceState(outState)
+    }
 
-    private fun updateUI() {
+    private fun routeAfterStartup() {
         val freshInstall = settings.isFreshInstall
-        val intent =
-            Intent(
-                this@SplashActivity,
-                if (freshInstall) {
-                    WelcomeActivity::class.java
-                } else {
-                    MainActivity::class.java
-                },
-            )
-        startActivity(intent)
+        val target = if (freshInstall) WelcomeActivity::class.java else MainActivity::class.java
+        val launch = PendingLaunchIntent.fromIntent(intent)
+        val nextIntent = if (freshInstall) {
+            launch.toEnvelopeIntent(this, target)
+        } else {
+            launch.toExplicitIntent(this, target)
+        }
+        startActivity(nextIntent)
         finish()
     }
 
-    private fun makeRequest() {
-        if (checkIfMigrationIsNeeded()) {
-            updateUI()
-        } else {
-            onMigrationFailed()
-        }
-    }
-
-    private fun onMigrationFailed() {
-        val drawable = getCompatTintedDrawable(R.drawable.ic_system_update_grey_600_24dp)
-        val builder =
-            DialogUtil
-                .createDefaultDialog(this)
-                .setTitle(R.string.title_migration_failed)
-                .setMessage(R.string.text_migration_failed)
-                .setPositiveButton(R.string.Ok) { d, _ ->
-                    d.dismiss()
-                    finish()
-                }
-        if (drawable != null) {
-            builder.setIcon(drawable)
-        }
-        builder.show()
-    }
-
-    private fun checkForUpdates(silent: Boolean) {
-        val scheduler = JobSchedulerUtil(settings)
-        scheduler.startUpdateJob(applicationContext, silent)
-    }
-
-    private fun checkValidAuth() {
-        if (settings.isAuthenticated) {
-            if (userRepository.cachedCurrentUser == null) {
-                WebTokenRequest.invalidateInstance(applicationContext)
-            }
-        }
-    }
-
-    private fun checkIfMigrationIsNeeded(): Boolean {
-        if (!settings.isFreshInstall) {
-            val migrationUtil = MigrationUtil.Builder()
-                .addMigration(Migrations.MIGRATION_101_108)
-                .addMigration(Migrations.MIGRATION_109_134)
-                .addMigration(Migrations.MIGRATION_135_136)
-                .addMigration(Migrations.MIGRATION_18400_18500)
-                .addMigration(Migrations.MIGRATION_1090700_1090800)
-                .build(applicationContext)
-            return migrationUtil.applyMigration()
-        }
-        return true
+    private companion object {
+        const val KEY_ROUTE_STARTED = "splash.route_started"
     }
 }

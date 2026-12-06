@@ -16,7 +16,6 @@ import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.view.activity.base.GiphyPreviewActivity
 import com.mxt.anitrend.view.activity.base.ImagePreviewActivity
 import com.mxt.anitrend.view.activity.base.VideoPlayerActivity
-import com.mxt.anitrend.view.activity.base.WelcomeActivity
 import com.mxt.anitrend.view.activity.index.LoginActivity
 import com.mxt.anitrend.view.activity.index.MainActivity
 
@@ -52,7 +51,6 @@ internal object EntryPointFixtures {
             Intent(it, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_LOGGING)
         }),
-        EntryPoint("WelcomeActivity", { Intent(it, WelcomeActivity::class.java) }),
         EntryPoint("FavouriteFragment", {
             Intent(it, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_FAVOURITES)
@@ -138,7 +136,6 @@ internal object EntryPointFixtures {
             Intent(it, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_LOGGING)
         }),
-        EntryPoint("WelcomeActivity", { Intent(it, WelcomeActivity::class.java) }),
         EntryPoint("FavouriteFragment", {
             Intent(it, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_FAVOURITES)

@@ -60,8 +60,9 @@ class SuccessfulIncrementAppliesServerProgressTest {
             progress = 11,
             status = KeyUtil.CURRENT,
             media = anAnimeMediaBase(id = 303, episodes = 12),
+            userId = 42L,
         )
-        val committedRecord = committedModel.toMediaListRecord(revision = 1L, ownerUserId = 42L, ownerUserName = "max")
+        val committedRecord = committedModel.toMediaListRecord(revision = 1L, ownerUserName = "max")
 
         val command = buildIncrementMediaProgressCommand(committedRecord, aFuzzyDateRecord(2026, 7, 29))
 
@@ -79,9 +80,8 @@ class SuccessfulIncrementAppliesServerProgressTest {
         val repository = mock(BrowseRepository::class.java)
         val userRepository = mock(UserRepository::class.java)
         val store = InMemoryMediaListStore()
-        val committedRecord = aMediaList(id = 7, mediaId = 303, progress = 5).toMediaListRecord(
+        val committedRecord = aMediaList(id = 7, mediaId = 303, progress = 5, userId = 42L).toMediaListRecord(
             revision = 0L,
-            ownerUserId = 42L,
             ownerUserName = "max",
         )
         store.apply(MediaListStoreChange.EntryUpserted(committedRecord))
@@ -94,7 +94,7 @@ class SuccessfulIncrementAppliesServerProgressTest {
                 mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
             },
         ).`when`(userRepository).cachedCurrentUser
-        doReturn(Result.success(aMediaList(id = 7, mediaId = 303, progress = 6)))
+        doReturn(Result.success(aMediaList(id = 7, mediaId = 303, progress = 6, userId = 42L)))
             .`when`(repository)
             .saveMediaListEntry(
                 id = 7,

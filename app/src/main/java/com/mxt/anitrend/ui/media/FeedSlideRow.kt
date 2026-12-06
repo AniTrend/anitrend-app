@@ -20,13 +20,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
+
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.designsystem.ArtworkColors
 import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.util.KeyUtil
 
@@ -89,7 +90,7 @@ internal fun FeedSlideRow(
                 Modifier
                     .align(Alignment.Center)
                     .size(dimensionResource(R.dimen.feed_slide_playback_size))
-                    .background(colorResource(R.color.black_transparent_image), CircleShape)
+                    .background(ArtworkColors.scrim, CircleShape)
                     .padding(dimensionResource(R.dimen.xl_margin))
                     .testTag(FEED_SLIDE_PLAY_TAG),
             ) {

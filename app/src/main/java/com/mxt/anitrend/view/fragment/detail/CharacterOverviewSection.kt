@@ -3,68 +3,287 @@ package com.mxt.anitrend.view.fragment.detail
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.image.AspectImageView
-import com.mxt.anitrend.binding.htmlText
-import com.mxt.anitrend.databinding.FragmentCharacterOverviewBinding
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.model.entity.anilist.MediaCharacter
-import com.mxt.anitrend.util.CompatUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.image.AniTrendImage
+import com.mxt.anitrend.ui.markdown.MarkdownText
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
+import io.noties.markwon.Markwon
 
-/**
- * Renders the Character overview section without owning a Fragment or a data
- * source. The parent destination owns the ViewModel and lifecycle collection.
- */
+/** View-only Compose content for the character overview tab. */
 class CharacterOverviewSection(
     private val onRetry: () -> Unit,
+    private val markwon: Markwon,
+    private val onImagePreview: (String?, Int) -> Unit,
 ) {
-
-    private var binding: FragmentCharacterOverviewBinding? = null
-    private var model: MediaCharacter? = null
-
-    /** Inflates and initializes the character overview view. */
-    fun createView(inflater: LayoutInflater, container: ViewGroup?): View {
-        val sectionBinding = FragmentCharacterOverviewBinding.inflate(inflater, container, false)
-        binding = sectionBinding
-        sectionBinding.characterImg.setOnClickListener {
-            CompatUtil.imagePreview(
-                sectionBinding.root,
-                model?.image?.large,
-                R.string.image_preview_error_character_image,
-            )
-        }
-        return sectionBinding.root
+    private sealed interface State {
+        data object Loading : State
+        data class Content(val character: MediaCharacter) : State
+        data class Error(val message: String) : State
     }
 
-    /** Shows the loading state for the overview. */
+    private var state by mutableStateOf<State>(State.Loading)
+    private var composeView: ComposeView? = null
+
+    /** Creates the section's Compose content view. */
+    fun createView(inflater: LayoutInflater, container: ViewGroup?): View {
+        val root = ComposeView(container?.context ?: inflater.context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
+        root.setContent {
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                when (val current = state) {
+                    State.Loading -> CharacterOverviewLoading()
+                    is State.Error -> ErrorState(
+                        message = current.message,
+                        onRetry = onRetry,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    is State.Content -> CharacterOverviewContent(
+                        character = current.character,
+                        markwon = markwon,
+                        onImagePreview = onImagePreview,
+                    )
+                }
+            }
+        }
+        composeView = root
+        return root
+    }
+
+    /** Shows a geometry-matched initial placeholder. */
     fun renderLoading() {
-        binding?.stateLayout?.showLoading()
+        state = State.Loading
     }
 
     /** Renders [character] in the overview. */
     fun render(character: MediaCharacter) {
-        val current = binding ?: return
-        model = character
-        AspectImageView.setImage(current.characterImg, character.image)
-        current.characterNameText.text = character.name?.fullName
-        current.characterNativeText.text = character.name?.original
-        current.characterAlternativeText.htmlText(character.name?.alternativeFormatted)
-        current.characterSummaryText.htmlText(character.description)
-        current.stateLayout.showContent()
+        state = State.Content(character)
     }
 
-    /** Shows [message] and exposes the retry action. */
+    /** Shows [message] and exposes the route owner's retry action. */
     fun renderError(message: String) {
-        binding?.stateLayout?.showError(
-            binding?.root?.context?.getCompatDrawable(R.drawable.ic_warning_white_18dp),
-            message,
-            binding?.root?.context?.getString(R.string.try_again),
-        ) { onRetry() }
+        state = State.Error(message)
     }
 
-    /** Releases the current view binding and rendered model. */
+    /** Releases the Compose content and any retained model. */
     fun destroyView() {
-        binding = null
-        model = null
+        composeView?.disposeComposition()
+        composeView = null
+        state = State.Loading
+    }
+}
+
+@Composable
+private fun CharacterOverviewLoading() {
+    LoadingState(
+        modifier = Modifier.fillMaxSize(),
+        placeholder = {
+            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(width = 104.dp, height = 148.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {}
+                        Spacer(Modifier.size(16.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(0.86f).height(24.dp)
+                                    .padding(1.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize(),
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {}
+                            }
+                            Box(
+                                Modifier.fillMaxWidth(0.62f).height(16.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize(),
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {}
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(144.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {}
+            }
+        },
+    )
+}
+
+@Composable
+private fun CharacterOverviewContent(
+    character: MediaCharacter,
+    markwon: Markwon,
+    onImagePreview: (String?, Int) -> Unit,
+) {
+    val nestedScrollInterop = rememberNestedScrollInteropConnection()
+    val alternatives = character.name?.alternativeFormatted?.takeIf(String::isNotBlank)
+    val description = character.description?.takeIf(String::isNotBlank)
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+            .nestedScroll(nestedScrollInterop)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    AniTrendImage(
+                        model = character.image?.extraLarge ?: character.image?.large,
+                        contentDescription = stringResource(R.string.character_image_description),
+                        modifier = Modifier
+                            .size(width = 104.dp, height = 148.dp)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = {
+                                    onImagePreview(
+                                        character.image?.large,
+                                        R.string.image_preview_error_character_image,
+                                    )
+                                },
+                            ),
+                    )
+                }
+                Spacer(Modifier.size(16.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = character.name?.fullName.orEmpty(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    character.name?.original?.takeIf(String::isNotBlank)?.let { original ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.title_native_name),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SelectionContainer {
+                                Text(
+                                    text = original,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (alternatives != null || description != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    alternatives?.let {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.title_alternative_names),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            MarkdownText(markdown = it, markwon = markwon, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    description?.let {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.title_summary),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            MarkdownText(markdown = it, markwon = markwon, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        } else {
+            EmptyState(
+                title = stringResource(R.string.title_summary),
+                message = stringResource(R.string.layout_empty_response),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }

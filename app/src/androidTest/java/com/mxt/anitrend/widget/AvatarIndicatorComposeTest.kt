@@ -111,8 +111,8 @@ class AvatarIndicatorComposeTest {
                         .isNearColor(launcherCenterColor)
             }
 
-            val avatarDescription = hostActivity.getString(R.string.profile_avatar_description)
-            onNodeWithContentDescription(avatarDescription)
+            val notificationsDescription = hostActivity.getString(R.string.menu_title_notifications)
+            onNodeWithContentDescription(notificationsDescription)
                 .assertIsDisplayed()
                 .assertHasClickAction()
             onNodeWithTag(AVATAR_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed()
@@ -144,6 +144,7 @@ class AvatarIndicatorComposeTest {
             }
             waitForIdle()
             onNodeWithText("2").assertDoesNotExist()
+            onNodeWithContentDescription(notificationsDescription).assertHasClickAction()
 
             runOnUiThread {
                 state.value =
@@ -164,6 +165,9 @@ class AvatarIndicatorComposeTest {
             }
             waitForIdle()
             onNodeWithText("10").assertDoesNotExist()
+            onNodeWithContentDescription(hostActivity.getString(R.string.profile_avatar_description))
+                .assertIsDisplayed()
+                .assertHasClickAction()
         }
     }
 

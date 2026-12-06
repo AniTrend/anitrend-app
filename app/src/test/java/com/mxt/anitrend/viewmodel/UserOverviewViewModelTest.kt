@@ -103,6 +103,32 @@ class UserOverviewViewModelTest {
     }
 
     @Test
+    fun `retrying a failed profile count retries only that request`() = runTest(testDispatcher) {
+        stubOverview(userId = 7L)
+        doReturn(Result.failure<Any>(RuntimeException("followers failed")))
+            .`when`(userRepository)
+            .getFollowers(id = 7L, perPage = 1)
+        doReturn(Result.failure<Any>(RuntimeException("following failed")))
+            .`when`(userRepository)
+            .getFollowing(id = 7L, perPage = 1)
+        doReturn(Result.failure<Any>(RuntimeException("favourites failed")))
+            .`when`(userRepository)
+            .getFavouritesCount(id = 7L, perPage = 1)
+        val vm = viewModel()
+
+        vm.load(userId = 7L)
+        advanceUntilIdle()
+
+        assertEquals(UserOverviewViewModel.CountState.Failed, vm.optionalStats.value.followers)
+        vm.retryFollowersCount()
+        advanceUntilIdle()
+
+        verify(userRepository, times(2)).getFollowers(id = 7L, perPage = 1)
+        verify(userRepository, times(1)).getFollowing(id = 7L, perPage = 1)
+        verify(userRepository, times(1)).getFavouritesCount(id = 7L, perPage = 1)
+    }
+
+    @Test
     fun `load skips after first success`() = runTest {
         val user = User().apply { id = 1L }
         doReturn(Result.success(user))

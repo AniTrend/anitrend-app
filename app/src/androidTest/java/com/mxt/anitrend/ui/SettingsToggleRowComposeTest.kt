@@ -6,11 +6,10 @@ import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +27,7 @@ import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.view.activity.index.MainActivity
 import com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,16 +36,16 @@ class SettingsToggleRowComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun notificationSwitchesExposeStateAndPersistUserChanges() {
+    fun notificationPreferencesExposeOsStateAndPersistRealUserChoices() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         TestSessionUtil.setAuthenticated(context, authenticated = false)
-        Settings(context).theme = KeyUtil.THEME_LIGHT
         val settings = Settings(context)
+        settings.theme = KeyUtil.THEME_LIGHT
         val messageKey = context.getString(R.string.pref_key_new_message_notifications)
-        val workaroundKey = context.getString(R.string.pref_key_notification_work_around)
+        val clearOnDismissKey = context.getString(R.string.pref_key_clear_notification_on_dismiss)
         settings.edit {
             putBoolean(messageKey, true)
-            putBoolean(workaroundKey, false)
+            putBoolean(clearOnDismissKey, false)
         }
 
         runAndroidComposeUiTest<MainActivity> {
@@ -60,7 +60,13 @@ class SettingsToggleRowComposeTest {
             }
             waitForIdle()
 
-            onAllNodesWithTag("settings-toggle-row").assertCountEquals(3)
+            onAllNodesWithTag("settings-toggle-row").assertCountEquals(2)
+            onNodeWithText(mainActivity.getString(R.string.settings_notifications_device_permission))
+                .assertIsDisplayed()
+            onNodeWithText(mainActivity.getString(R.string.settings_notifications_action_settings))
+                .assertIsDisplayed()
+                .assertHasClickAction()
+            onNodeWithText("Coming soon").assertDoesNotExist()
 
             val messageTitle = mainActivity.getString(R.string.pref_title_new_message_notifications)
             val messageOnDescription =
@@ -85,21 +91,20 @@ class SettingsToggleRowComposeTest {
                 )
             onNodeWithContentDescription(messageOffDescription).assertIsOff()
 
-            val workaroundTitle = mainActivity.getString(R.string.pref_title_notification_work_around)
-            val workaroundDescription =
+            val clearTitle = mainActivity.getString(R.string.pref_title_clear_notification_on_dismiss)
+            val clearOffDescription =
                 mainActivity.getString(
                     R.string.settings_toggle_content_description,
-                    workaroundTitle,
+                    clearTitle,
                     mainActivity.getString(R.string.accessibility_switch_off),
                 )
-            onNodeWithContentDescription(workaroundDescription)
+            onNodeWithContentDescription(clearOffDescription)
                 .assertIsDisplayed()
                 .assertIsOff()
-                .assertIsNotEnabled()
-                .assertHasNoClickAction()
-            onNodeWithText(mainActivity.getString(R.string.pref_summary_notification_work_around), useUnmergedTree = true)
-                .assertIsDisplayed()
-            assertFalse(settings.getBoolean(workaroundKey, false))
+                .performClick()
+
+            waitForIdle()
+            assertTrue(settings.getBoolean(clearOnDismissKey, false))
         }
     }
 }

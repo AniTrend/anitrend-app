@@ -3,7 +3,6 @@ package com.mxt.anitrend.ui.changelog
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,28 +16,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.viewinterop.AndroidView
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.text.RichMarkdownTextView
-import com.mxt.anitrend.binding.richMarkDown
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-
+import com.mxt.anitrend.ui.markdown.MarkdownText
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
+import io.noties.markwon.Markwon
 /** Renders the Changelog destination while the Fragment owns asset loading and Navigation 2. */
 @Composable
 internal fun ChangelogScreen(
     versionName: String,
+    markdown: String?,
+    markwon: Markwon,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    markdownContent: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -74,7 +75,13 @@ internal fun ChangelogScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_xs)))
-            markdownContent()
+            markdown?.let { content ->
+                MarkdownText(
+                    markdown = content,
+                    markwon = markwon,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_sm)))
             FilledTonalButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.Dismiss))
@@ -83,33 +90,17 @@ internal fun ChangelogScreen(
     }
 }
 
-/** Retains the shared Android Markdown renderer until its Compose equivalent is migrated. */
-@Composable
-internal fun ChangelogMarkdown(markdown: String?) {
-    AndroidView(
-        modifier = Modifier.fillMaxWidth(),
-        factory = { context ->
-            RichMarkdownTextView(context).apply {
-                if (markdown != null) richMarkDown(markdown)
-            }
-        },
-    )
-}
-
 @Preview(name = "Changelog light", showBackground = true)
 @Composable
 private fun ChangelogLightPreview() {
+    val context = LocalContext.current
+    val markwon = remember(context) { createPreviewMarkwon(context) }
     AniTrendTheme {
         ChangelogScreen(
             versionName = "v1.13.1",
+            markdown = "AniTrend v2.0 Coming Soon\n\n## What's Changed\n\nAccessibility and **update fixes**.",
+            markwon = markwon,
             onDismiss = {},
-            markdownContent = {
-                Text(
-                    text = "AniTrend v2.0 Coming Soon\n\nWhat's Changed\n\nAccessibility and update fixes.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            },
         )
     }
 }
@@ -121,17 +112,14 @@ private fun ChangelogLightPreview() {
 )
 @Composable
 private fun ChangelogDarkPreview() {
+    val context = LocalContext.current
+    val markwon = remember(context) { createPreviewMarkwon(context) }
     AniTrendTheme {
         ChangelogScreen(
             versionName = "v1.13.1",
+            markdown = "AniTrend v2.0 Coming Soon\n\n## What's Changed\n\nAccessibility and **update fixes**.",
+            markwon = markwon,
             onDismiss = {},
-            markdownContent = {
-                Text(
-                    text = "AniTrend v2.0 Coming Soon\n\nWhat's Changed\n\nAccessibility and update fixes.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            },
         )
     }
 }

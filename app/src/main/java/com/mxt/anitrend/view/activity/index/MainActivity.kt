@@ -1,53 +1,58 @@
 package com.mxt.anitrend.view.activity.index
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.IdRes
+import androidx.annotation.AttrRes
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
+import androidx.activity.addCallback
+import androidx.compose.material3.SnackbarDuration
 import androidx.appcompat.app.ActionBarDrawerToggle
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.view.MenuItemCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.withResumed
 import androidx.navigation.fragment.NavHostFragment
-import com.google.android.material.navigation.NavigationView
 import com.mxt.anitrend.R
 import com.mxt.anitrend.analytics.contract.ISupportAnalytics
 import com.mxt.anitrend.base.custom.activity.checkUpdate
 import com.mxt.anitrend.base.custom.activity.launchUpdateWorker
 import com.mxt.anitrend.base.custom.async.WebTokenRequest
-import com.mxt.anitrend.base.custom.fragment.FragmentBaseList
 import com.mxt.anitrend.base.custom.sheet.BottomSheetBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.profile.AvatarIndicator
+import com.mxt.anitrend.ui.navigation.MainNavigationDrawer
+import com.mxt.anitrend.ui.navigation.MainNavigationDrawerState
 import com.mxt.anitrend.ui.profile.AvatarIndicatorState
-import com.mxt.anitrend.base.custom.view.image.HeaderImageView
 import com.mxt.anitrend.base.custom.view.search.MaterialSearchView
 import com.mxt.anitrend.base.interfaces.event.BottomSheetChoice
 import com.mxt.anitrend.base.interfaces.event.ISearchDelegate
 import com.mxt.anitrend.databinding.ActivityMainBinding
 import com.mxt.anitrend.extension.LAZY_MODE_UNSAFE
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.extension.koinOf
-import com.mxt.anitrend.extension.requestNotificationsPermission
 import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToAbout
 import com.mxt.anitrend.navigation.extension.navigateToChangelog
+import com.mxt.anitrend.navigation.extension.navigateToSettingsCategory
 import com.mxt.anitrend.navigation.extension.navigateToComment
 import com.mxt.anitrend.navigation.extension.navigateToCharacter
 import com.mxt.anitrend.navigation.extension.navigateToLogging
@@ -80,17 +85,17 @@ import com.mxt.anitrend.navigation.model.StaffScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.util.IntentBundleUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.date.DateUtil
 import com.mxt.anitrend.util.media.MediaActionUtil
-import com.mxt.anitrend.util.markdown.MarkDownUtil
 import com.mxt.anitrend.view.activity.CommonActivity
+import com.mxt.anitrend.view.activity.base.WelcomeActivity
 import com.mxt.anitrend.view.fragment.detail.SharedContentFragment
 import com.mxt.anitrend.view.fragment.list.MediaListFragment
 import com.mxt.anitrend.view.fragment.list.MediaListOrigin
+import com.mxt.anitrend.view.fragment.list.WatchListFragment
 import com.mxt.anitrend.view.sheet.BottomSheetMessage
 import com.mxt.anitrend.viewmodel.MainViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import timber.log.Timber
@@ -100,11 +105,9 @@ import timber.log.Timber
  * Base main_menu activity to show case template
  */
 
-class MainActivity :
-    CommonActivity(),
-    View.OnClickListener,
-    NavigationView.OnNavigationItemSelectedListener {
+class MainActivity : CommonActivity() {
     private lateinit var binding: ActivityMainBinding
+    private var drawerState by mutableStateOf(MainNavigationDrawerState())
 
     // --- Fields carried over from ActivityBase shell ---
     private var mediaActionUtil: MediaActionUtil? = null
@@ -118,9 +121,8 @@ class MainActivity :
     private val mDrawerLayout by lazy(LazyThreadSafetyMode.NONE) {
         binding.drawerLayout
     }
-    private val mNavigationView by lazy(LazyThreadSafetyMode.NONE) {
-        binding.navView
-    }
+    private var toolbarTheme: String? = null
+    private var toolbarActionTint: ColorStateList? = null
 
     private val navController
         get() = (supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment).navController
@@ -141,26 +143,28 @@ class MainActivity :
     @IdRes
     private var redirectShortcut: Int = 0
 
-    @IdRes
-    private var selectedItem: Int = 0
+    @get:IdRes
+    private var selectedItem: Int
+        get() = drawerState.selectedItemId
+        set(value) {
+            drawerState = drawerState.copy(selectedItemId = value)
+        }
 
     @StringRes
     private var selectedTitle: Int = 0
 
     /**
-     * External-entry finish semantics (NFR-003). Armed only while the task is
-     * rooted on an external ingress intent and the initial ingress route has
-     * not been followed by internal navigation. The initial ingress route
-     * keeps the flag, so a direct `/anime/1` or `/activity/1` still finishes
-     * the external task on back; a subsequent internal navigation (the
-     * Profile -> MediaList push of a `/user/<name>/animelist` chain) clears
-     * it, and returning to the ingress destination later never re-arms it. A
-     * warm intent delivered to the existing task (onNewIntent) never arms it:
-     * the task already has a prior destination beneath the delivered route,
-     * so back returns there instead of finishing the task.
+     * A cold single-route ingress owns one Navigation back-stack entry (NFR-003).
+     * Intervening screens pop normally; Back at the owning entry finishes its task.
+     * Explicit root selection ends ownership even if its saved entry later restores.
+     * Profile -> MediaList ingress is an internal chain, and warm delivery has an
+     * existing caller, so neither arms this boundary.
      */
-    @Suppress("CommentOverPrivateProperty") // The NFR-003 entry-state contract is materially useful here.
-    private var shouldFinishExternalTaskOnBack: Boolean = false
+    @Suppress("CommentOverPrivateProperty")
+    private var externalEntryBackStackId: String? = null
+    private var firstRunRedirected = false
+    private var onboardingPrivacy = false
+    private var initialIngressConsumed = false
 
     private val mainViewModel: MainViewModel by viewModel()
 
@@ -169,82 +173,93 @@ class MainActivity :
         navController.navigateToComment(param)
     }
 
-    private lateinit var menuItems: Menu
-
-    private lateinit var mHomeFeed: MenuItem
-    private lateinit var mAccountLogin: MenuItem
-    private lateinit var mSignOutProfile: MenuItem
-    private lateinit var mManageMenu: MenuItem
-
-    private val headerContainer by lazy(LAZY_MODE_UNSAFE) {
-        mNavigationView.getHeaderView(0)
-    }
-
-    private val mHeaderView by lazy(LAZY_MODE_UNSAFE) {
-        headerContainer.findViewById<HeaderImageView>(R.id.drawer_banner)
-    }
-    private val mUserName by lazy(LAZY_MODE_UNSAFE) {
-        headerContainer.findViewById<TextView>(R.id.drawer_app_name)
-    }
-    private var avatarIndicatorState by mutableStateOf(AvatarIndicatorState())
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val isFreshInstall = settings.isFreshInstall
+        val restoredPrivacy = savedInstanceState?.getBoolean(KEY_ONBOARDING_PRIVACY) == true
+        val route = if (restoredPrivacy) ROUTE_SETTINGS else intent.getStringExtra(EXTRA_ROUTE)
+        val categoryId = if (restoredPrivacy) {
+            com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.PRIVACY
+        } else {
+            intent.getStringExtra(com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.ARG_CATEGORY_ID)
+        }
+        val privacySettingsAvailable = isFreshInstall &&
+            route == ROUTE_SETTINGS &&
+            categoryId == com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.PRIVACY &&
+            com.google.firebase.FirebaseApp.getApps(applicationContext).isNotEmpty()
+        onboardingPrivacy = privacySettingsAvailable
+        if (
+            shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = isFreshInstall,
+                route = route,
+                categoryId = categoryId,
+                privacySettingsAvailable = privacySettingsAvailable,
+            )
+        ) {
+            firstRunRedirected = true
+            val welcomeIntent = PendingLaunchIntent.fromIntent(intent).toEnvelopeIntent(this, WelcomeActivity::class.java)
+            startActivity(welcomeIntent)
+            finish()
+            return
+        }
+        if (savedInstanceState == null) {
+            redirectShortcut = fromIntent(intent)
+            initialIngressConsumed = false
+        } else {
+            redirectShortcut = savedInstanceState.getInt(KeyUtil.arg_redirect)
+            selectedItem = savedInstanceState.getInt(KeyUtil.key_navigation_selected)
+            selectedTitle = savedInstanceState.getInt(KeyUtil.key_navigation_title)
+            externalEntryBackStackId = savedInstanceState.getString(KEY_EXTERNAL_ENTRY_BACK_STACK_ID)
+            initialIngressConsumed = savedInstanceState.getBoolean(KEY_INITIAL_INGRESS_CONSUMED, true)
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        headerContainer
-            .findViewById<ComposeView>(R.id.drawer_avatar_indicator)
-            .apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    AniTrendTheme {
-                        AvatarIndicator(
-                            state = avatarIndicatorState,
-                            onAvatarClick = ::onAvatarClicked,
-                        )
-                    }
+        if (onboardingPrivacy) {
+            mDrawerLayout.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+        }
+        drawerState = drawerState.copy(
+            showUpdateAction = resources.getBoolean(R.bool.display_update_channel_pref),
+        )
+        binding.navComposeView.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    MainNavigationDrawer(
+                        state = drawerState,
+                        onItemClick = ::onDrawerItemSelected,
+                        onHeaderClick = ::onDrawerHeaderClicked,
+                        onAvatarClick = ::onAvatarClicked,
+                    )
                 }
             }
+        }
         setSupportActionBar(mToolbar)
-        mDrawerToggle.setToolbarNavigationClickListener { navigateBackFromDestination() }
-        navController.addOnDestinationChangedListener { _, destination, _ ->
-            val isSharedContent = destination.id == R.id.sharedContentFragment
-            binding.appBarMain.customToolbar.root.isVisible = !isSharedContent
-            // Navigation owns the toolbar title. Graph labels are applied for every destination,
-            // including root switches and restored back-stack entries, so a previous title cannot
-            // leak into the next root landing.
-            mToolbar.title = destination.label
-            if (destination.id == R.id.searchFragment) searchView?.closeSearch()
-            if (isTopLevelDestination(destination.id)) {
-                mDrawerToggle.isDrawerIndicatorEnabled = true
-                mDrawerToggle.syncState()
-                // The toggle's constructor listener is the single final click
-                // owner. With the indicator enabled, it toggles the drawer at
-                // START; no per-dispatch click registration exists.
-            } else {
-                mDrawerToggle.isDrawerIndicatorEnabled = false
-                // The toggle's constructor listener is the single final click
-                // owner. Its forwarder handles the disabled-indicator up
-                // branch; no per-dispatch click registration exists.
-            }
+        mDrawerToggle.setToolbarNavigationClickListener { onBackPressedDispatcher.onBackPressed() }
+        navController.addOnDestinationChangedListener { _, _, _ ->
+            searchView?.closeSearch()
+            applyCurrentDestinationChrome()
             invalidateOptionsMenu()
         }
         searchView = binding.appBarMain.customToolbar.searchView
+        applyToolbarChrome(toolbarTheme ?: settings.theme)
+        onBackPressedDispatcher.addCallback(this) {
+            handleBackNavigation()
+        }
         val searchDelegate = object : ISearchDelegate {
             override fun onQueryChanged(query: String?) {
-                applySearchToAllListFragments(query)
+                applySearchToCurrentList(query)
             }
 
             override fun onSearchSubmitted(query: String?) {
                 if (!query.isNullOrEmpty()) {
                     navController.navigateToSearch(query)
                 } else {
-                    NotifyUtil.makeText(this@MainActivity, R.string.text_search_empty, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, R.string.text_search_empty, Toast.LENGTH_SHORT).show()
                 }
             }
 
             override fun onSearchClosed() {
-                applySearchToAllListFragments(null)
+                applySearchToCurrentList(null)
             }
         }
         searchView?.apply {
@@ -267,6 +282,11 @@ class MainActivity :
                 }
             })
         }
+        if (navController.currentDestination?.id == R.id.navigationAnchorFragment) {
+            initializeSelectedItem()
+            if (rootDestinationId(selectedItem) == null) navController.navigateToAnime()
+            onNavigate(selectedItem)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 mainViewModel.state.collect { state ->
@@ -278,13 +298,9 @@ class MainActivity :
                         is MainViewModel.UiState.Error -> {
                             Timber.e(state.message, "MainViewModel current user fetch failed")
                             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                                NotifyUtil.createAlerter(
-                                    this@MainActivity,
-                                    getString(R.string.text_error_request),
-                                    state.message,
-                                    R.drawable.ic_warning_white_18dp,
-                                    R.color.colorStateOrange,
-                                    KeyUtil.DURATION_MEDIUM,
+                                showSnackbarMessage(
+                                    "${getString(R.string.text_error_request)}: ${state.message}",
+                                    SnackbarDuration.Long,
                                 )
                             }
                         }
@@ -292,31 +308,18 @@ class MainActivity :
                 }
             }
         }
-
-        if (savedInstanceState == null) {
-            redirectShortcut = fromIntent(intent)
-            shouldFinishExternalTaskOnBack = resolveExternalEntry(isTaskRoot, intent.action, intent.data != null)
-        } else {
-            shouldFinishExternalTaskOnBack = savedInstanceState.getBoolean(KEY_EXTERNAL_ENTRY)
-        }
-        mNavigationView.itemBackground = getCompatDrawable(R.drawable.nav_background)
-        mNavigationView.setNavigationItemSelectedListener(this)
-        menuItems = mNavigationView.menu
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        lifecycleScope.launch(Dispatchers.Main) {
-            withResumed {
-                requestNotificationsPermission()
-            }
-        }
+        if (firstRunRedirected) return
         onActivityReady()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        initialIngressConsumed = true
         // Warm delivery: singleTop routes the intent to the existing task, so
         // this is never a cold task-root ingress and must not arm the external
         // finish semantics (NFR-003). The task already has a prior destination
@@ -324,14 +327,15 @@ class MainActivity :
         // returns there instead of finishing the task. Only the onCreate entry
         // path evaluates resolveExternalEntry.
         dispatchExternalIntentRoute(intent)
-        shouldFinishExternalTaskOnBack = false
+        externalEntryBackStackId = null
     }
 
-    @Suppress("ComplexCondition") // The menu remains explicit to match the root destination set.
+    @Suppress("ComplexCondition") // Destinations supporting toolbar search remain explicit.
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         if (navController.currentDestination?.id == R.id.animeFragment ||
             navController.currentDestination?.id == R.id.mangaFragment ||
             navController.currentDestination?.id == R.id.mediaListFragment ||
+            navController.currentDestination?.id == R.id.watchListFragment ||
             navController.currentDestination?.id == R.id.airingFragment ||
             navController.currentDestination?.id == R.id.hubFragment ||
             navController.currentDestination?.id == R.id.feedFragment ||
@@ -343,6 +347,14 @@ class MainActivity :
             searchView?.setMenuItem(searchItem)
         }
         return super.onCreateOptionsMenu(menu)
+    }
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val prepared = super.onPrepareOptionsMenu(menu)
+        val context = toolbarThemeContext(toolbarTheme ?: settings.theme)
+        ContextCompat.getColorStateList(context, R.color.toolbar_action_tint)?.let { tint ->
+            applyMenuIconTint(menu, tint)
+        }
+        return prepared
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -357,10 +369,11 @@ class MainActivity :
                 navController.navigateToAbout()
                 return true
             }
-            R.id.action_share -> {
-                intent = Intent()
-                intent.action = Intent.ACTION_SEND
-                intent.setDataAndType(getString(R.string.campaign_link).toUri(), "text/plain")
+            R.id.action_share_app -> {
+                intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, getString(R.string.campaign_link))
+                }
                 startActivity(Intent.createChooser(intent, getString(R.string.abc_shareactionprovider_share_with)))
                 return true
             }
@@ -387,37 +400,38 @@ class MainActivity :
      * N.B. Must be called after onPostCreate
      */
     fun onActivityReady() {
-        if (selectedItem == 0) {
-            selectedItem =
-                if (settings.isAuthenticated) {
-                    if (redirectShortcut == 0) {
-                        getNavigationItem()
-                    } else {
-                        redirectShortcut
-                    }
-                } else {
-                    if (redirectShortcut == 0) {
-                        R.id.nav_anime
-                    } else {
-                        redirectShortcut
-                    }
-                }
+        if (firstRunRedirected) return
+        initializeSelectedItem()
+        // A restored NavController already owns its root and native search state.
+        if (!initialIngressConsumed) {
+            val controller = navController
+            initialIngressConsumed = true
+            val isExternalEntry = resolveExternalEntry(isTaskRoot, intent.action, intent.data != null)
+            val dispatchCount = dispatchExternalIntentRoute(intent)
+            externalEntryBackStackId = if (externalEntryAfterDispatch(isExternalEntry, dispatchCount)) {
+                controller.currentBackStackEntry?.id
+            } else {
+                null
+            }
         }
-        mNavigationView.setCheckedItem(selectedItem)
-        if (navController.currentDestination?.id == R.id.animeFragment) {
-            onNavigate(selectedItem)
-        }
-        shouldFinishExternalTaskOnBack = externalEntryAfterDispatch(
-            shouldFinishExternalTaskOnBack,
-            dispatchExternalIntentRoute(intent),
-        )
         makeRequest()
         requestCurrentUser()
     }
 
+    private fun initializeSelectedItem() {
+        if (selectedItem != 0) return
+        selectedItem = when {
+            redirectShortcut != 0 -> redirectShortcut
+            settings.isAuthenticated -> getNavigationItem()
+            else -> R.id.nav_anime
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt(KeyUtil.arg_redirect, redirectShortcut)
-        outState.putBoolean(KEY_EXTERNAL_ENTRY, shouldFinishExternalTaskOnBack)
+        outState.putString(KEY_EXTERNAL_ENTRY_BACK_STACK_ID, externalEntryBackStackId)
+        outState.putBoolean(KEY_INITIAL_INGRESS_CONSUMED, initialIngressConsumed)
+        outState.putBoolean(KEY_ONBOARDING_PRIVACY, onboardingPrivacy)
         outState.putInt(KeyUtil.key_navigation_selected, selectedItem)
         outState.putInt(KeyUtil.key_navigation_title, selectedTitle)
         val text = searchView?.findViewById<TextView>(R.id.searchTextView)?.text
@@ -429,35 +443,19 @@ class MainActivity :
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
-        redirectShortcut = savedInstanceState.getInt(KeyUtil.arg_redirect)
-        selectedItem = savedInstanceState.getInt(KeyUtil.key_navigation_selected)
-        selectedTitle = savedInstanceState.getInt(KeyUtil.key_navigation_title)
         if (savedInstanceState.containsKey(KEY_SEARCH_VIEW_QUERY)) {
             searchView?.setQuery(savedInstanceState.getCharSequence(KEY_SEARCH_VIEW_QUERY).toString(), false)
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
-            mDrawerLayout.closeDrawer(GravityCompat.START)
-            return
-        }
-        if (searchView?.isSearchOpen == true) {
-            searchView?.closeSearch()
-            return
-        }
+    private fun handleBackNavigation() {
         if (!isTopLevelDestination(navController.currentDestination?.id)) {
             navigateBackFromDestination()
             return
         }
+        if (dismissDrawerOrSearch()) return
         if (!isClosing) {
-            NotifyUtil.makeText(
-                this,
-                R.string.text_confirm_exit,
-                R.drawable.ic_home_white_24dp,
-                Toast.LENGTH_SHORT,
-            ).show()
+            Toast.makeText(this, R.string.text_confirm_exit, Toast.LENGTH_SHORT).show()
             isClosing = true
             return
         }
@@ -469,11 +467,30 @@ class MainActivity :
     }
 
     private fun navigateBackFromDestination() {
-        if (shouldFinishExternalTaskOnBack) {
+        if (dismissDrawerOrSearch()) return
+        if (onboardingPrivacy) {
+            finish()
+            return
+        }
+        val controller = navController
+        val externalEntryId = externalEntryBackStackId
+        if (externalEntryId != null && controller.currentBackStackEntry?.id == externalEntryId) {
             finish()
         } else {
-            navController.navigateUp()
+            controller.navigateUp()
         }
+    }
+
+    private fun dismissDrawerOrSearch(): Boolean {
+        if (mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
+            mDrawerLayout.closeDrawer(GravityCompat.START)
+            return true
+        }
+        if (searchView?.isSearchOpen == true) {
+            searchView?.closeSearch()
+            return true
+        }
+        return false
     }
 
     private fun isTopLevelDestination(@IdRes destinationId: Int?): Boolean = when (destinationId) {
@@ -507,6 +524,107 @@ class MainActivity :
         mediaActionUtil?.onPause(null)
         mDrawerLayout.removeDrawerListener(mDrawerToggle)
     }
+    override fun onUiThemeChanged(theme: String) {
+        super.onUiThemeChanged(theme)
+        toolbarTheme = theme
+        if (::binding.isInitialized) {
+            mDrawerLayout.setStatusBarBackgroundColor(
+                themeColor(toolbarThemeContext(theme), android.R.attr.colorPrimaryDark),
+            )
+            applyToolbarChrome(theme)
+        }
+    }
+
+    private fun applyToolbarChrome(theme: String) {
+        val context = toolbarThemeContext(theme)
+        val tint = ContextCompat.getColorStateList(context, R.color.toolbar_action_tint) ?: return
+        toolbarActionTint = tint
+        val surface = themeColor(context, com.google.android.material.R.attr.colorSurface)
+        val onSurface = themeColor(context, com.google.android.material.R.attr.colorOnSurface)
+        mDrawerToggle.drawerArrowDrawable.color = onSurface
+        val onSurfaceVariant = themeColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
+
+        mToolbar.setPopupTheme(toolbarPopupThemeResource(theme))
+        mToolbar.setBackgroundColor(surface)
+        mToolbar.setTitleTextColor(onSurface)
+        mToolbar.setSubtitleTextColor(onSurfaceVariant)
+        applyCurrentDestinationChrome()
+        mToolbar.overflowIcon?.let { DrawableCompat.setTintList(it, tint) }
+        searchView?.apply {
+            setBackgroundColor(surface)
+            setTextColor(onSurface)
+            setHintTextColor(onSurfaceVariant)
+            setBackIcon(ContextCompat.getDrawable(context, R.drawable.ic_msv_arrow_back))
+            setSuggestionIcon(ContextCompat.getDrawable(context, R.drawable.ic_msv_suggestion))
+            setSuggestionBackground(ColorDrawable(surface))
+        }
+    }
+
+    private fun applyCurrentDestinationChrome() {
+        val destination = navController.currentDestination ?: return
+        binding.appBarMain.customToolbar.root.isVisible = destination.id != R.id.sharedContentFragment
+        val isTopLevel = isTopLevelDestination(destination.id)
+        mToolbar.title = when {
+            !isTopLevel -> null
+            destination.id == R.id.mediaListFragment -> {
+                when (navController.currentBackStackEntry?.arguments?.getString(KeyUtil.arg_mediaType)) {
+                    KeyUtil.ANIME -> getString(R.string.title_anime_list)
+                    KeyUtil.MANGA -> getString(R.string.title_manga_list)
+                    else -> destination.label
+                }
+            }
+            else -> destination.label
+        }
+
+        if (isTopLevel) {
+            mDrawerToggle.isDrawerIndicatorEnabled = true
+            mDrawerToggle.syncState()
+        } else {
+            mDrawerToggle.isDrawerIndicatorEnabled = false
+            ContextCompat.getDrawable(this, R.drawable.ic_arrow_back_white_24dp)?.let { backIcon ->
+                DrawableCompat.setAutoMirrored(backIcon, true)
+                mToolbar.navigationIcon = backIcon
+            }
+            mToolbar.setNavigationContentDescription(R.string.Go_Back)
+        }
+        toolbarActionTint?.let { tint ->
+            mToolbar.navigationIcon?.let { DrawableCompat.setTintList(it, tint) }
+        }
+    }
+
+    private fun toolbarThemeContext(theme: String): ContextThemeWrapper = ContextThemeWrapper(
+        this,
+        when (theme) {
+            KeyUtil.THEME_DARK -> R.style.DarkToolbarTheme
+            KeyUtil.THEME_BLACK -> R.style.BlackToolbarTheme
+            else -> R.style.LightToolbarTheme
+        },
+    )
+
+    private fun toolbarPopupThemeResource(theme: String): Int = when (theme) {
+        KeyUtil.THEME_DARK -> R.style.AniTrendToolbarPopupDark
+        KeyUtil.THEME_BLACK -> R.style.AniTrendToolbarPopupBlack
+        else -> R.style.AniTrendToolbarPopupLight
+    }
+
+    private fun themeColor(context: Context, @AttrRes attribute: Int): Int {
+        val attributes = context.obtainStyledAttributes(intArrayOf(attribute))
+        return try {
+            attributes.getColor(0, Color.TRANSPARENT)
+        } finally {
+            attributes.recycle()
+        }
+    }
+
+    private fun applyMenuIconTint(menu: Menu, tint: ColorStateList) {
+        for (index in 0 until menu.size()) {
+            val item = menu.getItem(index)
+            if (item.icon != null) {
+                MenuItemCompat.setIconTintList(item, tint)
+            }
+            item.subMenu?.let { applyMenuIconTint(it, tint) }
+        }
+    }
 
     /**
      * Dispatch onResume() to fragments.  Note that for better inter-operation
@@ -521,36 +639,42 @@ class MainActivity :
         super.onResume()
         mediaActionUtil?.onResume(null)
         mDrawerLayout.addDrawerListener(mDrawerToggle)
-        mDrawerToggle.syncState()
+        // AppCompat restores toolbar state during recreation; destination policy must win last.
+        applyCurrentDestinationChrome()
         updateUI()
         requestCurrentUser()
     }
 
-    override fun onNavigationItemSelected(item: MenuItem): Boolean {
-        @IdRes val menu = item.itemId
-        if (selectedItem != menu || !isTopLevelDestination(navController.currentDestination?.id)) {
+    private fun onDrawerItemSelected(@IdRes menu: Int) {
+        if (selectedItem != menu ||
+            !isTopLevelDestination(navController.currentDestination?.id) ||
+            rootDestinationId(menu) != navController.currentDestination?.id
+        ) {
             onNavigate(menu)
         }
         if (menu != R.id.nav_sign_in) {
             mDrawerLayout.closeDrawer(GravityCompat.START)
         }
-        return true
+    }
+
+    private fun rootDestinationId(@IdRes menu: Int): Int? = when (menu) {
+        R.id.nav_home_feed -> R.id.feedFragment
+        R.id.nav_anime -> R.id.animeFragment
+        R.id.nav_manga -> R.id.mangaFragment
+        R.id.nav_myanime, R.id.nav_mymanga -> R.id.mediaListFragment
+        R.id.nav_airing -> R.id.airingFragment
+        R.id.nav_hub -> R.id.hubFragment
+        R.id.nav_reviews -> R.id.reviewFragment
+        R.id.nav_trending -> R.id.trendingFragment
+        else -> null
     }
 
     @Suppress("ComplexCondition") // Drawer item routing remains explicit and centralized.
     private fun onNavigate(
         @IdRes menu: Int,
     ) {
-        if (menu == R.id.nav_home_feed ||
-            menu == R.id.nav_anime ||
-            menu == R.id.nav_manga ||
-            menu == R.id.nav_myanime ||
-            menu == R.id.nav_mymanga ||
-            menu == R.id.nav_airing ||
-            menu == R.id.nav_hub ||
-            menu == R.id.nav_reviews ||
-            menu == R.id.nav_trending
-        ) {
+        if (rootDestinationId(menu) != null) {
+            externalEntryBackStackId = null
             selectedItem = menu
             when (menu) {
                 R.id.nav_home_feed -> navController.navigateToFeed()
@@ -607,10 +731,12 @@ class MainActivity :
         }
     }
 
-    private fun applySearchToAllListFragments(query: String?) {
-        supportFragmentManager.fragments
-            .filterIsInstance<FragmentBaseList<*, *>>()
-            .forEach { it.applySearchQuery(query) }
+    private fun applySearchToCurrentList(query: String?) {
+        val navHost = supportFragmentManager.findFragmentById(R.id.main_nav_host) as? NavHostFragment
+        when (val fragment = navHost?.childFragmentManager?.primaryNavigationFragment) {
+            is MediaListFragment -> fragment.applySearchQuery(query)
+            is WatchListFragment -> fragment.applySearchQuery(query)
+        }
     }
 
     /**
@@ -629,31 +755,30 @@ class MainActivity :
     }
 
     fun updateUI() {
-        headerContainer
-            .findViewById<View>(R.id.banner_clickable)
-            .setOnClickListener(this)
-
-        mHomeFeed = menuItems.findItem(R.id.nav_home_feed)
-        mAccountLogin = menuItems.findItem(R.id.nav_sign_in)
-        mSignOutProfile = menuItems.findItem(R.id.nav_sign_out)
-        mManageMenu = menuItems.findItem(R.id.nav_header_manage)
-
         if (settings.isAuthenticated) {
             setupUserItems()
         } else {
+            drawerState = drawerState.copy(
+                isAuthenticated = false,
+                headerTitle = null,
+                bannerImageUrl = null,
+            )
             renderAvatarIndicator(null, 0)
-            mHeaderView.setImageResource(R.drawable.reg_bg)
         }
 
         checkUpdatedVersion()
     }
 
+    internal fun updateDrawerUpdateBadge(text: String) {
+        drawerState = drawerState.copy(updateBadgeText = text)
+    }
+
     fun makeRequest() {
-        launchUpdateWorker(menuItems)
+        launchUpdateWorker()
     }
 
     private fun checkUpdatedVersion() {
-        if (settings.isUpdated) {
+        if (!onboardingPrivacy && settings.isUpdated) {
             navController.navigateToChangelog()
             settings.setUpdated()
         }
@@ -678,7 +803,17 @@ class MainActivity :
         return when (intent.getStringExtra(EXTRA_ROUTE)) {
             ROUTE_SETTINGS -> {
                 intent.removeExtra(EXTRA_ROUTE)
-                navController.navigateToSettings()
+                val category = intent.getStringExtra(com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.ARG_CATEGORY_ID)
+                intent.removeExtra(com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.ARG_CATEGORY_ID)
+                val canonicalCategory = com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.normalizeCategoryId(category)
+                val aniListAvailable = settings.isAuthenticated || resources.getBoolean(R.bool.display_adult_content_pref)
+                if (category == null ||
+                    (canonicalCategory == com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.ANILIST && !aniListAvailable)
+                ) {
+                    navController.navigateToSettings()
+                } else {
+                    navController.navigateToSettingsCategory(category)
+                }
                 1
             }
             ROUTE_NOTIFICATIONS -> {
@@ -828,9 +963,6 @@ class MainActivity :
                 }
                 intent.removeExtra(EXTRA_ROUTE)
                 navController.navigateToMediaBrowse(arguments)
-                intent.getStringExtra(KeyUtil.arg_activity_tag)?.let { tag ->
-                    mToolbar.title = MarkDownUtil.convert(this, tag)
-                }
                 1
             }
             null -> dispatchExternalUriRoute(intent)
@@ -929,21 +1061,25 @@ class MainActivity :
         avatarUrl: String?,
         unreadNotificationCount: Int,
     ) {
-        avatarIndicatorState =
-            AvatarIndicatorState(
+        drawerState = drawerState.copy(
+            avatarIndicatorState = AvatarIndicatorState(
                 avatarUrl = avatarUrl,
                 hasRenderedAvatar = true,
                 unreadNotificationCount = unreadNotificationCount,
                 showNotificationIndicator = unreadNotificationCount > 0,
-            )
+            ),
+        )
     }
 
     private fun setupUserItems() {
         val user = mainViewModel.currentUser()
+        drawerState = drawerState.copy(
+            isAuthenticated = true,
+            headerTitle = user?.name?.takeIf(String::isNotBlank),
+            bannerImageUrl = user?.bannerImage?.takeIf(String::isNotBlank),
+        )
+        renderAvatarIndicator(user?.avatar?.large, user?.unreadNotificationCount ?: 0)
         if (user != null) {
-            renderAvatarIndicator(user.avatar?.large, user.unreadNotificationCount)
-            mUserName.text = user.name.orEmpty()
-            mHeaderView.setImage(user.bannerImage.orEmpty())
             if (settings.shouldShowTipFor(KeyUtil.KEY_LOGIN_TIP)) {
                 settings.disableTipFor(KeyUtil.KEY_LOGIN_TIP)
                 mBottomSheet =
@@ -956,35 +1092,22 @@ class MainActivity :
                 showBottomSheet()
             }
             koinOf<ISupportAnalytics>().setCrashAnalyticUser(user.name.orEmpty())
-        } else {
-            renderAvatarIndicator(null, 0)
         }
-        mAccountLogin.isVisible = false
-
-        mSignOutProfile.isVisible = true
-        mManageMenu.isVisible = true
-        mHomeFeed.isVisible = true
     }
 
-    override fun onClick(view: View) {
-        if (view.id == R.id.banner_clickable) {
-            if (settings.isAuthenticated) {
-                val user = mainViewModel.currentUser()
-                if (user != null) {
-                    // Name-only identity preserves the legacy redirect behaviour:
-                    // the profile resolves the current user by name, not by id.
-                    navController.navigateToProfile(UserScreenParam(userId = 0L, initialName = user.name))
-                } else {
-                    NotifyUtil
-                        .makeText(
-                            applicationContext,
-                            R.string.text_error_login,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                }
+    private fun onDrawerHeaderClicked() {
+        if (settings.isAuthenticated) {
+            val user = mainViewModel.currentUser()
+            if (user != null) {
+                // Name-only identity preserves the legacy redirect behaviour:
+                // the profile resolves the current user by name, not by id.
+                navController.navigateToProfile(UserScreenParam(userId = 0L, initialName = user.name))
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
             } else {
-                onNavigate(R.id.nav_sign_in)
+                Toast.makeText(applicationContext, R.string.text_error_login, Toast.LENGTH_SHORT).show()
             }
+        } else {
+            onNavigate(R.id.nav_sign_in)
         }
     }
 
@@ -994,8 +1117,11 @@ class MainActivity :
             onNavigate(R.id.nav_sign_in)
             return
         }
+        binding.drawerLayout.closeDrawer(GravityCompat.START)
         if (user.unreadNotificationCount > 0) {
-            avatarIndicatorState = avatarIndicatorState.copy(showNotificationIndicator = false)
+            drawerState = drawerState.copy(
+                avatarIndicatorState = drawerState.avatarIndicatorState.copy(showNotificationIndicator = false),
+            )
             navController.navigateToNotifications()
         } else {
             navController.navigateToProfile(UserScreenParam(userId = 0L, initialName = user.name))
@@ -1022,7 +1148,9 @@ class MainActivity :
 
     companion object {
         private const val KEY_SEARCH_VIEW_QUERY = "SEARCH_VIEW_QUERY"
-        private const val KEY_EXTERNAL_ENTRY = "key_external_entry"
+        private const val KEY_EXTERNAL_ENTRY_BACK_STACK_ID = "key_external_entry_back_stack_id"
+        private const val KEY_INITIAL_INGRESS_CONSUMED = "key_initial_ingress_consumed"
+        private const val KEY_ONBOARDING_PRIVACY = "key_onboarding_privacy"
 
         /**
          * The legacy shortcut redirect channel is an int nav-item id targeting a
@@ -1048,6 +1176,19 @@ class MainActivity :
         const val ROUTE_AIRING = "airing"
         const val ROUTE_TRENDING = "trending"
         const val ROUTE_MEDIA_BROWSE = "media_browse"
+
+        @VisibleForTesting
+        internal fun shouldRedirectFreshInstallToOnboarding(
+            isFreshInstall: Boolean,
+            route: String?,
+            categoryId: String?,
+            privacySettingsAvailable: Boolean = false,
+        ): Boolean = isFreshInstall &&
+            !(
+                privacySettingsAvailable &&
+                    route == ROUTE_SETTINGS &&
+                    categoryId == com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry.PRIVACY
+                )
 
         /**
          * Reads the legacy shortcut redirect target from the launch intent.

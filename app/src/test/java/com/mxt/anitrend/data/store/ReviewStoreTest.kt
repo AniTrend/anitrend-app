@@ -49,6 +49,43 @@ class ReviewStoreTest {
     }
 
     @Test
+    fun `query projection reports only reviews first introduced by the last page`() = runTest {
+        val store = InMemoryReviewStore()
+        store.apply(
+            ReviewStoreChange.PageLoaded(
+                queryKey = queryKey,
+                page = 1,
+                token = 1L,
+                reviews = listOf(review(1L), review(2L)),
+                pageInfo = pageInfo(1),
+            ),
+        )
+        store.apply(
+            ReviewStoreChange.PageLoaded(
+                queryKey = queryKey,
+                page = 2,
+                token = 1L,
+                reviews = listOf(review(2L), review(3L)),
+                pageInfo = pageInfo(2),
+            ),
+        )
+
+        assertEquals(1, store.state.value.queries.getValue(queryKey).lastPageAddedReviewCount)
+
+        store.apply(
+            ReviewStoreChange.PageLoaded(
+                queryKey = queryKey,
+                page = 3,
+                token = 1L,
+                reviews = listOf(review(1L), review(2L), review(3L)),
+                pageInfo = pageInfo(3),
+            ),
+        )
+
+        assertEquals(0, store.state.value.queries.getValue(queryKey).lastPageAddedReviewCount)
+    }
+
+    @Test
     fun `review delete removes query references`() = runTest {
         val store = InMemoryReviewStore()
         store.apply(

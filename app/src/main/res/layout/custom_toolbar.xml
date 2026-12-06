@@ -11,7 +11,7 @@
         android:layout_height="?attr/actionBarSize"
         android:background="?colorSurface"
         android:theme="?attr/toolbarColor"
-        app:popupTheme="@style/AppThemeLight.PopupOverlay" />
+        app:popupTheme="@style/AniTrendToolbarPopupOverlay" />
 
     <com.mxt.anitrend.base.custom.view.search.MaterialSearchView
         android:id="@+id/search_view"
