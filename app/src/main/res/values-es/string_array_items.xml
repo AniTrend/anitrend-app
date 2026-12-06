@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="feed_title_progress">progreso</string>
-    <string name="feed_title_status">estado</string>
-    <string name="feed_title_public_status">publicaciones</string>
+    <!-- Feed chip for progress updates from followed users. -->
+    <string name="feed_title_progress">Progreso</string>
+    <!-- Feed chip for status posts from followed users. -->
+    <string name="feed_title_status">Estado</string>
+    <!-- Feed chip for public status posts. -->
+    <string name="feed_title_public_status">Publicaciones</string>
 
     <!-- Winter season chip in anime discovery. -->
     <string name="seasons_title_winter">Invierno</string>

@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="feed_title_progress">vooruitgaan</string>
-    <string name="feed_title_status">status</string>
-    <string name="feed_title_public_status">publieke status</string>
+    <!-- Feed chip for progress updates from followed users. -->
+    <string name="feed_title_progress">Vooruitgaan</string>
+    <!-- Feed chip for status posts from followed users. -->
+    <string name="feed_title_status">Status</string>
+    <!-- Feed chip for public status posts. -->
+    <string name="feed_title_public_status">Publieke status</string>
 
     <!-- Winter season chip in anime discovery. -->
     <string name="seasons_title_winter">Winter</string>

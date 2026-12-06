@@ -3,7 +3,8 @@
 
     <string name="feed_title_progress">Framsteg</string>
     <string name="feed_title_status">Status</string>
-    <string name="feed_title_public_status">offentlig status</string>
+    <!-- Feed chip for public status posts. -->
+    <string name="feed_title_public_status">Offentlig status</string>
 
     <!-- Winter season chip in anime discovery. -->
     <string name="seasons_title_winter">Vinter</string>
