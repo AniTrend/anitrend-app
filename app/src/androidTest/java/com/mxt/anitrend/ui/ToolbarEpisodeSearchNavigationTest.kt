@@ -2,7 +2,6 @@ package com.mxt.anitrend.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,8 +15,8 @@ import androidx.test.espresso.action.ViewActions.typeText
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
+import com.mxt.anitrend.base.custom.view.search.MaterialSearchView
 import com.mxt.anitrend.model.api.retro.crunchy.EpisodeService
 import com.mxt.anitrend.model.entity.crunchy.Channel
 import com.mxt.anitrend.model.entity.crunchy.Episode
@@ -26,6 +25,9 @@ import com.mxt.anitrend.repository.CrunchyrollRepository
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.view.activity.index.MainActivity
 import com.mxt.anitrend.view.fragment.list.WatchListFragment
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -39,16 +41,11 @@ class ToolbarEpisodeSearchNavigationTest {
     val compose = createEmptyComposeRule()
 
     @Before
-    fun grantNotificationPermission() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            instrumentation.uiAutomation.executeShellCommand(
-                "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS",
-            ).use { descriptor ->
-                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
-            }
-        }
+    fun setUp() {
+        TestSessionUtil.setAuthenticated(
+            ApplicationProvider.getApplicationContext(),
+            authenticated = false,
+        )
     }
 
     @Test
@@ -76,15 +73,6 @@ class ToolbarEpisodeSearchNavigationTest {
             val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_AIRING)
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-                runCatching {
-                    onView(androidx.test.espresso.matcher.ViewMatchers.withText("What's New!"))
-                        .check(
-                            androidx.test.espresso.assertion.ViewAssertions.matches(
-                                androidx.test.espresso.matcher.ViewMatchers.isDisplayed(),
-                            ),
-                        )
-                    androidx.test.espresso.Espresso.pressBackUnconditionally()
-                }
                 scenario.onActivity { activity ->
                     val host = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
                     host.navController.navigate(
@@ -97,7 +85,19 @@ class ToolbarEpisodeSearchNavigationTest {
                 compose.waitUntil("episode rows render", 20_000L) {
                     textCount("First show") == 1 && textCount("Target show") == 1
                 }
+                val searchShown = CountDownLatch(1)
+                scenario.onActivity { activity ->
+                    activity.findViewById<MaterialSearchView>(R.id.search_view)
+                        .addOnSearchViewListener(object : MaterialSearchView.SearchViewListener {
+                            override fun onSearchViewShown() {
+                                searchShown.countDown()
+                            }
+
+                            override fun onSearchViewClosed() = Unit
+                        })
+                }
                 onView(withId(R.id.action_search)).perform(click())
+                assertTrue("native search reveal must finish before typing", searchShown.await(10, TimeUnit.SECONDS))
                 onView(withId(R.id.searchTextView)).perform(typeText("target"))
                 compose.waitUntil("native toolbar filters the active episode destination", 10_000L) {
                     textCount("First show") == 0 && textCount("Target show") == 1

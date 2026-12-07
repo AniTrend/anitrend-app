@@ -2,6 +2,7 @@ package com.mxt.anitrend.ui
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.Choreographer
@@ -37,6 +38,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextRange
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
@@ -627,7 +630,27 @@ class SharedContentDismissalTest {
 
                 var stateAtRecreation = BottomSheetBehavior.STATE_EXPANDED
                 var geometryAtRecreation = "not captured"
+                var savedConfirmation: Boolean? = null
+                var savedSheetState: Int? = null
+                val lifecycleObserver = object : FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentSaveInstanceState(
+                        fm: FragmentManager,
+                        f: Fragment,
+                        outState: Bundle,
+                    ) {
+                        if (f is SharedContentFragment) {
+                            savedConfirmation = if (outState.containsKey("discard_confirmation")) {
+                                outState.getBoolean("discard_confirmation")
+                            } else {
+                                null
+                            }
+                            savedSheetState = f.view?.findViewById<View>(R.id.design_bottom_sheet)
+                                ?.let { BottomSheetBehavior.from(it).state }
+                        }
+                    }
+                }
                 scenario.onActivity { activity ->
+                    activity.supportFragmentManager.registerFragmentLifecycleCallbacks(lifecycleObserver, true)
                     val sheet = activity.findViewById<View>(R.id.design_bottom_sheet)
                     val behavior = BottomSheetBehavior.from(sheet)
                     behavior.state = BottomSheetBehavior.STATE_COLLAPSED
@@ -644,7 +667,7 @@ class SharedContentDismissalTest {
                 )
                 scenario.recreate()
 
-                val restoredExpandedWithoutPrompt = runCatching {
+                val restoreFailure = runCatching {
                     compose.waitUntil(timeoutMillis = 10_000L) {
                         var sharedExpanded = false
                         scenario.onActivity { activity ->
@@ -656,11 +679,24 @@ class SharedContentDismissalTest {
                         }
                         sharedExpanded && !hasDiscardGuard()
                     }
-                }.isSuccess
+                }.exceptionOrNull()
+                var destinationAtFailure: Int? = null
+                val guardAtFailure = if (restoreFailure == null) {
+                    null
+                } else {
+                    runCatching {
+                        scenario.onActivity {
+                            destinationAtFailure = navController(it).currentDestination?.id
+                        }
+                    }
+                    runCatching { hasDiscardGuard() }.getOrNull()
+                }
                 assertTrue(
                     "restoring a transient native position must normalize to Expanded without " +
-                        "inventing a discard attempt; ${sheetGeometry(scenario).describe()}",
-                    restoredExpandedWithoutPrompt,
+                        "inventing a discard attempt; savedConfirmation=$savedConfirmation " +
+                        "savedSheetState=$savedSheetState destination=$destinationAtFailure " +
+                        "guard=$guardAtFailure failure=$restoreFailure; ${sheetGeometry(scenario).describe()}",
+                    restoreFailure == null,
                 )
                 assertSharedDraftAndCaller(
                     scenario = scenario,
