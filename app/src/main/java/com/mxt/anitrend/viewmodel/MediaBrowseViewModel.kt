@@ -17,6 +17,7 @@ import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.repository.BaseRepository
 import com.mxt.anitrend.repository.BrowseRepository
 import com.mxt.anitrend.repository.UserRepository
+import com.mxt.anitrend.ui.media.filterMediaByTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +25,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,8 +46,13 @@ class MediaBrowseViewModel(
         data class Success(
             val content: PageContainer<MediaBase>,
             val loadedPages: Set<Int>,
+            val renderItems: List<MediaBase>,
         ) : UiState
-        data class Error(val message: String) : UiState
+        data class Error(
+            val message: String,
+            val content: PageContainer<MediaBase>?,
+            val renderItems: List<MediaBase>,
+        ) : UiState
     }
 
     val genreCollection: List<Genre>
@@ -71,6 +78,8 @@ class MediaBrowseViewModel(
     )
 
     private val screenState = MutableStateFlow(ScreenState())
+    private val mutableSearchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = mutableSearchQuery.asStateFlow()
 
     val state: StateFlow<UiState> =
         screenState
@@ -80,6 +89,23 @@ class MediaBrowseViewModel(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = UiState.Loading,
             )
+    fun applySearchQuery(query: String?) {
+        mutableSearchQuery.value = query.orEmpty()
+    }
+
+    fun clearLoadedMedia() {
+        screenState.update { current ->
+            current.copy(
+                loadedMedia = linkedMapOf(),
+                loadedPages = emptySet(),
+                currentPageInfo = null,
+                requestGeneration = current.requestGeneration + 1,
+                isLoading = false,
+                errorMessage = null,
+                hasEverLoaded = false,
+            )
+        }
+    }
 
     fun load(
         type: MediaType?,
@@ -104,9 +130,9 @@ class MediaBrowseViewModel(
                 lastRequestedPage = page,
                 isLoading = true,
                 errorMessage = null,
-                loadedMedia = if (page <= 1) linkedMapOf() else LinkedHashMap(it.loadedMedia),
+                loadedMedia = LinkedHashMap(it.loadedMedia),
                 loadedPages = if (page <= 1) emptySet() else it.loadedPages,
-                currentPageInfo = if (page <= 1) null else it.currentPageInfo,
+                currentPageInfo = it.currentPageInfo,
             )
         }
         viewModelScope.launch(ioDispatcher) {
@@ -172,7 +198,7 @@ class MediaBrowseViewModel(
         }
     }
 
-    private fun observeRenderedMedia(screen: ScreenState): Flow<UiState> = mediaListStore.state.map { store ->
+    private fun observeRenderedMedia(screen: ScreenState): Flow<UiState> = combine(mediaListStore.state, searchQuery) { store, query ->
         val viewerId = userRepository.cachedCurrentUser?.id?.takeIf { it > 0L }
         val updatedMedia = screen.loadedMedia.values.map { loaded ->
             val media = loaded.media
@@ -185,9 +211,19 @@ class MediaBrowseViewModel(
             }
             media.copyWithMediaListEntry(entry)
         }
+        val content =
+            PageContainer<MediaBase>().apply {
+                screen.currentPageInfo?.let { pageInfo = it }
+                pageData = updatedMedia
+            }
+        val renderItems = filterMediaByTitle(updatedMedia, query)
         when {
             screen.errorMessage != null -> {
-                UiState.Error(screen.errorMessage)
+                UiState.Error(
+                    message = screen.errorMessage,
+                    content = content.takeIf { screen.hasEverLoaded },
+                    renderItems = renderItems,
+                )
             }
             // Never-loaded idle state must not masquerade as a genuine empty
             // response; keep emitting Loading until the first success arrives.
@@ -196,11 +232,9 @@ class MediaBrowseViewModel(
             }
             else -> {
                 UiState.Success(
-                    content = PageContainer<MediaBase>().apply {
-                        screen.currentPageInfo?.let { pageInfo = it }
-                        pageData = updatedMedia
-                    },
+                    content = content,
                     loadedPages = screen.loadedPages,
+                    renderItems = renderItems,
                 )
             }
         }

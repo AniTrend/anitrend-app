@@ -91,6 +91,8 @@ import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.view.activity.CommonActivity
 import com.mxt.anitrend.view.activity.base.WelcomeActivity
 import com.mxt.anitrend.view.fragment.detail.SharedContentFragment
+import com.mxt.anitrend.view.fragment.list.MediaBrowseFragment
+import com.mxt.anitrend.view.fragment.list.MediaLatestList
 import com.mxt.anitrend.view.fragment.list.MediaListFragment
 import com.mxt.anitrend.view.fragment.list.MediaListOrigin
 import com.mxt.anitrend.view.fragment.list.WatchListFragment
@@ -734,6 +736,8 @@ class MainActivity : CommonActivity() {
     private fun applySearchToCurrentList(query: String?) {
         val navHost = supportFragmentManager.findFragmentById(R.id.main_nav_host) as? NavHostFragment
         when (val fragment = navHost?.childFragmentManager?.primaryNavigationFragment) {
+            is MediaBrowseFragment -> fragment.applySearchQuery(query)
+            is MediaLatestList -> fragment.applySearchQuery(query)
             is MediaListFragment -> fragment.applySearchQuery(query)
             is WatchListFragment -> fragment.applySearchQuery(query)
         }

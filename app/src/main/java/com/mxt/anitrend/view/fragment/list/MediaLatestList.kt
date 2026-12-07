@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -35,6 +37,7 @@ import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.media.LOAD_MORE_VISIBLE_THRESHOLD
 import com.mxt.anitrend.ui.media.LatestMediaList
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.ui.media.MediaItems
@@ -71,15 +74,21 @@ open class MediaLatestList :
 
     protected lateinit var requestArgs: Bundle
 
-    // Referential policy: same-id in-place model mutations arrive on new list
-    // instances that structural equality would reject as unchanged.
-    private var renderedItems by mutableStateOf(emptyList<MediaBase>(), referentialEqualityPolicy())
+    // ID-only model equality must not suppress re-renders for new source snapshots.
+    private var displayState by mutableStateOf(
+        MediaLatestViewModel.DisplayState(),
+        referentialEqualityPolicy(),
+    )
     private val pageState = ManualPageState()
     private val gridState = LazyGridState()
     private var hasMorePages = true
     private var requestInFlight = false
     private var appendGate = ManualGridAppendGate()
     private var failedPage = 1
+    private var suppressFilteredAppendUntilScroll = false
+    private var pendingFilteredAppend = false
+    private var scrollObservedAtAppendBoundary = false
+    private var searchProjectionGeneration = 0L
 
     private sealed interface ListSurfaceState {
         data object Loading : ListSurfaceState
@@ -87,11 +96,20 @@ open class MediaLatestList :
         data class Empty(val message: String) : ListSurfaceState
         data class Error(val message: String) : ListSurfaceState
     }
+    private data class GridScrollSample(
+        val queryGeneration: Long,
+        val isScrollInProgress: Boolean,
+        val firstVisibleItem: Int,
+        val firstVisibleItemScrollOffset: Int,
+        val isNearAppendBoundary: Boolean,
+    )
 
     private val surfaceState = mutableStateOf<ListSurfaceState>(ListSurfaceState.Loading)
     private val inlineError = mutableStateOf<String?>(null)
 
     companion object {
+        private const val STATE_SEARCH_QUERY = "media_latest_search_query"
+
         @JvmStatic
         fun newInstance(params: Bundle): MediaLatestList {
             val args = Bundle(params)
@@ -101,8 +119,28 @@ open class MediaLatestList :
         }
     }
 
+    fun applySearchQuery(query: String?) {
+        if (mediaLatestViewModel.searchQuery != query) {
+            searchProjectionGeneration++
+            suppressFilteredAppendUntilScroll = true
+            pendingFilteredAppend = false
+            scrollObservedAtAppendBoundary = false
+        }
+        mediaLatestViewModel.applySearchQuery(query)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.containsKey(STATE_SEARCH_QUERY) == true) {
+            applySearchQuery(savedInstanceState.getString(STATE_SEARCH_QUERY))
+            suppressFilteredAppendUntilScroll = true
+            pendingFilteredAppend = false
+            scrollObservedAtAppendBoundary = false
+        } else if (mediaLatestViewModel.searchQuery != null) {
+            suppressFilteredAppendUntilScroll = true
+            pendingFilteredAppend = false
+            scrollObservedAtAppendBoundary = false
+        }
         observeAdultContentChanges(::resetAndLoad)
         requestArgs =
             Bundle(arguments ?: Bundle()).apply {
@@ -110,6 +148,11 @@ open class MediaLatestList :
                     putInt(KeyUtil.arg_page_limit, KeyUtil.PAGING_LIMIT)
                 }
             }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SEARCH_QUERY, mediaLatestViewModel.searchQuery)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onCreateView(
@@ -140,30 +183,33 @@ open class MediaLatestList :
         listBinding.mediaListView.setContent {
             AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
                 Box(Modifier.fillMaxSize()) {
+                    val renderLatestList: @Composable () -> Unit = {
+                        if (displayState.hasSourceItems && displayState.items.isEmpty()) {
+                            EmptyState(
+                                title = stringResource(R.string.layout_empty_response),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            LatestMediaList(
+                                items = MediaItems(displayState.items),
+                                scoreFormat = scoreFormat,
+                                listState = gridState,
+                                onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
+                                onMediaLongClick = ::onMediaLongClick,
+                                onLoadMore = { loadMore(fromGridScroll = true) },
+                            )
+                        }
+                    }
                     when (val state = surfaceState.value) {
                         ListSurfaceState.Loading -> LoadingState(Modifier.fillMaxSize())
                         ListSurfaceState.Content -> {
                             val error = inlineError.value
                             if (error == null) {
-                                LatestMediaList(
-                                    items = MediaItems(renderedItems),
-                                    scoreFormat = scoreFormat,
-                                    listState = gridState,
-                                    onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
-                                    onMediaLongClick = ::onMediaLongClick,
-                                    onLoadMore = ::loadMore,
-                                )
+                                renderLatestList()
                             } else {
                                 Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) {
-                                        LatestMediaList(
-                                            items = MediaItems(renderedItems),
-                                            scoreFormat = scoreFormat,
-                                            listState = gridState,
-                                            onMediaClick = { media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
-                                            onMediaLongClick = ::onMediaLongClick,
-                                            onLoadMore = ::loadMore,
-                                        )
+                                        renderLatestList()
                                     }
                                     InlineRetrySnackbar(
                                         message = error,
@@ -198,7 +244,7 @@ open class MediaLatestList :
     ) {
         super.onViewCreated(view, savedInstanceState)
         observeViewModel()
-        if (renderedItems.isEmpty()) {
+        if (!mediaLatestViewModel.displayState.value.hasLoadedSnapshot) {
             showLoading()
             onRefresh()
         }
@@ -207,28 +253,100 @@ open class MediaLatestList :
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                mediaLatestViewModel.state.collect { state ->
-                    when (state) {
-                        is MediaLatestViewModel.UiState.Loading -> if (renderedItems.isEmpty()) showLoading()
-                        is MediaLatestViewModel.UiState.Success -> {
-                            if (state.page != pageState.currentPage) return@collect
-                            requestInFlight = false
-                            hasMorePages = state.hasMorePages
-                            appendGate.onRequestSucceeded(state.itemsInPage)
-                            renderedItems = state.items
-                            stopRefreshIndicators()
-                            if (state.items.isEmpty()) {
-                                showEmptyState()
-                            } else {
-                                showContent()
-                                if (state.page > 1 && state.itemsInPage == 0) showLoadMoreError()
+                launch {
+                    var lastQueryGeneration: Long? = null
+                    var lastVisibleItem: Int? = null
+                    var lastScrollOffset = 0
+                    var scrollWasActive = false
+                    snapshotFlow { currentGridScrollSample() }.collect { sample ->
+                        if (lastQueryGeneration != sample.queryGeneration) {
+                            lastQueryGeneration = sample.queryGeneration
+                            lastVisibleItem = sample.firstVisibleItem
+                            lastScrollOffset = sample.firstVisibleItemScrollOffset
+                            scrollWasActive = false
+                            pendingFilteredAppend = false
+                            scrollObservedAtAppendBoundary = false
+                            return@collect
+                        }
+
+                        val previousVisibleItem = lastVisibleItem
+                        val movedForward =
+                            previousVisibleItem != null &&
+                                (
+                                    sample.firstVisibleItem > previousVisibleItem ||
+                                        (
+                                            sample.firstVisibleItem == previousVisibleItem &&
+                                                sample.firstVisibleItemScrollOffset > lastScrollOffset
+                                            )
+                                    )
+                        val movedBackward =
+                            previousVisibleItem != null &&
+                                (
+                                    sample.firstVisibleItem < previousVisibleItem ||
+                                        (
+                                            sample.firstVisibleItem == previousVisibleItem &&
+                                                sample.firstVisibleItemScrollOffset < lastScrollOffset
+                                            )
+                                    )
+                        lastVisibleItem = sample.firstVisibleItem
+                        lastScrollOffset = sample.firstVisibleItemScrollOffset
+                        val observedScroll = sample.isScrollInProgress || scrollWasActive
+                        scrollWasActive = sample.isScrollInProgress
+
+                        if (!observedScroll) {
+                            if (suppressFilteredAppendUntilScroll && !sample.isNearAppendBoundary) {
+                                pendingFilteredAppend = false
+                                scrollObservedAtAppendBoundary = false
+                            }
+                            return@collect
+                        }
+                        if (!suppressFilteredAppendUntilScroll) return@collect
+                        if (movedBackward || !sample.isNearAppendBoundary) {
+                            pendingFilteredAppend = false
+                            scrollObservedAtAppendBoundary = false
+                            return@collect
+                        }
+                        if (movedForward) {
+                            scrollObservedAtAppendBoundary = true
+                            if (pendingFilteredAppend && isGridNearAppendBoundary()) {
+                                pendingFilteredAppend = false
+                                suppressFilteredAppendUntilScroll = false
+                                scrollObservedAtAppendBoundary = false
+                                loadMore(fromGridScroll = true)
                             }
                         }
-                        is MediaLatestViewModel.UiState.Error -> {
-                            if (state.page != pageState.currentPage) return@collect
-                            requestInFlight = false
-                            if (state.page > 1) appendGate.onRequestFailed()
-                            showErrorState(state.message)
+                    }
+                }
+                launch {
+                    mediaLatestViewModel.displayState.collect { state ->
+                        displayState = state
+                    }
+                }
+                launch {
+                    mediaLatestViewModel.state.collect { state ->
+                        when (state) {
+                            is MediaLatestViewModel.UiState.Loading -> if (!displayState.hasSourceItems) showLoading()
+                            is MediaLatestViewModel.UiState.Success -> {
+                                if (state.page != pageState.currentPage) return@collect
+                                displayState = mediaLatestViewModel.displayState.value
+                                requestInFlight = false
+                                hasMorePages = state.hasMorePages
+                                appendGate.onRequestSucceeded(state.itemsInPage)
+                                stopRefreshIndicators()
+                                if (state.items.isEmpty()) {
+                                    showEmptyState()
+                                } else {
+                                    showContent()
+                                    if (state.page > 1 && state.itemsInPage == 0) showLoadMoreError()
+                                }
+                            }
+                            is MediaLatestViewModel.UiState.Error -> {
+                                if (state.page != pageState.currentPage) return@collect
+                                displayState = mediaLatestViewModel.displayState.value
+                                requestInFlight = false
+                                if (state.page > 1) appendGate.onRequestFailed()
+                                showErrorState(state.message)
+                            }
                         }
                     }
                 }
@@ -240,21 +358,39 @@ open class MediaLatestList :
         pageState.onRefreshPage()
         hasMorePages = true
         appendGate = ManualGridAppendGate()
+        pendingFilteredAppend = false
+        scrollObservedAtAppendBoundary = false
         inlineError.value = null
-        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
+        if (!displayState.hasSourceItems) surfaceState.value = ListSurfaceState.Loading
         makeRequest()
     }
 
     override fun onLoad() {
+        pendingFilteredAppend = false
+        scrollObservedAtAppendBoundary = false
         loadMore()
     }
 
-    private fun loadMore() {
+    private fun loadMore(fromGridScroll: Boolean = false) {
+        if (fromGridScroll && suppressFilteredAppendUntilScroll) {
+            if (!isGridNearAppendBoundary()) {
+                pendingFilteredAppend = false
+                scrollObservedAtAppendBoundary = false
+                return
+            }
+            if (!scrollObservedAtAppendBoundary) {
+                pendingFilteredAppend = true
+                return
+            }
+            suppressFilteredAppendUntilScroll = false
+            pendingFilteredAppend = false
+            scrollObservedAtAppendBoundary = false
+        }
         if (
             requestInFlight ||
             !hasMorePages ||
             !appendGate.canRequestNextPage ||
-            renderedItems.isEmpty()
+            !displayState.hasSourceItems
         ) {
             return
         }
@@ -263,12 +399,33 @@ open class MediaLatestList :
         makeRequest()
     }
 
+    private fun isGridNearAppendBoundary(): Boolean = currentGridScrollSample().isNearAppendBoundary
+
+    private fun currentGridScrollSample(): GridScrollSample {
+        val info = gridState.layoutInfo
+        val visibleItems = info.visibleItemsInfo
+        val firstVisibleItem = visibleItems.firstOrNull()?.index ?: 0
+        return GridScrollSample(
+            queryGeneration = searchProjectionGeneration,
+            isScrollInProgress = gridState.isScrollInProgress,
+            firstVisibleItem = firstVisibleItem,
+            firstVisibleItemScrollOffset = gridState.firstVisibleItemScrollOffset,
+            isNearAppendBoundary =
+            info.totalItemsCount > 0 &&
+                info.totalItemsCount - visibleItems.size <=
+                firstVisibleItem + LOAD_MORE_VISIBLE_THRESHOLD,
+        )
+    }
+
     /** Clears rendered pages and reloads from the first page. */
     protected fun resetAndLoad() {
         pageState.onRefreshPage()
         hasMorePages = true
         appendGate = ManualGridAppendGate()
-        renderedItems = emptyList()
+        pendingFilteredAppend = false
+        scrollObservedAtAppendBoundary = false
+        mediaLatestViewModel.clearLoadedSnapshot()
+        displayState = mediaLatestViewModel.displayState.value
         inlineError.value = null
         surfaceState.value = ListSurfaceState.Loading
         makeRequest()
@@ -277,7 +434,7 @@ open class MediaLatestList :
     protected fun makeRequest() {
         requestInFlight = true
         inlineError.value = null
-        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
+        if (!displayState.hasSourceItems) surfaceState.value = ListSurfaceState.Loading
         if (pageState.currentPage > 1) appendGate.onRequestStarted()
         val type = NavigationArgs.resolveMediaType(requestArgs.getString(KeyUtil.arg_mediaType))
         val sort = NavigationArgs.optionalString(requestArgs.containsKey(KeyUtil.arg_sort), requestArgs.getString(KeyUtil.arg_sort))
@@ -333,10 +490,9 @@ open class MediaLatestList :
     private fun showErrorState(error: String) {
         failedPage = pageState.currentPage
         stopRefreshIndicators()
-        if (pageState.currentPage > 1 && renderedItems.isNotEmpty()) {
+        if (pageState.currentPage > 1 && displayState.hasSourceItems) {
             showLoadMoreError(error)
-        } else if (renderedItems.isNotEmpty()) {
-            surfaceState.value = ListSurfaceState.Content
+        } else if (displayState.hasSourceItems) {
             inlineError.value = error
         } else {
             surfaceState.value = ListSurfaceState.Error(error)
@@ -344,7 +500,7 @@ open class MediaLatestList :
     }
 
     private fun showLoading() {
-        if (renderedItems.isEmpty()) surfaceState.value = ListSurfaceState.Loading
+        if (!displayState.hasSourceItems) surfaceState.value = ListSurfaceState.Loading
     }
     private fun showContent() {
         inlineError.value = null
@@ -353,7 +509,7 @@ open class MediaLatestList :
 
     private fun showLoadMoreError(message: String = getString(R.string.text_unable_to_load_next_page)) {
         failedPage = pageState.currentPage
-        if (renderedItems.isNotEmpty()) {
+        if (displayState.hasSourceItems) {
             surfaceState.value = ListSurfaceState.Content
             inlineError.value = message
         } else {

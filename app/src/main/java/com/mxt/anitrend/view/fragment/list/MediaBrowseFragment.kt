@@ -7,9 +7,14 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -29,6 +34,7 @@ import com.mxt.anitrend.ui.format.EnumLabels
 import com.mxt.anitrend.ui.media.ManualGridAppendGate
 import com.mxt.anitrend.ui.mediabrowse.MediaBrowseGrid
 import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
+import com.mxt.anitrend.ui.state.EmptyState
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
 
@@ -121,12 +127,17 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     private val mediaBrowseViewModel: MediaBrowseViewModel by viewModel()
     private val mediaBrowseItems =
         mutableStateOf<List<MediaBase>>(emptyList(), referentialEqualityPolicy())
+    private val mediaBrowseRenderItems =
+        mutableStateOf<List<MediaBase>>(emptyList(), referentialEqualityPolicy())
     private val mediaBrowseGridState = LazyGridState()
+    private var lastObservedBrowseGridIndex = mediaBrowseGridState.firstVisibleItemIndex
+    private var lastObservedBrowseGridScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
     private val mediaAppendGate = ManualGridAppendGate()
     private var isCompatType = false
     private var activeBrowseRequestPage: Int? = null
     private var requestStartItemCount = 0
     private var browseRequestInFlight = false
+    private var searchProjectionNeedsUserScroll = false
 
     /** Distinguishes which filter an open sheet result belongs to. */
     protected enum class BrowseFilterKind { SORT, ORDER, GENRES, TAGS, TYPE, YEAR, STATUS }
@@ -136,6 +147,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     companion object {
         private const val STATE_PENDING_FILTER = "state_pending_filter"
+        private const val STATE_SEARCH_QUERY = "state_search_query"
         private const val STATE_PENDING_REQUEST_ID = "state_pending_request_id"
         private const val FILTER_SHEET_TAG = "media_filter_sheet"
 
@@ -150,6 +162,10 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_SEARCH_QUERY)?.let { query ->
+            searchProjectionNeedsUserScroll = query.isNotBlank()
+            applySearchQuery(query)
+        }
         observeAdultContentChanges {
             resetBrowseContent()
             onRefresh()
@@ -197,6 +213,10 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                         is MediaBrowseViewModel.UiState.Loading -> Unit
                         is MediaBrowseViewModel.UiState.Success -> handleSuccess(state)
                         is MediaBrowseViewModel.UiState.Error -> {
+                            state.content?.let { content ->
+                                mediaBrowseItems.value = content.pageData
+                                mediaBrowseRenderItems.value = state.renderItems
+                            }
                             onBrowseRequestFailed()
                             showError(state.message)
                         }
@@ -224,6 +244,29 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     private fun attachBrowseComposeView() {
         val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
         listComposeView.setContent {
+            LaunchedEffect(mediaBrowseGridState) {
+                lastObservedBrowseGridIndex = mediaBrowseGridState.firstVisibleItemIndex
+                lastObservedBrowseGridScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
+                snapshotFlow {
+                    Triple(
+                        mediaBrowseGridState.isScrollInProgress,
+                        mediaBrowseGridState.firstVisibleItemIndex,
+                        mediaBrowseGridState.firstVisibleItemScrollOffset,
+                    )
+                }.collect { (isScrolling, firstVisibleItemIndex, firstVisibleItemScrollOffset) ->
+                    val movedTowardEnd =
+                        firstVisibleItemIndex > lastObservedBrowseGridIndex ||
+                            (
+                                firstVisibleItemIndex == lastObservedBrowseGridIndex &&
+                                    firstVisibleItemScrollOffset > lastObservedBrowseGridScrollOffset
+                                )
+                    if (searchProjectionNeedsUserScroll && isScrolling && movedTowardEnd) {
+                        searchProjectionNeedsUserScroll = false
+                    }
+                    lastObservedBrowseGridIndex = firstVisibleItemIndex
+                    lastObservedBrowseGridScrollOffset = firstVisibleItemScrollOffset
+                }
+            }
             val preferences = com.mxt.anitrend.ui.preferences.observedUiPreferences()
             val columnsResource = when {
                 isCompatType -> R.integer.grid_giphy_x3
@@ -232,17 +275,28 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             }
             AniTrendTheme(theme = preferences.theme) {
                 ListSurfaceContent {
-                    MediaBrowseGrid(
-                        items = mediaBrowseItems.value,
-                        isCompatType = isCompatType,
-                        scoreFormat = scoreFormat,
-                        style = preferences.listViewStyle,
-                        columnsResource = columnsResource,
-                        listState = mediaBrowseGridState,
-                        onMediaClick = ::onBrowseMediaClick,
-                        onMediaLongClick = ::onBrowseMediaLongClick,
-                        onLoadMore = ::onGridLoadMore,
-                    )
+                    if (
+                        mediaBrowseItems.value.isNotEmpty() &&
+                        mediaBrowseRenderItems.value.isEmpty() &&
+                        mediaBrowseViewModel.searchQuery.value.isNotBlank()
+                    ) {
+                        EmptyState(
+                            title = stringResource(R.string.layout_empty_response),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        MediaBrowseGrid(
+                            items = mediaBrowseRenderItems.value,
+                            isCompatType = isCompatType,
+                            scoreFormat = scoreFormat,
+                            style = preferences.listViewStyle,
+                            columnsResource = columnsResource,
+                            listState = mediaBrowseGridState,
+                            onMediaClick = ::onBrowseMediaClick,
+                            onMediaLongClick = ::onBrowseMediaLongClick,
+                            onLoadMore = ::onGridLoadMore,
+                        )
+                    }
                 }
             }
         }
@@ -279,6 +333,15 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_FILTER, pendingFilter?.name)
         outState.putString(STATE_PENDING_REQUEST_ID, pendingFilterRequestId)
+        outState.putString(STATE_SEARCH_QUERY, mediaBrowseViewModel.searchQuery.value)
+    }
+    fun applySearchQuery(query: String?) {
+        val nextQuery = query.orEmpty()
+        val currentQuery = mediaBrowseViewModel.searchQuery.value
+        if (currentQuery != nextQuery && (currentQuery.isNotBlank() || nextQuery.isNotBlank())) {
+            searchProjectionNeedsUserScroll = true
+        }
+        mediaBrowseViewModel.applySearchQuery(query)
     }
 
     private fun applyFilterResult(result: MediaFilterSheetResult) {
@@ -555,6 +618,20 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     }
 
     private fun onGridLoadMore() {
+        if (searchProjectionNeedsUserScroll) {
+            val firstVisibleItemIndex = mediaBrowseGridState.firstVisibleItemIndex
+            val firstVisibleItemScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
+            val movedTowardEnd =
+                firstVisibleItemIndex > lastObservedBrowseGridIndex ||
+                    (
+                        firstVisibleItemIndex == lastObservedBrowseGridIndex &&
+                            firstVisibleItemScrollOffset > lastObservedBrowseGridScrollOffset
+                        )
+            if (!mediaBrowseGridState.isScrollInProgress || !movedTowardEnd) return
+            searchProjectionNeedsUserScroll = false
+            lastObservedBrowseGridIndex = firstVisibleItemIndex
+            lastObservedBrowseGridScrollOffset = firstVisibleItemScrollOffset
+        }
         if (browseRequestInFlight || !mediaAppendGate.canRequestNextPage) return
         if (pageState.getPageInfo()?.hasNextPage() == false) return
         pageState.currentPage += 1
@@ -579,7 +656,9 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     }
 
     protected fun resetBrowseContent() {
+        mediaBrowseViewModel.clearLoadedMedia()
         mediaBrowseItems.value = emptyList()
+        mediaBrowseRenderItems.value = emptyList()
         clearListContent()
         mediaAppendGate.onRequestSucceeded(itemsInPage = 0)
         browseRequestInFlight = false
@@ -714,6 +793,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
         // Success contains the complete accumulated, deduplicated list, including
         // store recombinations; never append a success emission to the visible rows.
         mediaBrowseItems.value = content.pageData
+        mediaBrowseRenderItems.value = state.renderItems
 
         val requestPage = activeBrowseRequestPage
         if (requestPage != null && requestPage in state.loadedPages) {
@@ -730,6 +810,8 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 setLimitReached()
             }
             updateUI()
+        } else if (requestPage == 1 && content.pageData.isNotEmpty()) {
+            showContent()
         }
     }
 }

@@ -2,6 +2,7 @@ package com.mxt.anitrend.viewmodel
 
 import com.mxt.anitrend.graphql.generated.MediaSort
 import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.attribute.PageInfo
 import com.mxt.anitrend.model.entity.container.body.PageContainer
@@ -15,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -223,6 +225,171 @@ class MediaLatestViewModelTest {
             "a same-id reload must emit a fresh state instance",
             initial,
             vm.state.value,
+        )
+    }
+
+    @Test
+    fun `title query filters only loaded items and clearing restores the source snapshot`() = runTest {
+        val match = MediaBase().apply {
+            id = 1L
+            title = MediaTitle("Romaji title", "English title", "Original title", "Preferred title")
+        }
+        val other = MediaBase().apply {
+            id = 2L
+            title = MediaTitle(null, null, null, "Different title")
+        }
+        doReturn(Result.success(PageContainer<MediaBase>().apply { pageData = listOf(match, other) }))
+            .`when`(browseRepository)
+            .getMediaBrowse(page = 1, perPage = 10, type = null, sort = null, isAdult = false)
+        val viewModel = MediaLatestViewModel(browseRepository = browseRepository)
+
+        viewModel.load(type = null, page = 1, pageLimit = 10, sort = null, isAdult = false)
+        val success = viewModel.state.value as MediaLatestViewModel.UiState.Success
+        val sourceItems = success.items
+
+        viewModel.applySearchQuery("  ENGLISH TITLE  ")
+        assertEquals(listOf(match), viewModel.displayState.value.items)
+        assertSame("query changes must not replace the request state", success, viewModel.state.value)
+        assertEquals(listOf(match, other), success.items)
+
+        viewModel.applySearchQuery("no matching title")
+        assertTrue(viewModel.displayState.value.items.isEmpty())
+        assertSame("no matches must remain a local projection", success, viewModel.state.value)
+
+        viewModel.applySearchQuery(null)
+        assertSame(sourceItems, viewModel.displayState.value.items)
+        viewModel.applySearchQuery(" ")
+        assertSame(sourceItems, viewModel.displayState.value.items)
+        verify(browseRepository).getMediaBrowse(
+            page = 1,
+            perPage = 10,
+            type = null,
+            sort = null,
+            isAdult = false,
+        )
+    }
+
+    @Test
+    fun `query projection survives append failure and same-page retry`() = runTest {
+        val first = MediaBase().apply {
+            id = 1L
+            title = MediaTitle(null, null, null, "First page")
+        }
+        val second = MediaBase().apply {
+            id = 2L
+            title = MediaTitle(null, null, null, "Next page match")
+        }
+        val pageOne = PageContainer<MediaBase>().apply {
+            pageData = listOf(first)
+            pageInfo = PageInfo().apply { setHasNextPage(true) }
+        }
+        val pageTwo = PageContainer<MediaBase>().apply {
+            pageData = listOf(second)
+            pageInfo = PageInfo().apply { setHasNextPage(false) }
+        }
+        doReturn(Result.success(pageOne))
+            .`when`(browseRepository)
+            .getMediaBrowse(page = 1, perPage = 10, type = null, sort = null, isAdult = false)
+        doReturn(
+            Result.failure<PageContainer<MediaBase>>(RuntimeException("page two failed")),
+            Result.success(pageTwo),
+        )
+            .`when`(browseRepository)
+            .getMediaBrowse(page = 2, perPage = 10, type = null, sort = null, isAdult = false)
+        val viewModel = MediaLatestViewModel(browseRepository = browseRepository)
+
+        viewModel.load(type = null, page = 1, pageLimit = 10, sort = null, isAdult = false)
+        val pageOneState = viewModel.state.value as MediaLatestViewModel.UiState.Success
+        viewModel.applySearchQuery("next page match")
+        assertTrue(viewModel.displayState.value.items.isEmpty())
+        assertSame(pageOneState, viewModel.state.value)
+
+        viewModel.load(type = null, page = 2, pageLimit = 10, sort = null, isAdult = false)
+        val failure = viewModel.state.value as MediaLatestViewModel.UiState.Error
+        assertEquals(2, failure.page)
+        assertEquals("page two failed", failure.message)
+        assertTrue(viewModel.displayState.value.items.isEmpty())
+
+        viewModel.applySearchQuery(null)
+        assertEquals(listOf(first), viewModel.displayState.value.items)
+        assertSame(failure, viewModel.state.value)
+        viewModel.applySearchQuery("NEXT PAGE MATCH")
+        assertTrue(viewModel.displayState.value.items.isEmpty())
+        assertSame(failure, viewModel.state.value)
+
+        viewModel.load(type = null, page = 2, pageLimit = 10, sort = null, isAdult = false)
+        val retry = viewModel.state.value as MediaLatestViewModel.UiState.Success
+        assertEquals(listOf(first, second), retry.items)
+        assertEquals(listOf(second), viewModel.displayState.value.items)
+        assertEquals(1, retry.itemsInPage)
+        verify(browseRepository).getMediaBrowse(
+            page = 1,
+            perPage = 10,
+            type = null,
+            sort = null,
+            isAdult = false,
+        )
+        verify(browseRepository, org.mockito.Mockito.times(2)).getMediaBrowse(
+            page = 2,
+            perPage = 10,
+            type = null,
+            sort = null,
+            isAdult = false,
+        )
+    }
+
+    @Test
+    fun `failed page one refresh preserves the committed paging source`() = runTest {
+        val first = MediaBase().apply { id = 1L }
+        val second = MediaBase().apply {
+            id = 2L
+            title = MediaTitle(null, null, null, "Second page")
+        }
+        val refreshedSecond = MediaBase().apply { id = 3L }
+        val firstPage = PageContainer<MediaBase>().apply { pageData = listOf(first) }
+        val secondPage = PageContainer<MediaBase>().apply { pageData = listOf(second) }
+        val retriedSecondPage = PageContainer<MediaBase>().apply { pageData = listOf(refreshedSecond) }
+        doReturn(
+            Result.success(firstPage),
+            Result.failure<PageContainer<MediaBase>>(RuntimeException("refresh failed")),
+        )
+            .`when`(browseRepository)
+            .getMediaBrowse(page = 1, perPage = 10, type = null, sort = null, isAdult = false)
+        doReturn(Result.success(secondPage), Result.success(retriedSecondPage))
+            .`when`(browseRepository)
+            .getMediaBrowse(page = 2, perPage = 10, type = null, sort = null, isAdult = false)
+        val viewModel = MediaLatestViewModel(browseRepository = browseRepository)
+
+        viewModel.load(type = null, page = 1, pageLimit = 10, sort = null, isAdult = false)
+        viewModel.load(type = null, page = 2, pageLimit = 10, sort = null, isAdult = false)
+        viewModel.applySearchQuery("second page")
+        assertEquals(listOf(second), viewModel.displayState.value.items)
+
+        viewModel.load(type = null, page = 1, pageLimit = 10, sort = null, isAdult = false)
+        val refreshFailure = viewModel.state.value as MediaLatestViewModel.UiState.Error
+        assertEquals(1, refreshFailure.page)
+        assertEquals(listOf(second), viewModel.displayState.value.items)
+        viewModel.applySearchQuery(null)
+        assertEquals(listOf(first, second), viewModel.displayState.value.items)
+        assertSame(refreshFailure, viewModel.state.value)
+
+        viewModel.load(type = null, page = 2, pageLimit = 10, sort = null, isAdult = false)
+        val append = viewModel.state.value as MediaLatestViewModel.UiState.Success
+        assertEquals(listOf(first, refreshedSecond), append.items)
+        assertEquals(listOf(first, refreshedSecond), viewModel.displayState.value.items)
+        verify(browseRepository, org.mockito.Mockito.times(2)).getMediaBrowse(
+            page = 1,
+            perPage = 10,
+            type = null,
+            sort = null,
+            isAdult = false,
+        )
+        verify(browseRepository, org.mockito.Mockito.times(2)).getMediaBrowse(
+            page = 2,
+            perPage = 10,
+            type = null,
+            sort = null,
+            isAdult = false,
         )
     }
 }

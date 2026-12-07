@@ -8,6 +8,7 @@ import com.mxt.anitrend.fixture.MediaListFixtures.aMediaListRecord
 import com.mxt.anitrend.fixture.MediaListFixtures.anAnimeMediaBase
 import com.mxt.anitrend.graphql.generated.MediaSeason
 import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.repository.BaseRepository
@@ -31,6 +32,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 
 /**
@@ -567,6 +569,124 @@ class MediaBrowseViewModelStoreObservationTest {
         assertNull(state.content.pageData.first { it.id == 100L }.mediaListEntry)
         assertEquals(84L, state.content.pageData.first { it.id == 200L }.mediaListEntry?.userId)
         assertEquals(88L, state.content.pageData.first { it.id == 200L }.mediaListEntry?.id)
+        collector.cancel()
+    }
+
+    @Test
+    fun `local query filters only rendered items and updates after append`() = runTest(testDispatcher) {
+        val firstPageMedia = anAnimeMediaBase(id = 301L).apply {
+            title = MediaTitle(null, null, null, "First Browse Series")
+        }
+        val matchingAppendMedia = anAnimeMediaBase(id = 302L).apply {
+            title = MediaTitle(null, null, null, "Second Browse Series")
+        }
+        stubBrowsePage(page = 1, firstPageMedia)
+        stubBrowsePage(page = 2, matchingAppendMedia)
+
+        val viewModel = MediaBrowseViewModel(
+            baseRepository = baseRepository,
+            browseRepository = browseRepository,
+            mediaListStore = mediaListStore,
+            userRepository = userRepository,
+            ioDispatcher = testDispatcher,
+        )
+        val collector = backgroundScope.launch { viewModel.state.collect {} }
+
+        loadBrowsePage(viewModel, page = 1)
+        advanceUntilIdle()
+
+        viewModel.applySearchQuery("  SECOND ")
+        advanceUntilIdle()
+        var state = viewModel.state.value as MediaBrowseViewModel.UiState.Success
+        assertEquals(listOf(301L), state.content.pageData.map { it.id })
+        assertTrue(state.renderItems.isEmpty())
+        verify(browseRepository, times(1)).getMediaBrowse(
+            id = null,
+            page = 1,
+            perPage = 50,
+            seasonYear = null,
+            type = MediaType.ANIME,
+            format = null,
+            startDateLike = null,
+            endDateLike = null,
+            season = null,
+            genres = null,
+            genresExclude = null,
+            isAdult = false,
+            sort = null,
+            onList = null,
+            status = null,
+            tags = null,
+            tagsExclude = null,
+        )
+
+        loadBrowsePage(viewModel, page = 2)
+        advanceUntilIdle()
+        state = viewModel.state.value as MediaBrowseViewModel.UiState.Success
+        assertEquals(listOf(301L, 302L), state.content.pageData.map { it.id })
+        assertEquals(listOf(302L), state.renderItems.map { it.id })
+        assertEquals(setOf(1, 2), state.loadedPages)
+
+        viewModel.applySearchQuery("")
+        advanceUntilIdle()
+        state = viewModel.state.value as MediaBrowseViewModel.UiState.Success
+        assertEquals(state.content.pageData.map { it.id }, state.renderItems.map { it.id })
+        collector.cancel()
+    }
+
+    @Test
+    fun `page one failure retains source and reprojects the active query`() = runTest(testDispatcher) {
+        val retainedMedia = anAnimeMediaBase(id = 401L).apply {
+            title = MediaTitle(null, null, null, "Retained Browse Series")
+        }
+        stubBrowsePage(page = 1, retainedMedia)
+
+        val viewModel = MediaBrowseViewModel(
+            baseRepository = baseRepository,
+            browseRepository = browseRepository,
+            mediaListStore = mediaListStore,
+            userRepository = userRepository,
+            ioDispatcher = testDispatcher,
+        )
+        val collector = backgroundScope.launch { viewModel.state.collect {} }
+
+        loadBrowsePage(viewModel, page = 1)
+        advanceUntilIdle()
+        viewModel.applySearchQuery("retained")
+        advanceUntilIdle()
+
+        doReturn(Result.failure<PageContainer<MediaBase>>(IllegalStateException("offline"))).`when`(browseRepository).getMediaBrowse(
+            id = null,
+            page = 1,
+            perPage = 50,
+            seasonYear = null,
+            type = MediaType.ANIME,
+            format = null,
+            startDateLike = null,
+            endDateLike = null,
+            season = null,
+            genres = null,
+            genresExclude = null,
+            isAdult = false,
+            sort = null,
+            onList = null,
+            status = null,
+            tags = null,
+            tagsExclude = null,
+        )
+        loadBrowsePage(viewModel, page = 1)
+        advanceUntilIdle()
+
+        var state = viewModel.state.value as MediaBrowseViewModel.UiState.Error
+        assertEquals("offline", state.message)
+        assertEquals(listOf(401L), state.content?.pageData?.map { it.id })
+        assertEquals(listOf(401L), state.renderItems.map { it.id })
+
+        viewModel.applySearchQuery("no match")
+        advanceUntilIdle()
+        state = viewModel.state.value as MediaBrowseViewModel.UiState.Error
+        assertEquals(listOf(401L), state.content?.pageData?.map { it.id })
+        assertTrue(state.renderItems.isEmpty())
         collector.cancel()
     }
 

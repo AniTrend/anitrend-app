@@ -8,10 +8,13 @@ import android.widget.FrameLayout
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -104,6 +107,29 @@ class MediaLatestAppendBoundaryTest {
                         latestState(scenario, containerId) is MediaLatestViewModel.UiState.Success &&
                         rowCount() > 0
                 }
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery("Latest 40")
+                }
+                composeRule.waitUntil("latest title query matches only its loaded row", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() == 1
+                }
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery("no matching title")
+                }
+                composeRule.waitUntil("nonmatching query hides rows without another request", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() == 0
+                }
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery(null)
+                }
+                composeRule.waitUntil("clearing query restores loaded rows without a request", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() > 0
+                }
+                composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(10)
+                assertEquals("repositioning away from the end must not append", listOf(1), requestedPages.toList())
 
                 Espresso.onView(withId(R.id.refreshLayout)).perform(swipeUp())
                 composeRule.waitForIdle()
@@ -123,11 +149,7 @@ class MediaLatestAppendBoundaryTest {
                     )
                 }
 
-                for (attempt in 0 until 16) {
-                    if (requestedPages.count { it == 2 } > 0) break
-                    Espresso.onView(withId(R.id.refreshLayout)).perform(swipeUp())
-                    composeRule.waitForIdle()
-                }
+                composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(35)
                 composeRule.waitUntil("page two failure", 20_000L) {
                     requestedPages.count { it == 2 } == 1 &&
                         pageTwoAttempts.get() == 1 &&
@@ -138,6 +160,33 @@ class MediaLatestAppendBoundaryTest {
                 val retryLabel =
                     InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.try_again)
                 composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
+                composeRule.onNodeWithText("page two failed").assertIsDisplayed()
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery("no matching title")
+                }
+                composeRule.waitUntil("nonmatching query preserves the failed-page error", 20_000L) {
+                    requestedPages.toList() == listOf(1, 2) &&
+                        rowCount() == 0 &&
+                        latestState(scenario, containerId).let { state ->
+                            state is MediaLatestViewModel.UiState.Error && state.page == 2
+                        }
+                }
+                composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
+                composeRule.onNodeWithText("page two failed").assertIsDisplayed()
+
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery(null)
+                }
+                composeRule.waitUntil("clearing restores rows and retains the failed-page error", 20_000L) {
+                    requestedPages.toList() == listOf(1, 2) &&
+                        rowCount() > 0 &&
+                        latestState(scenario, containerId).let { state ->
+                            state is MediaLatestViewModel.UiState.Error && state.page == 2
+                        }
+                }
+                composeRule.onNodeWithText("page two failed").assertIsDisplayed()
 
                 Espresso.onView(withId(R.id.refreshLayout)).perform(swipeDown())
                 Espresso.onView(withId(R.id.refreshLayout)).perform(swipeUp())
@@ -153,6 +202,118 @@ class MediaLatestAppendBoundaryTest {
                 assertEquals("retry must repeat page two without requesting page three", listOf(1, 2, 2), requestedPages.toList())
                 val latestItems = (latestState(scenario, containerId) as MediaLatestViewModel.UiState.Success).items
                 assertEquals("latest rows retain one instance per media id", (1L..41L).toList(), latestItems.map { it.id })
+            }
+        } finally {
+            koin.declare(originalRepository)
+        }
+    }
+
+    @Test
+    fun titleQueryStaysLocalUntilNonTouchScrollingResumesAppend() {
+        val koin = GlobalContext.get()
+        val originalRepository = koin.get<BrowseRepository>()
+        val requestedPages = CopyOnWriteArrayList<Int>()
+        val repository = mockk<BrowseRepository>(relaxed = true)
+        coEvery {
+            repository.getMediaBrowse(
+                page = any(),
+                perPage = any(),
+                type = any(),
+                sort = any(),
+                isAdult = any(),
+            )
+        } coAnswers {
+            val pageNumber = secondArg<Int?>() ?: 1
+            requestedPages += pageNumber
+            when (pageNumber) {
+                1 -> Result.success(mediaPage(1, hasNextPage = true))
+                2 -> Result.success(mediaPage(2, hasNextPage = false))
+                else -> Result.failure(IllegalStateException("unexpected page $pageNumber"))
+            }
+        }
+        koin.declare(repository)
+
+        try {
+            ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
+                var containerId = View.NO_ID
+                scenario.onActivity { activity ->
+                    val container = FrameLayout(activity).apply { id = View.generateViewId() }
+                    containerId = container.id
+                    activity.setContentView(container)
+                    activity.supportFragmentManager.beginTransaction()
+                        .replace(
+                            container.id,
+                            MediaLatestList.newInstance(
+                                Bundle().apply {
+                                    putString(KeyUtil.arg_mediaType, KeyUtil.ANIME)
+                                },
+                            ),
+                        )
+                        .commitNow()
+                }
+                composeRule.waitUntil("latest page one rows", 20_000L) {
+                    requestedPages.toList() == listOf(1) &&
+                        latestState(scenario, containerId) is MediaLatestViewModel.UiState.Success &&
+                        rowCount() > 0
+                }
+
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery("Latest 40")
+                }
+                composeRule.waitUntil("matching query does not prefetch another page", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() == 1
+                }
+
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery("no matching title")
+                }
+                composeRule.waitUntil("no-match remains a local empty projection", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() == 0
+                }
+                val emptyTitle =
+                    InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.layout_empty_response)
+                composeRule.onNodeWithText(emptyTitle).assertIsDisplayed()
+                val retryLabel =
+                    InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.try_again)
+                composeRule.onNodeWithText(retryLabel).assertDoesNotExist()
+
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.applySearchQuery(null)
+                }
+                composeRule.waitUntil("clearing restores accumulated rows without a request", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() > 0
+                }
+                scenario.onActivity { activity ->
+                    val fragment = activity.supportFragmentManager.findFragmentById(containerId) as MediaLatestList
+                    fragment.parentFragmentManager.beginTransaction().detach(fragment).commitNow()
+                    fragment.parentFragmentManager.beginTransaction().attach(fragment).commitNow()
+                }
+                composeRule.waitUntil("reattaching the grid does not append", 20_000L) {
+                    requestedPages.toList() == listOf(1) && rowCount() > 0
+                }
+                val grid = composeRule.onAllNodes(
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+                    useUnmergedTree = true,
+                ).onFirst()
+                grid.performScrollToIndex(0)
+                composeRule.waitForIdle()
+                assertEquals("scrolling away must not append", listOf(1), requestedPages.toList())
+                grid.performScrollToIndex(35)
+                composeRule.waitUntil("non-touch scroll requests page two", 20_000L) {
+                    requestedPages.contains(2)
+                }
+                assertEquals(listOf(1, 2), requestedPages.toList())
+                composeRule.waitUntil("page two finishes", 20_000L) {
+                    latestState(scenario, containerId).let { state ->
+                        state is MediaLatestViewModel.UiState.Success && state.page == 2
+                    }
+                }
+                val pageTwo = latestState(scenario, containerId) as MediaLatestViewModel.UiState.Success
+                assertEquals((1L..41L).toList(), pageTwo.items.map { it.id })
+                assertEquals(1, pageTwo.itemsInPage)
             }
         } finally {
             koin.declare(originalRepository)
