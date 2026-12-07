@@ -1,5 +1,6 @@
 package com.mxt.anitrend.ui.composer
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -20,20 +21,24 @@ import com.mxt.anitrend.R
 internal fun DraftDiscardDialog(
     onKeepEditing: () -> Unit,
     onDiscard: () -> Unit,
+    @StringRes titleRes: Int = R.string.title_composer_discard,
+    @StringRes messageRes: Int = R.string.message_composer_discard,
+    @StringRes keepEditingRes: Int = R.string.action_composer_keep_editing,
+    @StringRes discardRes: Int = R.string.action_composer_discard,
 ) {
     val keepEditingFocus = remember { FocusRequester() }
 
     AlertDialog(
         onDismissRequest = onKeepEditing,
-        title = { Text(stringResource(R.string.title_composer_discard)) },
-        text = { Text(stringResource(R.string.message_composer_discard)) },
+        title = { Text(stringResource(titleRes)) },
+        text = { Text(stringResource(messageRes)) },
         confirmButton = {
             TextButton(
                 onClick = onDiscard,
                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Text(stringResource(R.string.action_composer_discard))
+                Text(stringResource(discardRes))
             }
         },
         dismissButton = {
@@ -43,7 +48,7 @@ internal fun DraftDiscardDialog(
                     .focusRequester(keepEditingFocus)
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_composer_keep_editing))
+                Text(stringResource(keepEditingRes))
             }
             LaunchedEffect(keepEditingFocus) {
                 keepEditingFocus.requestFocus()

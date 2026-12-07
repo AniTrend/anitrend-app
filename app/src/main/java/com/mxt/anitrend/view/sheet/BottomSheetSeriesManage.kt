@@ -80,6 +80,7 @@ import com.mxt.anitrend.domain.model.toSaveMediaListEntryCommand
 import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.composer.ComposerContext
+import com.mxt.anitrend.ui.composer.DraftDiscardDialog
 import com.mxt.anitrend.ui.composer.MarkdownComposer
 import com.mxt.anitrend.ui.composer.giphyMarkup
 import com.mxt.anitrend.ui.composer.insertAtSelection
@@ -357,26 +358,17 @@ class BottomSheetSeriesManage : BottomSheetDialogFragment() {
 
         val activeLoaded = loadedTarget
         if (discardConfirmationVisible) {
-            AlertDialog(
-                onDismissRequest = { discardConfirmationVisible = false },
-                title = { Text(stringResource(R.string.title_media_list_manage_discard)) },
-                text = { Text(stringResource(R.string.message_media_list_manage_discard)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            discardConfirmationVisible = false
-                            manageForm = null
-                            dismiss()
-                        },
-                    ) {
-                        Text(stringResource(R.string.action_media_list_manage_discard))
-                    }
+            DraftDiscardDialog(
+                onKeepEditing = { discardConfirmationVisible = false },
+                onDiscard = {
+                    discardConfirmationVisible = false
+                    manageForm = null
+                    dismiss()
                 },
-                dismissButton = {
-                    TextButton(onClick = { discardConfirmationVisible = false }) {
-                        Text(stringResource(R.string.action_media_list_manage_keep_editing))
-                    }
-                },
+                titleRes = R.string.title_media_list_manage_discard,
+                messageRes = R.string.message_media_list_manage_discard,
+                keepEditingRes = R.string.action_media_list_manage_keep_editing,
+                discardRes = R.string.action_media_list_manage_discard,
             )
         }
         if (deleteConfirmationVisible && activeLoaded != null) {

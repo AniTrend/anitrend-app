@@ -120,6 +120,43 @@ class NativeDraftSheetDismissalTest {
     }
 
     @Test
+    fun keyboardOpenedManageConfirmationKeepsTheDraftOnRepeatedEnter() {
+        withLargeText {
+            withManageSheet { scenario, sheet ->
+                val draft = "Keyboard-safe manage draft"
+                val original = hasText("Original notes") and hasSetTextAction()
+                compose.onNode(verticalList).performScrollToNode(hasText("Original notes"))
+                touchNode(original)
+                compose.onNode(original).performTextReplacement(draft)
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+
+                val cancel = compose.onNodeWithText(context.getString(R.string.Cancel))
+                repeat(40) {
+                    if (cancel.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) != true) {
+                        shell("input keycombination KEYCODE_SHIFT_LEFT KEYCODE_TAB")
+                        compose.waitForIdle()
+                    }
+                }
+                cancel.assertIsFocused()
+                shell("input keyevent KEYCODE_ENTER")
+                compose.waitUntil(10_000L) {
+                    compose.onAllNodesWithText(context.getString(R.string.title_media_list_manage_discard))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(context.getString(R.string.action_media_list_manage_keep_editing))
+                    .assertIsFocused()
+                shell("input keyevent KEYCODE_ENTER")
+                compose.onNodeWithText(context.getString(R.string.title_media_list_manage_discard)).assertDoesNotExist()
+                compose.onNode(verticalList).performScrollToNode(hasText(draft))
+                compose.onNode(hasText(draft) and hasSetTextAction()).assertIsDisplayed()
+                scenario.onActivity {
+                    assertTrue("Keep editing must retain the native sheet", sheet.dialog?.isShowing == true)
+                }
+            }
+        }
+    }
+
+    @Test
     fun dirtyNotesHeaderDragRequiresConfirmationAndKeepsAnEditableDraft() {
         withManageSheet { scenario, sheet ->
             val draft = "Notes-only native drag draft"

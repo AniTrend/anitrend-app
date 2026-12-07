@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
+import com.mxt.anitrend.ui.composer.DraftDiscardDialog
 import com.mxt.anitrend.ui.designsystem.AniTrendLayout
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.viewmodel.AccountSettingsUiState
@@ -300,20 +300,13 @@ internal fun AccountSettingsScreen(
     }
 
     if (showDiscardConfirmation) {
-        AlertDialog(
-            onDismissRequest = onDismissDiscard,
-            title = { Text(text = stringResource(R.string.account_dialog_discard_title)) },
-            text = { Text(text = stringResource(R.string.account_dialog_discard_message)) },
-            confirmButton = {
-                TextButton(onClick = onDiscardAndClose) {
-                    Text(text = stringResource(R.string.account_action_discard))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissDiscard) {
-                    Text(text = stringResource(R.string.account_action_keep_editing))
-                }
-            },
+        DraftDiscardDialog(
+            onKeepEditing = onDismissDiscard,
+            onDiscard = onDiscardAndClose,
+            titleRes = R.string.account_dialog_discard_title,
+            messageRes = R.string.account_dialog_discard_message,
+            keepEditingRes = R.string.account_action_keep_editing,
+            discardRes = R.string.account_action_discard,
         )
     }
 }
