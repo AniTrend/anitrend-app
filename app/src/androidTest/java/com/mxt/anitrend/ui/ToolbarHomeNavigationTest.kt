@@ -327,11 +327,15 @@ class ToolbarHomeNavigationTest {
                 compose.onNodeWithText(blue).performClick()
                 scenario.onActivity { toolbarNavButton(it)!!.performClick() }
                 compose.onNodeWithText(context.getString(R.string.account_dialog_discard_title)).assertIsDisplayed()
+                scenario.recreate()
+                compose.waitForIdle()
+                compose.onNodeWithText(context.getString(R.string.account_dialog_discard_title)).assertIsDisplayed()
                 compose.onNodeWithText(context.getString(R.string.account_action_keep_editing)).performClick()
                 compose.onNodeWithText(blue).assertIsDisplayed()
 
                 scenario.recreate()
                 compose.waitForIdle()
+                compose.onNodeWithText(context.getString(R.string.account_dialog_discard_title)).assertDoesNotExist()
                 compose.onNodeWithText(blue).assertIsDisplayed()
                 scenario.onActivity { toolbarNavButton(it)!!.performClick() }
                 compose.onNodeWithText(context.getString(R.string.account_dialog_discard_title)).assertIsDisplayed()

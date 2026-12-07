@@ -139,6 +139,11 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
             subject = subject,
         )
         composerState.value = composerViewModel.state.value
+        savedInstanceState?.let {
+            discardConfirmation.value =
+                it.getBoolean(STATE_DISCARD_CONFIRMATION) &&
+                composerState.value.isDirty
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 composerViewModel.state.collect { composerState.value = it }
@@ -196,6 +201,11 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
         bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_DISCARD_CONFIRMATION, discardConfirmation.value)
+    }
+
     private fun requestDismiss() {
         val state = composerViewModel.state.value
         if (state.isSubmitting) return
@@ -239,6 +249,7 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
     companion object {
         const val ARG_SHARED_TEXT = "shared_text"
         const val ARG_SHARED_SUBJECT = "shared_subject"
+        private const val STATE_DISCARD_CONFIRMATION = "discard_confirmation"
 
         fun arguments(intent: Intent): Bundle = arguments(
             sharedText = intent.getStringExtra(Intent.EXTRA_TEXT),

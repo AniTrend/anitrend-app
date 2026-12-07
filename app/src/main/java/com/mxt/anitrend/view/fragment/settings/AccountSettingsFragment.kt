@@ -68,6 +68,12 @@ class AccountSettingsFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         accountState.value = accountSettingsViewModel.state.value
+        savedInstanceState?.let {
+            showDiscardConfirmation.value =
+                it.getBoolean(STATE_DISCARD_CONFIRMATION) &&
+                settings.isAuthenticated &&
+                accountState.value.hasDirtyFields
+        }
         guestAdultContent.value = settings.displayAdultContent
         return settingsComposeView(requireContext()) {
             AniTrendTheme(theme = observedUiPreferences().theme) {
@@ -131,9 +137,9 @@ class AccountSettingsFragment : Fragment() {
         }
     }
 
-    override fun onDestroyView() {
-        showDiscardConfirmation.value = false
-        super.onDestroyView()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_DISCARD_CONFIRMATION, showDiscardConfirmation.value)
     }
 
     private fun requestClose() {
@@ -148,5 +154,9 @@ class AccountSettingsFragment : Fragment() {
         showDiscardConfirmation.value = false
         accountSettingsViewModel.discard()
         findNavController().popBackStack()
+    }
+
+    private companion object {
+        const val STATE_DISCARD_CONFIRMATION = "discard_confirmation"
     }
 }

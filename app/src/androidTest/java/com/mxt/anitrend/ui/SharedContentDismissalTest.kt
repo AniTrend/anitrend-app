@@ -163,6 +163,13 @@ class SharedContentDismissalTest {
                     compose.onAllNodesWithText(discardTitle).fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithText(discardTitle).assertIsDisplayed()
+                // ActivityScenario requires its original launch Intent after warm onNewIntent.
+                scenario.onActivity { activity -> activity.intent = launchIntent }
+                scenario.recreate()
+                compose.waitUntil(timeoutMillis = 5_000L) {
+                    compose.onAllNodesWithText(discardTitle).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(discardTitle).assertIsDisplayed()
                 val keep = compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing))
                 val discard = compose.onNodeWithText(context.getString(R.string.action_composer_discard))
                 assertFalse(discard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
