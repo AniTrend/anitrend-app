@@ -568,9 +568,10 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 return true
             }
             R.id.action_status -> {
+                val isAnime = CompatUtil.equals(requestArgs.getString(KeyUtil.arg_mediaType), KeyUtil.ANIME)
                 showFilterSheet(
                     BrowseFilterKind.STATUS,
-                    R.string.anime,
+                    if (isAnime) R.string.anime else R.string.manga,
                     MEDIA_STATUS_FILTER_OPTIONS.map { status ->
                         if (status == null) {
                             ctx.getString(R.string.media_status_all)

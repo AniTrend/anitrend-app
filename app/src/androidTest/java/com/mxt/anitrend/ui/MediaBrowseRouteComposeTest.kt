@@ -116,6 +116,36 @@ class MediaBrowseRouteComposeTest {
     }
 
     @Test
+    fun statusFilterHeadingMatchesTheBrowseMediaType() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        listOf(
+            KeyUtil.ANIME to R.string.anime,
+            KeyUtil.MANGA to R.string.manga,
+        ).forEach { (mediaType, title) ->
+            val launchIntent = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_MEDIA_BROWSE)
+                .putExtra(KeyUtil.arg_mediaType, mediaType)
+
+            ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+                composeRule.waitUntil(60_000L) {
+                    var currentType: String? = null
+                    scenario.onActivity { activity ->
+                        val host = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
+                        currentType = host.navController.currentBackStackEntry?.arguments?.getString(KeyUtil.arg_mediaType)
+                    }
+                    currentType == mediaType &&
+                        composeRule.onAllNodesWithTag(MEDIA_BROWSE_CARD_TAG, useUnmergedTree = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                }
+                onView(withId(R.id.action_filter)).perform(click())
+                onView(withText(context.getString(R.string.menu_title_status))).perform(click())
+                composeRule.onNodeWithText(context.getString(title)).assertIsDisplayed()
+                composeRule.onNodeWithText(context.getString(R.string.Cancel)).performClick()
+            }
+        }
+    }
+
+    @Test
     fun rootDiscoveryKeepsResultsVisibleBelowSeasonChips() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
