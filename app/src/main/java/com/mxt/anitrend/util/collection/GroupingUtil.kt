@@ -209,6 +209,7 @@ object GroupingUtil {
         model,
         roleOf = { it.role.orEmpty() },
         nodeOf = { it.node },
+        capitalizeRole = false,
     )
 
     /**
@@ -223,17 +224,20 @@ object GroupingUtil {
         model,
         roleOf = { it.staffRole.orEmpty() },
         nodeOf = { it.node },
+        capitalizeRole = false,
     )
 
     /**
      * Keep each role's nodes together before flattening accepted, possibly paged input.
      * Preserve first-seen role order and the original node order within each role.
+     * Character roles are enum labels; staff roles retain service-provided casing.
      */
     private inline fun <T> groupEdgesByRole(
         edges: List<T>,
         model: List<RecyclerItem>?,
         roleOf: (T) -> String,
         nodeOf: (T) -> RecyclerItem,
+        capitalizeRole: Boolean = true,
     ): List<RecyclerItem> {
         if (edges.isEmpty()) return emptyList()
 
@@ -242,7 +246,7 @@ object GroupingUtil {
         if (model != null) items.addAll(model)
 
         for ((role, group) in groups) {
-            val header = RecyclerHeaderItem(role, group.size)
+            val header = RecyclerHeaderItem(role, group.size, capitalizeRole)
             if (model?.contains(header) != true) items.add(header)
             for (edge in group) items.add(nodeOf(edge))
         }

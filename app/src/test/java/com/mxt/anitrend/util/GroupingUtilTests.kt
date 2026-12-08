@@ -16,6 +16,7 @@ import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.hasSize
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -393,6 +394,29 @@ class GroupingUtilTests {
     }
 
     @Test
+    fun groupStaffByRolePreservesServiceRoleCapitalizationAndMembership() {
+        val translator = mock(StaffBase::class.java)
+        val director = mock(StaffBase::class.java)
+        val edges = listOf(
+            mock(StaffEdge::class.java).apply {
+                `when`(role).thenReturn("Translator (Portuguese)")
+                `when`(node).thenReturn(translator)
+            },
+            mock(StaffEdge::class.java).apply {
+                `when`(role).thenReturn("ADR Director (English)")
+                `when`(node).thenReturn(director)
+            },
+        )
+
+        val results = GroupingUtil.groupStaffByRole(edges, null)
+
+        assertEquals("Translator (Portuguese)", (results[0] as RecyclerHeaderItem).getTitle())
+        assertSame(translator, results[1])
+        assertEquals("ADR Director (English)", (results[2] as RecyclerHeaderItem).getTitle())
+        assertSame(director, results[3])
+    }
+
+    @Test
     fun groupMediaByStaffRole_ifTheMediaEdgeListIsEmpty_shouldReturnAnEmptyList() {
         assertThat(GroupingUtil.groupMediaByStaffRole(emptyList(), null), empty())
     }
@@ -435,6 +459,34 @@ class GroupingUtilTests {
 
         assertThat(results, hasSize(required.size))
         assertThat(results, containsItemsOf(required))
+    }
+
+    @Test
+    fun groupMediaByStaffRolePreservesServiceRoleCapitalizationAndMembership() {
+        val media = mock(MediaBase::class.java)
+        val edge = mock(MediaEdge::class.java).apply {
+            `when`(staffRole).thenReturn("Translator (Portuguese)")
+            `when`(node).thenReturn(media)
+        }
+
+        val results = GroupingUtil.groupMediaByStaffRole(listOf(edge), null)
+
+        assertEquals("Translator (Portuguese)", (results[0] as RecyclerHeaderItem).getTitle())
+        assertSame(media, results[1])
+    }
+
+    @Test
+    fun groupCharactersByRoleStillFormatsEnumHeadings() {
+        val character = mock(CharacterBase::class.java)
+        val edge = mock(CharacterEdge::class.java).apply {
+            `when`(role).thenReturn(KeyUtil.MAIN)
+            `when`(node).thenReturn(character)
+        }
+
+        val results = GroupingUtil.groupCharactersByRole(listOf(edge), null)
+
+        assertEquals("Main", (results[0] as RecyclerHeaderItem).getTitle().trim())
+        assertSame(character, results[1])
     }
 
     @Test
