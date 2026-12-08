@@ -44,6 +44,8 @@ class DetailListSection(
     private val gridState = LazyGridState()
     private val rows = mutableStateOf<List<DetailGridRow>>(emptyList(), referentialEqualityPolicy())
     private val pendingScrollPosition = mutableStateOf<DetailGridScrollPosition?>(null)
+    private var restoredScrollPosition: DetailGridScrollPosition? = null
+    private var appliedScrollPosition: DetailGridScrollPosition? = null
     private val appendGate = ManualGridAppendGate()
     private var pageInfo: PageInfo? = null
     private var hasLoaded = false
@@ -97,7 +99,7 @@ class DetailListSection(
                                     onLoadMore = ::onLoad,
                                     pendingScrollPosition = pendingScrollPosition.value,
                                     canRestoreScrollPosition = canRestoreScrollPosition(),
-                                    onScrollPositionRestored = { pendingScrollPosition.value = null },
+                                    onScrollPositionRestored = ::onScrollPositionRestored,
                                 )
                             } else {
                                 Column(Modifier.fillMaxSize()) {
@@ -109,7 +111,7 @@ class DetailListSection(
                                             onLoadMore = ::onLoad,
                                             pendingScrollPosition = pendingScrollPosition.value,
                                             canRestoreScrollPosition = canRestoreScrollPosition(),
-                                            onScrollPositionRestored = { pendingScrollPosition.value = null },
+                                            onScrollPositionRestored = ::onScrollPositionRestored,
                                         )
                                     }
                                     InlineRetrySnackbar(
@@ -208,6 +210,8 @@ class DetailListSection(
 
     /** Drops section-local rows and paging mirrors when its effective query changes. */
     internal fun resetForQuery() {
+        restoredScrollPosition = null
+        appliedScrollPosition = null
         binding?.let(::finishRefreshIndicators)
         rows.value = emptyList()
         pageInfo = null
@@ -282,10 +286,22 @@ class DetailListSection(
         isRequestInFlight = false
     }
 
+    private fun onScrollPositionRestored() {
+        restoredScrollPosition = pendingScrollPosition.value
+        appliedScrollPosition =
+            DetailGridScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+        pendingScrollPosition.value = null
+    }
+
     /** Saves the visible-grid position into [outState] under [key]. */
     fun saveState(outState: android.os.Bundle, key: String) {
-        outState.putInt("$key.firstVisibleItemIndex", gridState.firstVisibleItemIndex)
-        outState.putInt("$key.firstVisibleItemScrollOffset", gridState.firstVisibleItemScrollOffset)
+        val current = DetailGridScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+        val position =
+            pendingScrollPosition.value
+                ?: restoredScrollPosition?.takeIf { current == appliedScrollPosition }
+                ?: current
+        outState.putInt("$key.firstVisibleItemIndex", position.firstVisibleItemIndex)
+        outState.putInt("$key.firstVisibleItemScrollOffset", position.firstVisibleItemScrollOffset)
     }
 
     /** Restores the visible-grid position from [savedState] under [key]. */
@@ -313,6 +329,8 @@ class DetailListSection(
     }
 
     override fun onRefresh() {
+        restoredScrollPosition = null
+        appliedScrollPosition = null
         currentPage = 1
         pageInfo = null
         lastEmissionIdentity = null

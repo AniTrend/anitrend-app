@@ -4,6 +4,8 @@ package com.mxt.anitrend.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -116,6 +118,66 @@ class GroupedRoleBackRetentionTest {
         exerciseStaff(Reentry.BACKGROUND_RECREATION)
     }
 
+    @Test
+    fun characterAnimeRolesRetainViewportAcrossOrientationChanges() {
+        exerciseCharacter(Reentry.ORIENTATION_ROUND_TRIP)
+    }
+
+    @Test
+    fun staffMangaRolesRetainViewportAcrossOrientationChanges() {
+        exerciseStaff(Reentry.ORIENTATION_ROUND_TRIP)
+    }
+
+    @Test
+    fun characterRoleQuerySwitchDoesNotAppendFromThePreviousViewport() {
+        val repositories = installRepositories()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val intent =
+                Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_CHARACTER)
+                    .putScreenParam(CharacterScreenParam(CHARACTER_ID))
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                composeRule.waitUntil("Character destination is open", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.characterFragment && characterId(scenario) == CHARACTER_ID
+                }
+                val titles = context.resources.getStringArray(R.array.character_page_titles)
+                selectRoleChip(titles[CHARACTER_ANIME_ROLE_INDEX])
+                loadFirstThreePages(scenario, repositories.requests, RoleOwner.CHARACTER)
+                requestFourthPage(scenario, repositories.requests, RoleOwner.CHARACTER, CHARACTER_ID, MediaType.ANIME)
+                composeRule.onNode(detailGrid).performScrollToIndex(4 * KeyUtil.PAGING_LIMIT + 1)
+
+                selectRoleChip(titles[2])
+                composeRule.waitUntil("Manga role query is rendered", WAIT_TIMEOUT_MILLIS) {
+                    currentRoleSnapshot(scenario, RoleOwner.CHARACTER)?.query?.mediaType == MediaType.MANGA
+                }
+                selectRoleChip(titles[CHARACTER_ANIME_ROLE_INDEX])
+                composeRule.waitUntil("Anime role query is rendered again", WAIT_TIMEOUT_MILLIS) {
+                    repositories.requests.count { it.mediaType == MediaType.ANIME && it.page == 1 } == 2 &&
+                        currentRoleSnapshot(scenario, RoleOwner.CHARACTER)?.query?.mediaType == MediaType.ANIME
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText("Anime role media 1").assertIsDisplayed()
+                val snapshot = requireNotNull(currentRoleSnapshot(scenario, RoleOwner.CHARACTER))
+                assertEquals(1, snapshot.pageInfo?.currentPage)
+                assertEquals(KeyUtil.PAGING_LIMIT, mediaIds(snapshot.items).size)
+                assertEquals(
+                    listOf(
+                        MediaType.ANIME to 1,
+                        MediaType.ANIME to 2,
+                        MediaType.ANIME to 3,
+                        MediaType.ANIME to 4,
+                        MediaType.MANGA to 1,
+                        MediaType.ANIME to 1,
+                    ),
+                    repositories.requests.map { it.mediaType to it.page },
+                )
+            }
+        } finally {
+            repositories.restore()
+        }
+    }
+
     private fun exerciseCharacter(reentry: Reentry) {
         val repositories = installRepositories()
         try {
@@ -136,7 +198,7 @@ class GroupedRoleBackRetentionTest {
                     requests = repositories.requests,
                     owner = RoleOwner.CHARACTER,
                 )
-                val anchorTitle = CHARACTER_TV_ANCHOR_TITLE
+                val anchorTitle = if (reentry == Reentry.ORIENTATION_ROUND_TRIP) "Role media 49" else CHARACTER_TV_ANCHOR_TITLE
                 composeRule.onNode(detailGrid).performScrollToNode(hasText(anchorTitle, ignoreCase = true))
                 val before = captureViewport(anchorTitle)
                 assertRequests(
@@ -178,6 +240,9 @@ class GroupedRoleBackRetentionTest {
                     ownerId = CHARACTER_ID,
                     mediaType = MediaType.ANIME,
                 )
+                if (reentry == Reentry.ORIENTATION_ROUND_TRIP) {
+                    assertLandscapeScrollSurvivesPortrait(scenario)
+                }
             }
         } finally {
             repositories.restore()
@@ -204,7 +269,7 @@ class GroupedRoleBackRetentionTest {
                     requests = repositories.requests,
                     owner = RoleOwner.STAFF,
                 )
-                val anchorTitle = STAFF_MANGA_ANCHOR_TITLE
+                val anchorTitle = if (reentry == Reentry.ORIENTATION_ROUND_TRIP) "Role media 49" else STAFF_MANGA_ANCHOR_TITLE
                 composeRule.onNode(detailGrid).performScrollToNode(hasText(anchorTitle, ignoreCase = true))
                 val before = captureViewport(anchorTitle)
                 assertRequests(
@@ -246,6 +311,9 @@ class GroupedRoleBackRetentionTest {
                     ownerId = STAFF_ID,
                     mediaType = MediaType.MANGA,
                 )
+                if (reentry == Reentry.ORIENTATION_ROUND_TRIP) {
+                    assertLandscapeScrollSurvivesPortrait(scenario)
+                }
             }
         } finally {
             repositories.restore()
@@ -275,6 +343,7 @@ class GroupedRoleBackRetentionTest {
                 Espresso.pressBack()
             }
             Reentry.ACTIVITY_RECREATION -> scenario.recreate()
+            Reentry.ORIENTATION_ROUND_TRIP -> rotateRoundTrip(scenario)
         }
         composeRule.waitUntil("Character caller is restored", WAIT_TIMEOUT_MILLIS) {
             currentDestination(scenario) == R.id.characterFragment && characterId(scenario) == CHARACTER_ID
@@ -304,10 +373,41 @@ class GroupedRoleBackRetentionTest {
                 Espresso.pressBack()
             }
             Reentry.ACTIVITY_RECREATION -> scenario.recreate()
+            Reentry.ORIENTATION_ROUND_TRIP -> rotateRoundTrip(scenario)
         }
         composeRule.waitUntil("Staff caller is restored", WAIT_TIMEOUT_MILLIS) {
             currentDestination(scenario) == R.id.staffFragment && staffId(scenario) == STAFF_ID
         }
+    }
+
+    private fun rotateRoundTrip(scenario: ActivityScenario<MainActivity>) {
+        rotateTo(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+        rotateTo(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+    }
+
+    private fun assertLandscapeScrollSurvivesPortrait(scenario: ActivityScenario<MainActivity>) {
+        rotateTo(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+        val movedAnchor = "Role media 80"
+        composeRule.onNode(detailGrid).performScrollToNode(hasText(movedAnchor))
+        composeRule.onNodeWithText(movedAnchor).assertIsDisplayed()
+        rotateTo(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+        composeRule.onNodeWithText(movedAnchor).assertIsDisplayed()
+    }
+
+    private fun rotateTo(scenario: ActivityScenario<MainActivity>, requested: Int, expected: Int) {
+        var previousActivity = 0
+        scenario.onActivity {
+            previousActivity = System.identityHashCode(it)
+            it.requestedOrientation = requested
+        }
+        composeRule.waitUntil("activity recreates in orientation $expected", WAIT_TIMEOUT_MILLIS) {
+            var ready = false
+            scenario.onActivity {
+                ready = System.identityHashCode(it) != previousActivity && it.resources.configuration.orientation == expected
+            }
+            ready
+        }
+        composeRule.waitForIdle()
     }
 
     private fun selectRoleChip(label: String) {
@@ -626,6 +726,8 @@ class GroupedRoleBackRetentionTest {
         page: Int,
         id: Int,
     ): String = when {
+        mediaType == MediaType.ANIME && page == 1 && id == 1 -> "Anime role media 1"
+        mediaType == MediaType.MANGA && page == 1 && id == 1 -> "Manga role media 1"
         mediaType == MediaType.ANIME && page == 3 && id.toLong() == CHARACTER_TV_ANCHOR_ID -> CHARACTER_TV_ANCHOR_TITLE
         mediaType == MediaType.MANGA && page == 3 && id.toLong() == STAFF_MANGA_ANCHOR_ID -> STAFF_MANGA_ANCHOR_TITLE
         else -> "Role media $id"
@@ -658,6 +760,7 @@ class GroupedRoleBackRetentionTest {
         MEDIA_BACK,
         ACTIVITY_RECREATION,
         BACKGROUND_RECREATION,
+        ORIENTATION_ROUND_TRIP,
     }
 
     private companion object {

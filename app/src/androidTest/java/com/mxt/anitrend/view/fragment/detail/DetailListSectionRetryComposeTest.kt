@@ -3,21 +3,33 @@
 package com.mxt.anitrend.view.fragment.detail
 
 import android.content.Context
+import android.os.Bundle
 import android.view.LayoutInflater
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
+import com.mxt.anitrend.model.entity.container.attribute.PageInfo
 import com.mxt.anitrend.ui.TestSessionUtil
 import com.mxt.anitrend.ui.detail.DetailGridRow
+import com.mxt.anitrend.ui.detail.DetailGridScrollPosition
+import com.mxt.anitrend.ui.detail.DetailListGrid
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,6 +94,107 @@ class DetailListSectionRetryComposeTest {
 
             onNodeWithText(retryLabel).assertHasClickAction().performClick()
             runOnIdle { assertEquals(listOf(2), requestedPages) }
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun incompleteRestoredViewportLoadsTheNextPageBeforeRestoringItsAnchor() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        TestSessionUtil.setAuthenticated(context, authenticated = false)
+        val requestedPages = mutableListOf<Int>()
+        val savedState =
+            Bundle().apply {
+                putInt("role.firstVisibleItemIndex", 2)
+                putInt("role.firstVisibleItemScrollOffset", 0)
+            }
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val host = requireNotNull(activity)
+            lateinit var section: DetailListSection
+            section = DetailListSection(onLoadPage = { page ->
+                requestedPages.add(page)
+                host.window.decorView.post {
+                    section.bindQueryState(
+                        items =
+                        listOf(
+                            DetailGridRow.Header("first", "First page", 0),
+                            DetailGridRow.Header("second", "Second page", 0),
+                            DetailGridRow.Header("anchor", "Deferred anchor", 0),
+                        ),
+                        pageInfo = PageInfo(total = 3, perPage = 1, currentPage = 2, hasNextPageValue = false),
+                        currentPage = 2,
+                        hasLoaded = true,
+                        isLoading = false,
+                        errorMessage = null,
+                        canRequestNextPage = false,
+                        emissionIdentity = Any(),
+                    )
+                }
+            })
+            runOnUiThread {
+                host.setContentView(section.createView(LayoutInflater.from(host), null))
+                section.restoreState(savedState, "role")
+                section.bindQueryState(
+                    items = listOf(DetailGridRow.Header("first", "First page", 0)),
+                    pageInfo = PageInfo(total = 3, perPage = 1, currentPage = 1, hasNextPageValue = true),
+                    currentPage = 1,
+                    hasLoaded = true,
+                    isLoading = false,
+                    errorMessage = null,
+                    canRequestNextPage = true,
+                    emissionIdentity = Any(),
+                )
+            }
+            waitUntil("Deferred anchor is restored", 10_000L) {
+                onAllNodesWithText("Deferred anchor").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("Deferred anchor").assertIsDisplayed()
+            runOnIdle { assertEquals(listOf(2), requestedPages) }
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun restoringAResetViewportDoesNotLoadFromThePreviousGridPosition() {
+        val gridState = LazyGridState()
+        val visible = mutableStateOf(true)
+        val pending = mutableStateOf<DetailGridScrollPosition?>(null)
+        val rows = (0 until 30).map { DetailGridRow.Header("row:$it", "Row $it", 0) }
+        var loadRequests = 0
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val host = requireNotNull(activity)
+            runOnUiThread {
+                val composeHost = ComposeView(host)
+                composeHost.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                composeHost.setContent {
+                    AniTrendTheme {
+                        if (visible.value) {
+                            DetailListGrid(
+                                rows = rows,
+                                gridState = gridState,
+                                callbackTarget = composeHost,
+                                onLoadMore = { loadRequests++ },
+                                pendingScrollPosition = pending.value,
+                                onScrollPositionRestored = { pending.value = null },
+                            )
+                        }
+                    }
+                }
+                host.setContentView(composeHost)
+            }
+            onNode(hasScrollToIndexAction()).performScrollToIndex(29)
+            runOnIdle { visible.value = false }
+            waitForIdle()
+            runOnIdle {
+                loadRequests = 0
+                pending.value = DetailGridScrollPosition(0, 0)
+                visible.value = true
+            }
+            waitForIdle()
+            onNodeWithText("Row 0").assertIsDisplayed()
+            runOnIdle { assertEquals(0, loadRequests) }
         }
     }
 }

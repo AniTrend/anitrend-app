@@ -193,7 +193,9 @@ internal fun DetailListGrid(
     onScrollPositionRestored: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    LazyGridLoadMoreEffect(gridState, onLoadMore)
+    if (pendingScrollPosition == null || !canRestoreScrollPosition) {
+        LazyGridLoadMoreEffect(gridState, onLoadMore)
+    }
 
     LaunchedEffect(pendingScrollPosition, rows.size, canRestoreScrollPosition) {
         val pending = pendingScrollPosition
