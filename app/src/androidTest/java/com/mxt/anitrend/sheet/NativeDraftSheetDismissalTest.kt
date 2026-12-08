@@ -347,6 +347,9 @@ class NativeDraftSheetDismissalTest {
                         }
                         touchNode(hasText(context.getString(R.string.Cancel)) and hasClickAction())
                         touchNode(inPicker and hasText(context.getString(R.string.action_media_list_manage_keep_editing)) and hasClickAction())
+                        compose.waitUntil(10_000L) {
+                            compose.onAllNodes(isComposeDialog()).fetchSemanticsNodes().isEmpty() && manageWindowIsReady()
+                        }
 
                         compose.onNode(verticalList).performScrollToNode(finishControl)
                         touchNode(finishControl)

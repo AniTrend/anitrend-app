@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -110,6 +112,7 @@ internal fun MarkdownComposer(
     var attachmentDialogName by rememberSaveable { mutableStateOf<String?>(null) }
     var hasEmptyError by remember { mutableStateOf(false) }
     val textFieldState = editorState ?: rememberTextFieldState(value.text, value.selection)
+    var selectionBeforePreview by remember(textFieldState) { mutableStateOf<TextRange?>(null) }
     val currentValue = rememberUpdatedState(value)
     val currentOnValueChange = rememberUpdatedState(onValueChange)
 
@@ -137,6 +140,17 @@ internal fun MarkdownComposer(
         hasEmptyError = false
         textFieldState.updateFrom(updated)
         if (updated != currentValue.value) currentOnValueChange.value(updated)
+    }
+    // The departing text field collapses its selection on focus loss.
+    LaunchedEffect(preview, textFieldState) {
+        if (preview) {
+            selectionBeforePreview?.let { selection ->
+                if (textFieldState.selection != selection) {
+                    updateValue(textFieldState.toTextFieldValue().copy(selection = selection))
+                }
+                selectionBeforePreview = null
+            }
+        }
     }
     val latestUpdateValue = rememberUpdatedState(updateValue)
     val imageReceiver = Modifier.contentReceiver(
@@ -212,7 +226,12 @@ internal fun MarkdownComposer(
             isSubmitting = isSubmitting,
             hasEmptyError = hasEmptyError,
             imageReceiver = imageReceiver,
-            onPreviewChange = { preview = it },
+            onPreviewChange = { showPreview ->
+                if (showPreview && !preview) {
+                    selectionBeforePreview = textFieldState.selection.takeUnless { it.collapsed }
+                }
+                preview = showPreview
+            },
             onApplyFormat = { action -> if (!isSubmitting) updateValue(applyMarkdownFormat(textFieldState.toTextFieldValue(), action)) },
             onInsertAttachment = { attachment -> if (!isSubmitting) attachmentDialogName = attachment.name },
             onPickGif = { if (!isSubmitting) onPickGif() },

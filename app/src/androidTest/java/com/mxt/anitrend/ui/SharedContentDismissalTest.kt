@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 
 import androidx.compose.ui.geometry.Offset
@@ -241,6 +242,91 @@ class SharedContentDismissalTest {
                     }
                 }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            }
+        }
+    }
+
+    @Test
+    fun keyboardKeepAfterRecreationRestoresSharedEditorTraversal() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val launchIntent = Intent(context, MainActivity::class.java)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun sendKey(key: String) {
+            instrumentation.uiAutomation.executeShellCommand("input keyevent $key").use { descriptor ->
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+            }
+        }
+
+        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+            try {
+                deliverSharedContent(scenario)
+                val (draft, _) = createDirtyWebsiteDraft(scenario)
+                compose.onNodeWithText(draft).performClick().assertIsFocused()
+                compose.onNodeWithText(draft).performTextInputSelection(TextRange(draft.length))
+                hideSharedIme(scenario)
+                var closeFocused = false
+                repeat(20) {
+                    if (!closeFocused) {
+                        instrumentation.uiAutomation
+                            .executeShellCommand("input keycombination KEYCODE_SHIFT_LEFT KEYCODE_TAB").use { descriptor ->
+                                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+                            }
+                        compose.waitForIdle()
+                        closeFocused = compose.onAllNodesWithText(context.getString(R.string.Close))
+                            .fetchSemanticsNodes()
+                            .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                    }
+                }
+                assertTrue("reverse keyboard traversal must reach Close", closeFocused)
+                assertEquals("keyboard traversal must not alter the draft", draft, composerState(scenario).value.text)
+                sendKey("KEYCODE_ENTER")
+                compose.waitUntil(timeoutMillis = 10_000L) { hasDiscardGuard() }
+
+                scenario.onActivity { it.intent = launchIntent }
+                scenario.recreate()
+                instrumentation.waitForFocusedWindowContainingText(
+                    text = context.getString(R.string.title_composer_discard),
+                    windowType = AccessibilityWindowInfo.TYPE_APPLICATION,
+                    timeoutMillis = 10_000L,
+                )
+                compose.waitUntil(timeoutMillis = 10_000L) {
+                    compose.onAllNodesWithText(context.getString(R.string.action_composer_keep_editing))
+                        .fetchSemanticsNodes()
+                        .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                }
+                sendKey("KEYCODE_ENTER")
+                compose.waitUntil(timeoutMillis = 10_000L) { !hasDiscardGuard() }
+                assertEquals("Keep editing must retain the exact draft", draft, composerState(scenario).value.text)
+                compose.waitUntil(timeoutMillis = 10_000L) {
+                    var focused = false
+                    scenario.onActivity { focused = it.window.decorView.hasWindowFocus() }
+                    focused
+                }
+
+                var editorFocused = false
+                repeat(20) {
+                    if (!editorFocused) {
+                        sendKey("KEYCODE_TAB")
+                        compose.waitForIdle()
+                        editorFocused = compose.onAllNodesWithText(draft).fetchSemanticsNodes()
+                            .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                    }
+                }
+                assertTrue("keyboard traversal must reach the retained shared editor", editorFocused)
+                val before = composerState(scenario).value
+                val expected = before.text.replaceRange(before.selection.min, before.selection.max, "Z")
+                instrumentation.sendStringSync("Z")
+                compose.waitUntil(timeoutMillis = 5_000L) {
+                    composerState(scenario).value.text == expected
+                }
+
+                hideSharedIme(scenario)
+                compose.onNodeWithText(context.getString(R.string.Close)).performClick()
+                compose.waitUntil(timeoutMillis = 10_000L) { hasDiscardGuard() }
+                compose.onNodeWithText(context.getString(R.string.action_composer_discard)).performClick()
+                awaitDestination(scenario, R.id.animeFragment)
+            } finally {
+                cleanupSharedActivity(scenario, launchIntent)
             }
         }
     }

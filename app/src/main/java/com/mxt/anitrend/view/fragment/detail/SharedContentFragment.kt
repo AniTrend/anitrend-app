@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.stringArrayResource
@@ -154,6 +155,16 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
         val markwon = createRouteMarkwon(requireActivity())
         binding.designBottomSheet.setContent {
             val state = composerState.value
+            val hostWindowFocused = LocalWindowInfo.current.isWindowFocused
+            val restoreKeyboardFocus = remember { mutableStateOf(false) }
+            LaunchedEffect(restoreKeyboardFocus.value, hostWindowFocused) {
+                if (restoreKeyboardFocus.value && hostWindowFocused) {
+                    val host = binding.designBottomSheet
+                    // A recreated host can regain its window without a focused Compose child.
+                    if (!host.isInTouchMode && !host.hasFocus()) host.requestFocus()
+                    restoreKeyboardFocus.value = false
+                }
+            }
             AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
                 BackHandler { requestDismiss() }
                 Surface(
@@ -183,6 +194,7 @@ class SharedContentFragment : androidx.fragment.app.Fragment() {
                 if (discardConfirmation.value) {
                     DraftDiscardDialog(
                         onKeepEditing = {
+                            restoreKeyboardFocus.value = !binding.designBottomSheet.isInTouchMode
                             discardConfirmation.value = false
                             bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
                         },

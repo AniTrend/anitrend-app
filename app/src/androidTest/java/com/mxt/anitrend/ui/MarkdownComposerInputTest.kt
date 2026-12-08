@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -85,6 +87,96 @@ class MarkdownComposerInputTest {
             assertEquals("prefix __reply__", ownerValue.value.text)
             assertEquals(TextRange(9, 14), ownerValue.value.selection)
         }
+    }
+
+    @Test
+    fun previewFormattingPreservesSelectedTextForFurtherEditing() {
+        val ownerValue = mutableStateOf(TextFieldValue("ABCDEFGH"))
+        val markwon = Markwon.create(context)
+
+        composeRule.setContent {
+            MaterialTheme {
+                MarkdownComposer(
+                    value = ownerValue.value,
+                    onValueChange = { ownerValue.value = it },
+                    markwon = markwon,
+                    context = ComposerContext(heading = "Post"),
+                    onPickGif = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("ABCDEFGH").performClick()
+        composeRule.onNodeWithText("ABCDEFGH").performTextInputSelection(TextRange(0, 2))
+        composeRule.onNodeWithText(context.getString(R.string.action_preview)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_composer_format_bold)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.action_composer_write)).performClick()
+
+        val editor = composeRule.onNodeWithText("__AB__CDEFGH")
+        assertEquals(TextRange(2, 4), editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        editor.performTextInput("Z")
+        composeRule.runOnIdle {
+            assertEquals("__Z__CDEFGH", ownerValue.value.text)
+            assertEquals(TextRange(3), ownerValue.value.selection)
+        }
+    }
+
+    @Test
+    fun previewRestoresSelectionInSharedEditorState() {
+        val editorState = TextFieldState(initialText = "ABCDEFGH")
+        val markwon = Markwon.create(context)
+
+        composeRule.setContent {
+            MaterialTheme {
+                MarkdownComposer(
+                    value = TextFieldValue("ABCDEFGH"),
+                    onValueChange = {},
+                    markwon = markwon,
+                    context = ComposerContext(heading = "Reply", replyTo = "Ada"),
+                    onPickGif = {},
+                    editorState = editorState,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("ABCDEFGH").performClick()
+        composeRule.onNodeWithText("ABCDEFGH").performTextInputSelection(TextRange(0, 2))
+        composeRule.onNodeWithText(context.getString(R.string.action_preview)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.action_composer_write)).performClick()
+
+        val editor = composeRule.onNodeWithText("ABCDEFGH")
+        assertEquals(TextRange(0, 2), editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        editor.performTextInput("Z")
+        composeRule.runOnIdle {
+            assertEquals("ZCDEFGH", editorState.text.toString())
+            assertEquals(TextRange(1), editorState.selection)
+        }
+    }
+
+    @Test
+    fun previewKeepsEmptyInputValidationVisible() {
+        val markwon = Markwon.create(context)
+
+        composeRule.setContent {
+            MaterialTheme {
+                MarkdownComposer(
+                    value = TextFieldValue(),
+                    onValueChange = {},
+                    markwon = markwon,
+                    context = ComposerContext(heading = "New activity"),
+                    onPickGif = {},
+                    onSubmit = {},
+                )
+            }
+        }
+
+        val error = context.getString(R.string.warning_empty_input)
+        composeRule.onNodeWithText(context.getString(R.string.composer_post)).performClick()
+        composeRule.onNodeWithText(error).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_preview)).performClick()
+        composeRule.onNodeWithText(error).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_composer_write)).performClick()
+        composeRule.onNodeWithText(error).assertIsDisplayed()
     }
 
     @Test

@@ -239,6 +239,43 @@ class CommentDraftNavigationTest {
     }
 
     @Test
+    fun selectedReplyTextSurvivesPreviewAndNativeDismissKeep() {
+        withCommentFixture {
+            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+            ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
+                val caller = pushComment(scenario)
+                expandComposer(context)
+                val editor = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                editor.performTextInput("ABCDEFGH")
+                editor.performTextInputSelection(TextRange(0, 2))
+                compose.onNodeWithText(context.getString(R.string.action_preview)).performClick()
+                compose.waitForIdle()
+
+                swipeExpandedPreviewDown()
+                awaitDiscardConfirmation(context)
+                compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing)).performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText(context.getString(R.string.action_composer_write)).performClick()
+
+                val restoredEditor = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                assertEquals(
+                    TextRange(0, 2),
+                    restoredEditor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+                )
+                restoredEditor.performTextInput("Z")
+                assertEquals("ZCDEFGH", restoredEditor.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                assertCommentAndCaller(scenario, caller)
+
+                dispatchBack()
+                awaitDiscardConfirmation(context)
+                compose.onNodeWithText(context.getString(R.string.action_composer_discard)).performClick()
+                compose.waitForIdle()
+                assertCommentAndCaller(scenario, caller)
+            }
+        }
+    }
+
+    @Test
     fun whitespaceOnlyDraftKeepsTheExistingNoConfirmationBackPolicy() {
         withCommentFixture {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
