@@ -342,7 +342,13 @@ private val networkModule = module {
                 length = 250000L,
             )
             .redactHeaders(
-                headerNames = setOf(BuildConfig.HEADER_KEY),
+                headerNames = setOf(
+                    BuildConfig.HEADER_KEY,
+                    "Authorization",
+                    "Proxy-Authorization",
+                    "Cookie",
+                    "Set-Cookie",
+                ),
             )
             .alwaysReadResponseBody(false)
             .build()
