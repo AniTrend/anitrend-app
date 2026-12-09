@@ -22,6 +22,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -42,8 +43,10 @@ import androidx.test.espresso.action.Press
 import androidx.test.espresso.action.Swipe
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.pressBack
+import androidx.test.espresso.action.ViewActions.swipeDown
 import androidx.test.espresso.matcher.RootMatchers.isDialog as isEspressoDialog
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
@@ -61,6 +64,7 @@ import com.mxt.anitrend.view.activity.index.MainActivity
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicBoolean
 import org.hamcrest.Description
 import org.hamcrest.TypeSafeMatcher
 import org.junit.Assert.assertEquals
@@ -336,7 +340,7 @@ class CommentDraftNavigationTest {
             shell("settings put system font_scale 2.0")
             shell("settings put secure show_ime_with_hard_keyboard 1")
             compose.waitUntil(10_000L) { context.resources.configuration.fontScale == 2f }
-            withOfflineCommentFixture {
+            withOfflineCommentFixture { failNext ->
                 ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
                     val caller = pushComment(scenario)
                     compose.waitUntil(UI_TIMEOUT_MS) {
@@ -363,6 +367,27 @@ class CommentDraftNavigationTest {
                     retry.performClick()
                     compose.waitUntil(UI_TIMEOUT_MS) {
                         compose.onAllNodesWithText(OFFLINE_RECIPIENT).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertDraftAndSelection(DRAFT_TEXT, DRAFT_SELECTION)
+
+                    failNext.set(true)
+                    Espresso.onView(withId(R.id.refreshLayout)).perform(swipeDown())
+                    compose.waitUntil(UI_TIMEOUT_MS) {
+                        compose.onAllNodesWithText(OFFLINE_ERROR).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val origin = compose.onNodeWithTag("comment-origin-$FEED_ID")
+                        .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    assertTrue("The retained thread must keep a visible viewport", origin.height >= minimumTarget)
+                    compose.onNodeWithText(OFFLINE_ERROR, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+                    val retainedRetry = compose.onNode(hasText(context.getString(R.string.try_again)) and hasClickAction())
+                    retainedRetry.performScrollTo().assertIsDisplayed()
+                    assertTrue(
+                        "The retained-error Retry target must be fully visible",
+                        retainedRetry.fetchSemanticsNode().boundsInRoot.height >= minimumTarget,
+                    )
+                    retainedRetry.performClick()
+                    compose.waitUntil(UI_TIMEOUT_MS) {
+                        compose.onAllNodesWithText(OFFLINE_ERROR).fetchSemanticsNodes().isEmpty()
                     }
                     assertDraftAndSelection(DRAFT_TEXT, DRAFT_SELECTION)
 
@@ -430,7 +455,7 @@ class CommentDraftNavigationTest {
         }
     }
 
-    private fun withOfflineCommentFixture(block: () -> Unit) {
+    private fun withOfflineCommentFixture(block: (AtomicBoolean) -> Unit) {
         val koin = GlobalContext.get()
         val originalStore = koin.get<FeedStore>()
         val originalRepository = koin.get<FeedRepository>()
@@ -445,11 +470,11 @@ class CommentDraftNavigationTest {
         )
         val feedRecord = feed.toFeedRecord(revision = 1L)
         val repository: FeedRepository = mockk()
-        var attempts = 0
+        val failNext = AtomicBoolean(true)
         coEvery {
             repository.getFeedListReplyRecords(FEED_ID, false, true, any(), any())
         } coAnswers {
-            if (attempts++ == 0) {
+            if (failNext.getAndSet(false)) {
                 Result.failure<FeedDetailResult>(IllegalStateException(OFFLINE_ERROR))
             } else {
                 isolatedStore.apply(FeedStoreChange.FeedDetailLoaded(feed = feedRecord, replies = emptyList()))
@@ -460,7 +485,7 @@ class CommentDraftNavigationTest {
         koin.declare(isolatedStore)
         koin.declare(repository)
         try {
-            block()
+            block(failNext)
         } finally {
             koin.declare(originalRepository)
             koin.declare(originalStore)

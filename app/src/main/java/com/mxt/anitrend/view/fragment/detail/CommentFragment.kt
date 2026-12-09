@@ -11,14 +11,14 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -27,8 +27,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -74,6 +74,7 @@ import com.mxt.anitrend.ui.feed.CommentThreadLazyList
 import com.mxt.anitrend.ui.feed.FeedRowCallbacks
 import com.mxt.anitrend.ui.state.EmptyState
 import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
 import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
@@ -98,6 +99,7 @@ class CommentFragment :
     private val binding get() = checkNotNull(_binding)
     private val commentListState = LazyListState()
     private val commentErrorScrollState = ScrollState(0)
+    private val retainedErrorScrollState = ScrollState(0)
     private val commentUiState = mutableStateOf<CommentViewModel.CommentUiState?>(null)
     private val commentComposerState = mutableStateOf<CommentViewModel.ComposerState?>(null)
     private var pendingDestinationExit = false
@@ -166,8 +168,18 @@ class CommentFragment :
             val state = commentUiState.value
             val initialError = state?.feedItem == null && state?.errorMessage != null
             when (direction) {
-                -1 -> if (initialError) commentErrorScrollState.canScrollBackward else commentListState.canScrollBackward
-                1 -> if (initialError) commentErrorScrollState.canScrollForward else commentListState.canScrollForward
+                -1 -> if (initialError) {
+                    commentErrorScrollState.canScrollBackward
+                } else {
+                    commentListState.canScrollBackward ||
+                        (state?.errorMessage != null && retainedErrorScrollState.canScrollBackward)
+                }
+                1 -> if (initialError) {
+                    commentErrorScrollState.canScrollForward
+                } else {
+                    commentListState.canScrollForward ||
+                        (state?.errorMessage != null && retainedErrorScrollState.canScrollForward)
+                }
                 else -> false
             }
         }
@@ -198,35 +210,34 @@ class CommentFragment :
                         )
                     }
                     else -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            state.errorMessage?.let { error ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = error,
-                                        modifier = Modifier.weight(1f),
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
-                                    )
-                                    TextButton(
-                                        onClick = ::onRefresh,
-                                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val maxErrorHeight = maxHeight * 0.5f
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                state.errorMessage?.let { error ->
+                                    LaunchedEffect(error) { retainedErrorScrollState.scrollTo(0) }
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .heightIn(max = maxErrorHeight)
+                                            .verticalScroll(retainedErrorScrollState),
                                     ) {
-                                        Text(stringResource(R.string.try_again))
+                                        InlineRetrySnackbar(
+                                            message = error,
+                                            onRetry = ::onRefresh,
+                                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                        )
                                     }
                                 }
+                                CommentThreadLazyList(
+                                    feed = state.feedItem,
+                                    replies = state.replies,
+                                    currentUserId = state.currentUserId,
+                                    listState = commentListState,
+                                    feedCallbacks = feedCallbacks,
+                                    replyCallbacks = replyCallbacks,
+                                    markwon = markwon,
+                                    modifier = Modifier.weight(1f).nestedScroll(nestedScrollInterop),
+                                )
                             }
-                            CommentThreadLazyList(
-                                feed = state.feedItem,
-                                replies = state.replies,
-                                currentUserId = state.currentUserId,
-                                listState = commentListState,
-                                feedCallbacks = feedCallbacks,
-                                replyCallbacks = replyCallbacks,
-                                markwon = markwon,
-                                modifier = Modifier.weight(1f).nestedScroll(nestedScrollInterop),
-                            )
                         }
                     }
                 }
