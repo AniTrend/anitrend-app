@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -49,7 +50,9 @@ import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.viewmodel.WatchListViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -68,6 +71,9 @@ class WatchListFragment :
     private var composeView: ComposeView? = null
     private val episodes = mutableStateOf(emptyList<EpisodeRowUiState>())
     private val episodeListState = LazyGridState()
+    private var unfilteredScrollPosition: Pair<Int, Int>? = null
+    private var pendingUnfilteredScrollPosition: Pair<Int, Int>? = null
+    private var restoreUnfilteredScrollJob: Job? = null
     private sealed interface SurfaceState {
         data object Loading : SurfaceState
         data object Content : SurfaceState
@@ -270,6 +276,18 @@ class WatchListFragment :
             }
             is WatchListViewModel.UiState.Content -> {
                 episodes.value = value.rows
+                val pendingPosition = pendingUnfilteredScrollPosition
+                if (pendingPosition != null && value.rows.isNotEmpty() && value.rows.size == value.sourceCount) {
+                    val expectedCount = value.sourceCount
+                    restoreUnfilteredScrollJob?.cancel()
+                    restoreUnfilteredScrollJob = viewLifecycleOwner.lifecycleScope.launch {
+                        snapshotFlow { episodeListState.layoutInfo.totalItemsCount }.first { it == expectedCount }
+                        episodeListState.scrollToItem(pendingPosition.first, pendingPosition.second)
+                        if (pendingUnfilteredScrollPosition == pendingPosition) {
+                            pendingUnfilteredScrollPosition = null
+                        }
+                    }
+                }
                 clearProgressIndicators()
                 if (value.rows.isNotEmpty()) {
                     showContent()
@@ -294,6 +312,19 @@ class WatchListFragment :
 
     /** Called by the toolbar filter bridge; query state and row projection live in the ViewModel. */
     fun applySearchQuery(searchQuery: String?) {
+        if (searchQuery.isNullOrEmpty()) {
+            unfilteredScrollPosition?.let {
+                pendingUnfilteredScrollPosition = it
+                unfilteredScrollPosition = null
+            }
+        } else if (unfilteredScrollPosition == null) {
+            restoreUnfilteredScrollJob?.cancel()
+            restoreUnfilteredScrollJob = null
+            unfilteredScrollPosition =
+                pendingUnfilteredScrollPosition
+                    ?: (episodeListState.firstVisibleItemIndex to episodeListState.firstVisibleItemScrollOffset)
+            pendingUnfilteredScrollPosition = null
+        }
         watchListViewModel.onSearchQueryChanged(searchQuery)
     }
 
