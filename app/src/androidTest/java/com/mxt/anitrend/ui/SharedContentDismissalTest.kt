@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -272,9 +273,7 @@ class SharedContentDismissalTest {
                                 ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
                             }
                         compose.waitForIdle()
-                        closeFocused = compose.onAllNodesWithText(context.getString(R.string.Close))
-                            .fetchSemanticsNodes()
-                            .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                        closeFocused = focusedControl(context.getString(R.string.Close))
                     }
                 }
                 assertTrue("reverse keyboard traversal must reach Close", closeFocused)
@@ -290,9 +289,7 @@ class SharedContentDismissalTest {
                     timeoutMillis = 10_000L,
                 )
                 compose.waitUntil(timeoutMillis = 10_000L) {
-                    compose.onAllNodesWithText(context.getString(R.string.action_composer_keep_editing))
-                        .fetchSemanticsNodes()
-                        .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                    focusedControl(context.getString(R.string.action_composer_keep_editing))
                 }
                 sendKey("KEYCODE_ENTER")
                 compose.waitUntil(timeoutMillis = 10_000L) { !hasDiscardGuard() }
@@ -1039,6 +1036,11 @@ class SharedContentDismissalTest {
 
     private fun hasDiscardGuard(): Boolean = compose.onAllNodesWithText(contextString(R.string.title_composer_discard))
         .fetchSemanticsNodes().isNotEmpty()
+
+    private fun focusedControl(label: String): Boolean = compose.onAllNodes(
+        isFocused() and (hasText(label) or hasAnyDescendant(hasText(label))),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().isNotEmpty()
 
     private fun hideSharedIme(scenario: ActivityScenario<MainActivity>) {
         scenario.onActivity { activity ->
