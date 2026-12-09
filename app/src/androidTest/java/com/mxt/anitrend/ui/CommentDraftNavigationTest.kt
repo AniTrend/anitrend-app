@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
@@ -23,8 +25,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
@@ -47,6 +52,7 @@ import com.mxt.anitrend.data.store.feed.FeedStore
 import com.mxt.anitrend.data.store.feed.FeedStoreChange
 import com.mxt.anitrend.data.store.feed.InMemoryFeedStore
 import com.mxt.anitrend.model.entity.anilist.FeedList
+import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.navigation.extension.navigateToComment
 import com.mxt.anitrend.navigation.model.CommentScreenParam
 import com.mxt.anitrend.repository.FeedDetailResult
@@ -321,6 +327,72 @@ class CommentDraftNavigationTest {
         }
     }
 
+    @Test
+    fun offlineRetryRemainsReachableWithImeAndPreservesTheDraftAfterRecovery() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val originalFontScale = shell("settings get system font_scale")
+        val originalShowIme = shell("settings get secure show_ime_with_hard_keyboard")
+        try {
+            shell("settings put system font_scale 2.0")
+            shell("settings put secure show_ime_with_hard_keyboard 1")
+            compose.waitUntil(10_000L) { context.resources.configuration.fontScale == 2f }
+            withOfflineCommentFixture {
+                ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
+                    val caller = pushComment(scenario)
+                    compose.waitUntil(UI_TIMEOUT_MS) {
+                        compose.onAllNodesWithText(OFFLINE_ERROR).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val placeholder = context.getString(R.string.text_hint_comment)
+                    compose.onNodeWithText(placeholder).performClick().performTextInput(DRAFT_TEXT)
+                    compose.onNodeWithText(DRAFT_TEXT).performTextInputSelection(DRAFT_SELECTION)
+                    compose.waitUntil(10_000L) {
+                        var visible = false
+                        scenario.onActivity { activity ->
+                            val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                            visible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true &&
+                                (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0)
+                        }
+                        visible
+                    }
+
+                    val retry = compose.onNode(hasText(context.getString(R.string.try_again)) and hasClickAction())
+                    retry.performScrollTo().assertIsDisplayed()
+                    val retryBounds = retry.fetchSemanticsNode().boundsInRoot
+                    val minimumTarget = 48f * context.resources.displayMetrics.density - 1f
+                    assertTrue("Retry must have a complete 48dp visible target", retryBounds.height >= minimumTarget)
+                    retry.performClick()
+                    compose.waitUntil(UI_TIMEOUT_MS) {
+                        compose.onAllNodesWithText(OFFLINE_RECIPIENT).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertDraftAndSelection(DRAFT_TEXT, DRAFT_SELECTION)
+
+                    clickToolbarUp(scenario)
+                    awaitDiscardConfirmation(context)
+                    compose.onNodeWithText(context.getString(R.string.action_composer_keep_editing)).performClick()
+                    assertDraftAndSelection(DRAFT_TEXT, DRAFT_SELECTION)
+                    clickToolbarUp(scenario)
+                    awaitDiscardConfirmation(context)
+                    compose.onNodeWithText(context.getString(R.string.action_composer_discard)).performClick()
+                    awaitDestination(scenario, caller.destinationId)
+                }
+            }
+        } finally {
+            if (originalShowIme == "null") {
+                shell("settings delete secure show_ime_with_hard_keyboard")
+            } else {
+                shell("settings put secure show_ime_with_hard_keyboard $originalShowIme")
+            }
+            if (originalFontScale == "null") {
+                shell("settings delete system font_scale")
+            } else {
+                shell("settings put system font_scale $originalFontScale")
+            }
+            compose.waitUntil(10_000L) {
+                context.resources.configuration.fontScale == (originalFontScale.toFloatOrNull() ?: 1f)
+            }
+        }
+    }
+
     private fun withCommentFixture(block: () -> Unit) {
         val koin = GlobalContext.get()
         val originalStore = koin.get<FeedStore>()
@@ -357,6 +429,47 @@ class CommentDraftNavigationTest {
             koin.declare(originalStore)
         }
     }
+
+    private fun withOfflineCommentFixture(block: () -> Unit) {
+        val koin = GlobalContext.get()
+        val originalStore = koin.get<FeedStore>()
+        val originalRepository = koin.get<FeedRepository>()
+        val isolatedStore: FeedStore = InMemoryFeedStore()
+        val feed = FeedList(
+            id = FEED_ID,
+            type = "TEXT",
+            status = "watched",
+            text = "Fixture activity",
+            replyCount = 0,
+            user = UserBase(name = OFFLINE_RECIPIENT).apply { id = 7L },
+        )
+        val feedRecord = feed.toFeedRecord(revision = 1L)
+        val repository: FeedRepository = mockk()
+        var attempts = 0
+        coEvery {
+            repository.getFeedListReplyRecords(FEED_ID, false, true, any(), any())
+        } coAnswers {
+            if (attempts++ == 0) {
+                Result.failure<FeedDetailResult>(IllegalStateException(OFFLINE_ERROR))
+            } else {
+                isolatedStore.apply(FeedStoreChange.FeedDetailLoaded(feed = feedRecord, replies = emptyList()))
+                Result.success(FeedDetailResult(feed = feedRecord, replies = emptyList()))
+            }
+        }
+
+        koin.declare(isolatedStore)
+        koin.declare(repository)
+        try {
+            block()
+        } finally {
+            koin.declare(originalRepository)
+            koin.declare(originalStore)
+        }
+    }
+
+    private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command),
+    ).bufferedReader().use { it.readText().trim() }
 
     private fun pushComment(scenario: ActivityScenario<MainActivity>): CallerEntry {
         var caller: CallerEntry? = null
@@ -518,6 +631,8 @@ class CommentDraftNavigationTest {
         const val FEED_ID = 1L
         const val UI_TIMEOUT_MS = 5_000L
         const val DRAFT_TEXT = "Reply draft"
+        const val OFFLINE_RECIPIENT = "Retry Fixture"
+        const val OFFLINE_ERROR = "Unable to resolve host \"graphql.anilist.co\": No address associated with hostname"
         val DRAFT_SELECTION = TextRange(2, 7)
         val NONTERMINAL_CARET = TextRange(7)
     }

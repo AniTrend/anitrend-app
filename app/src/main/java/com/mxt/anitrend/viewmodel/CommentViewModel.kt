@@ -221,6 +221,10 @@ class CommentViewModel(
     fun beginReply(feedId: Long, replyTo: String?) {
         val current = composerState.value
         if (current.isSubmitting || current.feedId == feedId) return
+        if (current.feedId == null && current.mode == ComposerMode.Reply) {
+            updateComposerState(current.copy(feedId = feedId, replyTo = replyTo))
+            return
+        }
         updateComposerState(
             ComposerState(
                 mode = ComposerMode.Reply,

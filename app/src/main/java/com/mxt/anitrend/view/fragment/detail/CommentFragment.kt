@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.sizeIn
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -95,6 +97,7 @@ class CommentFragment :
     private var _binding: FragmentCommentBinding? = null
     private val binding get() = checkNotNull(_binding)
     private val commentListState = LazyListState()
+    private val commentErrorScrollState = ScrollState(0)
     private val commentUiState = mutableStateOf<CommentViewModel.CommentUiState?>(null)
     private val commentComposerState = mutableStateOf<CommentViewModel.ComposerState?>(null)
     private var pendingDestinationExit = false
@@ -160,9 +163,11 @@ class CommentFragment :
         binding.refreshLayout.setOnRefreshAndLoadListener(this)
         binding.refreshLayout.setPermitLoad(false)
         binding.refreshLayout.scrollBoundary = { direction ->
+            val state = commentUiState.value
+            val initialError = state?.feedItem == null && state?.errorMessage != null
             when (direction) {
-                -1 -> commentListState.canScrollBackward
-                1 -> commentListState.canScrollForward
+                -1 -> if (initialError) commentErrorScrollState.canScrollBackward else commentListState.canScrollBackward
+                1 -> if (initialError) commentErrorScrollState.canScrollForward else commentListState.canScrollForward
                 else -> false
             }
         }
@@ -183,7 +188,7 @@ class CommentFragment :
                         ErrorState(
                             message = state.errorMessage,
                             onRetry = ::onRefresh,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().verticalScroll(commentErrorScrollState),
                         )
                     }
                     state.feedItem == null -> {

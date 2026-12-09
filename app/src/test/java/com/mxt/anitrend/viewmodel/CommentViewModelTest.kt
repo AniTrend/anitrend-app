@@ -427,6 +427,35 @@ class CommentViewModelTest {
     }
 
     @Test
+    fun `first thread binding retains an offline draft and its selection after restoration`() {
+        viewModel.onComposerValueChange(TextFieldValue("offline draft", selection = TextRange(2, 7)))
+
+        val restored = createViewModel(savedStateHandle)
+        restored.beginReply(feedId = 71L, replyTo = "Parent")
+
+        val draft = restored.composerState.value
+        assertEquals(71L, draft.feedId)
+        assertEquals("Parent", draft.replyTo)
+        assertEquals("offline draft", draft.value.text)
+        assertEquals(TextRange(2, 7), draft.value.selection)
+        assertTrue(draft.isDirty)
+    }
+
+    @Test
+    fun `binding a different thread does not carry the previous reply draft`() {
+        viewModel.beginReply(feedId = 71L, replyTo = "First")
+        viewModel.onComposerValueChange(TextFieldValue("first draft", selection = TextRange(3)))
+
+        viewModel.beginReply(feedId = 72L, replyTo = "Second")
+
+        val draft = viewModel.composerState.value
+        assertEquals(72L, draft.feedId)
+        assertEquals("Second", draft.replyTo)
+        assertEquals("", draft.value.text)
+        assertFalse(draft.isDirty)
+    }
+
+    @Test
     fun `restored thread draft keeps parent identity mode and selection`() {
         viewModel.beginReply(feedId = 71L, replyTo = "Parent")
         viewModel.onComposerValueChange(TextFieldValue("reply draft", selection = TextRange(2, 7)))
