@@ -26,6 +26,16 @@ A deliberately scrolled row can legitimately clip at a viewport or sticky-header
 
 After a draft guard's Keep or dialog cancellation, operate the restored editor or control and inspect its actual value. Retained text behind a hidden modal, or a semantics-only confirmation state, does not prove that editing can continue. Use run-specific draft sentinels honestly; an older run's marker spelling is not a product contract.
 
+## Remote execution
+
+OMP, Gradle, the runner, Argent and the assigned existing emulator can run on a remote host such as Spark. Keep the checkout, build outputs and canonical `captures/uat/` run records on that host's persistent storage. Give one worker exclusive device ownership; do not create another emulator for a run.
+
+Before testing, verify the remote non-default branch and commit, compare `source_fingerprint()` with the laptop, and compare the UAT plan, runner, project instructions and UAT agent separately. The source fingerprint does not cover those policy and plan files. Verify the installed APK and test APK hashes against the build record; do not reuse evidence from a different build. Keep credentials and ignored configuration private on the host, and pass toolchain settings per process rather than changing shell profiles.
+
+On ARM hosts using x86 Android build tools, verify the existing translation handler and `aapt2` before the build. Do not install or change host-level handlers automatically. If memory pressure recurs, stop the owned Gradle work and the assigned emulator as directed by its owner.
+
+After a run completes, copy its evidence into a new private, gitignored directory on the laptop without overwriting existing files. Check the transfer result and verify reviewed screenshot hashes against the recorded manifests. A copied run retains its original absolute paths and provenance: run `verdict` and `finalize` against the canonical remote records, not a relabeled copy.
+
 ## Prepare and isolate
 
 Prerequisites on macOS/Linux: the project's Java/Android toolchain, Python 3.11+, `adb`, Android CLI and Argent on PATH, and an existing authorized device/AVD. Media-viewer fixtures additionally require an existing `ffmpeg`. Use the Android CLI and Argent skills for current command help. This runner never creates or boots an emulator, installs SDKs, or alters browser cookies.
