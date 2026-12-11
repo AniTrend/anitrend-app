@@ -25,10 +25,12 @@ import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
 import com.mxt.anitrend.model.entity.anilist.MediaList
+import com.mxt.anitrend.model.entity.anilist.meta.AiringSchedule
 import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
 import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_AIRING_TAG
 import com.mxt.anitrend.ui.mediabrowse.MEDIA_BROWSE_CARD_TAG
 import com.mxt.anitrend.ui.mediabrowse.MediaBrowseGrid
 import com.mxt.anitrend.util.KeyUtil
@@ -114,6 +116,7 @@ class MediaBrowseGridComposeTest {
                 val localizedContext = hostActivity.createConfigurationContext(configuration)
                 val media = mediaFixture(KeyUtil.ANIME).apply {
                     mediaListEntry = MediaList().apply { status = KeyUtil.PLANNING }
+                    nextAiringEpisode = AiringSchedule(timeUntilAiring = 4L * 24 * 60 * 60, episode = 8)
                 }
                 runOnUiThread {
                     hostActivity.setContentView(
@@ -146,6 +149,8 @@ class MediaBrowseGridComposeTest {
                 waitForIdle()
                 val metadata = onNodeWithText("2024", substring = true, useUnmergedTree = true)
                     .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val airing = onNodeWithTag(MEDIA_BROWSE_AIRING_TAG, useUnmergedTree = true)
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 val rating = onNodeWithContentDescription(
                     localizedContext.getString(R.string.title_score),
                     substring = true,
@@ -155,6 +160,10 @@ class MediaBrowseGridComposeTest {
                 assertFalse(
                     "The rating and list-state badge must not obscure publication metadata at $fontScale $direction",
                     metadata.overlaps(rating),
+                )
+                assertFalse(
+                    "The rating and list-state badge must not obscure airing metadata at $fontScale $direction",
+                    airing.overlaps(rating),
                 )
             }
         }
