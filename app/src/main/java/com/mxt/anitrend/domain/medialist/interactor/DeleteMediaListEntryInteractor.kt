@@ -9,12 +9,14 @@ import com.mxt.anitrend.data.store.mutation.ResourceKey
 import com.mxt.anitrend.data.store.mutation.RequestSequence
 import com.mxt.anitrend.domain.interactor.executeMutation
 import com.mxt.anitrend.repository.BrowseRepository
+import com.mxt.anitrend.repository.UserRepository
 
 class DeleteMediaListEntryInteractor(
     private val browseRepository: BrowseRepository,
     private val mutationExecutor: MutationExecutor,
     private val mediaListStore: MediaListStore,
     private val requestSequence: RequestSequence,
+    private val userRepository: UserRepository,
 ) {
     suspend operator fun invoke(
         entryId: Long,
@@ -30,8 +32,11 @@ class DeleteMediaListEntryInteractor(
             operationKey = operationKey,
             failureMessage = "Unable to delete media list entry",
         ) { revision, context ->
+            val ownerUserId = userRepository.cachedCurrentUser?.id?.takeIf { it > 0L }
+                ?: return@executeMutation MutationResult.Failure(message = "Media list deletion requires an authenticated owner")
             browseRepository.deleteMediaListEntry(
                 id = entryId,
+                ownerUserId = ownerUserId,
                 mediaId = mediaId,
                 commitToStore = false,
                 revision = revision,
@@ -44,6 +49,7 @@ class DeleteMediaListEntryInteractor(
                         mediaListStore.apply(
                             MediaListStoreChange.EntryDeleted(
                                 entryId = entryId,
+                                ownerUserId = ownerUserId,
                                 mediaId = mediaId,
                                 revision = revision,
                             ),

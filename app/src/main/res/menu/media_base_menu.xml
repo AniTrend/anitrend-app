@@ -7,6 +7,7 @@
         android:orderInCategory="100"
         android:title="@string/series_mal"
         android:icon="@drawable/ic_mal_white_24dp"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always"/>
 
     <item
@@ -15,6 +16,7 @@
         android:title="@string/series_favourite_this"
         android:icon="@drawable/ic_favorite_border_white_24dp"
         app:actionViewClass="com.mxt.anitrend.base.custom.view.widget.FavouriteToolbarWidget"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always" />
 
     <item
@@ -22,6 +24,7 @@
         android:orderInCategory="102"
         android:title="@string/series_add_to_list"
         android:icon="@drawable/ic_bookmark_white_24dp"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always" />
 
     <item
@@ -29,6 +32,7 @@
         android:orderInCategory="103"
         android:title="@string/series_share"
         android:icon="@drawable/ic_share_white_24dp"
+        app:iconTint="@color/toolbar_action_tint"
         app:showAsAction="always"/>
 
 </menu>

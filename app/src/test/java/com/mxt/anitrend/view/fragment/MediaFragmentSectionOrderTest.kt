@@ -26,13 +26,6 @@ class MediaFragmentSectionOrderTest {
     }
 
     @Test
-    fun `section view order never drifts from the selector order`() {
-        // selectSection resolves the container child through sectionViewOrder, so it must
-        // stay identical to the enum order used by the selector and visibility rules.
-        assertEquals(MediaSection.entries, MediaFragment.sectionViewOrder)
-    }
-
-    @Test
     fun `authenticated visibility exposes all eight sections in view order`() {
         assertEquals(allEightSections, MediaSection.visibleSections(true))
     }

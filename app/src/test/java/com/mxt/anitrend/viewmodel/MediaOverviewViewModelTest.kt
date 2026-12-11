@@ -8,8 +8,14 @@ import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.repository.MediaRepository
 import com.mxt.anitrend.util.Settings
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resume
+import org.mockito.Mockito.doAnswer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -19,7 +25,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,28 +53,6 @@ class MediaOverviewViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun `load routes through getMediaOverviewRecord and exposes the record in Success`() = runTest {
-        val record = overviewRecord(type = "ANIME")
-        doReturn(Result.success(record))
-            .`when`(mediaRepository)
-            .getMediaOverviewRecord(21L, MediaType.ANIME, false)
-        val viewModel = MediaOverviewViewModel(
-            repository = mediaRepository,
-            settings = settings,
-            ioDispatcher = testDispatcher,
-        )
-        val collector = backgroundScope.launch { viewModel.state.collect {} }
-
-        viewModel.load(mediaId = 21L, mediaType = "ANIME")
-        advanceUntilIdle()
-
-        val state = viewModel.state.value as MediaOverviewViewModel.UiState.Success
-        assertSame(record, state.record)
-        verify(mediaRepository).getMediaOverviewRecord(21L, MediaType.ANIME, false)
-        collector.cancel()
     }
 
     @Test
@@ -110,13 +93,10 @@ class MediaOverviewViewModelTest {
     }
 
     @Test
-    fun `transformToDisplayData preserves hashtag html and capitalization`() = runTest {
+    fun `display data encodes hashtag query links`() = runTest {
         val record = overviewRecord(
             type = "ANIME",
             hashtag = "#NoGameNoLife",
-            format = "TV",
-            source = "ORIGINAL",
-            status = "FINISHED",
         )
         doReturn(Result.success(record))
             .`when`(mediaRepository)
@@ -135,11 +115,6 @@ class MediaOverviewViewModelTest {
             "<a href=\"https://twitter.com/search?q=%23NoGameNoLife&src=typd\">#NoGameNoLife</a>",
             data?.hashTagHtml,
         )
-        // capitalizeWords appends a trailing space for single-word inputs; this
-        // matches the legacy Media-backed lane exactly.
-        assertEquals("TV ", data?.formatText)
-        assertEquals("Original ", data?.sourceText)
-        assertEquals("Finished ", data?.statusText)
     }
 
     @Test
@@ -160,9 +135,8 @@ class MediaOverviewViewModelTest {
         viewModel.load(mediaId = 21L, mediaType = "ANIME")
         advanceUntilIdle()
 
-        // The season resolver inherits the legacy capitalizeWords trailing-space
-        // behavior, so the season text carries the double space.
-        assertEquals("Fall  2017", viewModel.displayData.value?.seasonText)
+        assertEquals("FALL", viewModel.displayData.value?.seasonYear?.season)
+        assertEquals(2017, viewModel.displayData.value?.seasonYear?.year)
     }
 
     @Test
@@ -183,7 +157,7 @@ class MediaOverviewViewModelTest {
         viewModel.load(mediaId = 21L, mediaType = "ANIME")
         advanceUntilIdle()
 
-        assertNull(viewModel.displayData.value?.seasonText)
+        assertNull(viewModel.displayData.value?.seasonYear)
     }
 
     @Test
@@ -281,6 +255,45 @@ class MediaOverviewViewModelTest {
         assertEquals("Studio Trigger", data?.mainStudioName)
         assertEquals(9L, data?.mainStudio?.id)
         assertEquals(listOf("Action", "Comedy"), data?.genres?.map { it.genre })
+    }
+
+    @Test
+    fun `adult preference change reloads successful overview instead of reusing restricted result`() = runTest(testDispatcher) {
+        val restricted = overviewRecord().copy(description = "restricted")
+        val unrestricted = overviewRecord().copy(description = "unrestricted")
+        doReturn(Result.success(restricted)).`when`(mediaRepository).getMediaOverviewRecord(21L, MediaType.ANIME, false)
+        doReturn(Result.success(unrestricted)).`when`(mediaRepository).getMediaOverviewRecord(21L, MediaType.ANIME, null)
+        val viewModel = MediaOverviewViewModel(mediaRepository, settings, testDispatcher)
+        viewModel.load(21L, "ANIME")
+        assertEquals(restricted, (viewModel.state.value as MediaOverviewViewModel.UiState.Success).record)
+
+        doReturn(true).`when`(settings).displayAdultContent
+        viewModel.load(21L, "ANIME")
+        assertEquals(unrestricted, (viewModel.state.value as MediaOverviewViewModel.UiState.Success).record)
+    }
+
+    @Test
+    fun `returning to prior adult preference cancels intervening request and rejects its late response`() = runTest(testDispatcher) {
+        val initial = overviewRecord().copy(description = "initial")
+        val restored = overviewRecord().copy(description = "restored")
+        doReturn(Result.success(initial), Result.success(restored)).`when`(mediaRepository)
+            .getMediaOverviewRecord(21L, MediaType.ANIME, false)
+        val pending = CompletableDeferred<Result<MediaOverviewRecord>>()
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val continuation = invocation.rawArguments.last() as Continuation<Result<MediaOverviewRecord>>
+            backgroundScope.launch { continuation.resume(pending.await()) }
+            COROUTINE_SUSPENDED
+        }.`when`(mediaRepository).getMediaOverviewRecord(21L, MediaType.ANIME, null)
+        val viewModel = MediaOverviewViewModel(mediaRepository, settings, testDispatcher)
+        viewModel.load(21L, "ANIME")
+        doReturn(true).`when`(settings).displayAdultContent
+        viewModel.load(21L, "ANIME")
+        doReturn(false).`when`(settings).displayAdultContent
+        viewModel.load(21L, "ANIME")
+        pending.complete(Result.success(overviewRecord().copy(description = "late")))
+        runCurrent()
+        assertEquals(restored, (viewModel.state.value as MediaOverviewViewModel.UiState.Success).record)
     }
 
     private fun overviewRecord(

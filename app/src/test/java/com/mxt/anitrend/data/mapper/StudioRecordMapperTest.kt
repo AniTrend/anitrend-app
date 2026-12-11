@@ -23,6 +23,7 @@ class StudioRecordMapperTest {
         assertEquals("Kyoto Animation", record.name)
         assertEquals("https://anilist.co/studio/5", record.siteUrl)
         assertTrue(record.isFavourite)
+        assertEquals(true, record.isAnimationStudio)
     }
 
     @Test
@@ -36,6 +37,7 @@ class StudioRecordMapperTest {
         ).toStudioRecord()
 
         assertEquals(Int.MAX_VALUE.toLong(), record.id)
+        assertEquals(false, record.isAnimationStudio)
     }
 
     @Test

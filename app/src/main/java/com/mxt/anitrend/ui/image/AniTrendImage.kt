@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +26,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +55,15 @@ internal fun AniTrendImage(
         }
 
     if (imageModel != null) {
+        if (LocalInspectionMode.current) {
+            Image(
+                painter = painterResource(R.drawable.reg_bg),
+                contentDescription = contentDescription,
+                modifier = if (painterContentShape == null) modifier else modifier.clip(painterContentShape),
+                contentScale = contentScale,
+            )
+            return
+        }
         val context = LocalContext.current
         val request =
             remember(context, imageModel, crossfadeDurationMillis) {
@@ -156,7 +165,7 @@ internal fun AniTrendAvatarImage(
     val avatarModifier =
         modifier
             .clip(CircleShape)
-            .background(colorResource(R.color.colorPrimaryDark), CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
 
     Box(
         modifier =
@@ -171,7 +180,7 @@ internal fun AniTrendAvatarImage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else if (!LocalInspectionMode.current) {
+        } else {
             AniTrendImage(
                 model = avatarModel,
                 contentDescription = null,

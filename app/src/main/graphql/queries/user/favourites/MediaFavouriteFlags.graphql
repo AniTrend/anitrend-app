@@ -1,0 +1,8 @@
+query MediaFavouriteFlags($mediaIds: [Int!]!, $perPage: Int!) {
+  Page(page: 1, perPage: $perPage) {
+    media(id_in: $mediaIds) {
+      id
+      isFavourite
+    }
+  }
+}

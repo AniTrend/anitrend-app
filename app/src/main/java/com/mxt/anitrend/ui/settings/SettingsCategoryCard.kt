@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,8 +69,8 @@ internal fun SettingsCategoryCard(
 private fun SettingsCategoryCardPreview() {
     AniTrendTheme {
         SettingsCategoryCard(
-            title = "Customize",
-            summary = "Customize the look and feel of the app",
+            title = stringResource(R.string.pref_header_appearance),
+            summary = stringResource(R.string.pref_header_appearance_summary),
             iconRes = R.drawable.ic_format_color_fill_grey_600_24dp,
             onClick = {},
         )

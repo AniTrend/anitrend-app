@@ -2,7 +2,6 @@ package com.mxt.anitrend.util.media
 
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
-import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.view.sheet.BottomSheetSeriesManage
 import timber.log.Timber
 
@@ -17,18 +16,20 @@ internal object MediaDialogUtil {
      * Shows the BottomSheetSeriesManage dialog for the given media entry.
      *
      * @param context must be a FragmentActivity derivative
-     * @param mediaBase non-null series model object off or on the user's list
+     * @param mediaId AniList media ID resolved again by the manage feature owner
+     * @param mediaType wire media type used for repository resolution
      */
     @JvmStatic
     fun createSeriesManage(
         context: Context,
-        mediaBase: MediaBase,
+        mediaId: Long,
+        mediaType: String?,
     ) {
         val activity = context as? FragmentActivity ?: run {
             Timber.tag(tagName).e("Cannot show BottomSheetSeriesManage: context is not a FragmentActivity")
             return
         }
-        val sheet = BottomSheetSeriesManage.newInstance(mediaBase)
+        val sheet = BottomSheetSeriesManage.newInstance(mediaId, mediaType)
         sheet.show(activity.supportFragmentManager, TAG_MANAGE_SHEET)
     }
 }

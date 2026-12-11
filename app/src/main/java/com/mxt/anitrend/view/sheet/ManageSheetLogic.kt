@@ -6,8 +6,22 @@ import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
 
+internal data class ManageScoreFormat(
+    val maximum: Float,
+    val step: Float,
+    val supportsDecimalInput: Boolean,
+)
+
+internal fun manageScoreFormat(scoreFormat: String?): ManageScoreFormat = when (scoreFormat) {
+    KeyUtil.POINT_10_DECIMAL -> ManageScoreFormat(maximum = 10f, step = 0.1f, supportsDecimalInput = true)
+    KeyUtil.POINT_10 -> ManageScoreFormat(maximum = 10f, step = 1f, supportsDecimalInput = false)
+    KeyUtil.POINT_5 -> ManageScoreFormat(maximum = 5f, step = 1f, supportsDecimalInput = false)
+    KeyUtil.POINT_3 -> ManageScoreFormat(maximum = 3f, step = 1f, supportsDecimalInput = false)
+    else -> ManageScoreFormat(maximum = 100f, step = 1f, supportsDecimalInput = false)
+}
+
 // ----------------------------------------------------------------------------
-// Status selection logic (extracted from handleStatusSelected)
+// Status selection logic
 // ----------------------------------------------------------------------------
 
 /**
@@ -29,8 +43,7 @@ data class StatusSelectionResult(
  * Computes the side effects of selecting a list status.
  *
  * This is a pure function: given the same inputs it always produces the
- * same result. The caller is responsible for applying view updates
- * (setting icons, showing warnings, updating progress widgets).
+ * same result. The Compose form applies the returned warning and auto-fill values to its draft.
  *
  * @param statusIndex index into the [statuses] array
  * @param statuses ordered array of status strings (CURRENT, PLANNING, ...)
@@ -121,7 +134,7 @@ private fun computeMangaStatusEffects(
 }
 
 // ----------------------------------------------------------------------------
-// Form validation logic (extracted from handleSave)
+// Form validation logic
 // ----------------------------------------------------------------------------
 
 /**
@@ -166,7 +179,7 @@ fun validateManageForm(
 }
 
 // ----------------------------------------------------------------------------
-// Notes HTML decode logic (extracted from populateFromModel)
+// Notes HTML decode logic
 // ----------------------------------------------------------------------------
 
 /**
@@ -180,9 +193,8 @@ fun shouldDecodeHtml(input: String): Boolean = input.contains("&") && (input.con
 /**
  * Decodes HTML entities from [notes] if it appears to be HTML-encoded.
  *
- * The server may return HTML-encoded notes. Because [com.mxt.anitrend.base.custom.view.editor.MarkdownInputEditor]
- * encodes again via its [formattedText] getter, raw HTML entities would be double-encoded.
- * This function guards against that by decoding first.
+ * The server may return HTML-encoded notes. The notes editor decodes them before
+ * presenting the draft so an unchanged value is not submitted with entities encoded twice.
  *
  * Plain-text notes pass through unchanged.
  *
@@ -199,7 +211,7 @@ fun decodeNotesIfEncoded(notes: String?): String? {
 }
 
 // ----------------------------------------------------------------------------
-// Model-building logic (extracted from handleSave)
+// Model-building logic
 // ----------------------------------------------------------------------------
 
 /**
@@ -211,15 +223,15 @@ fun decodeNotesIfEncoded(notes: String?): String? {
  * @param draft the current editable draft state
  * @param statusIndex index into [statuses]
  * @param statuses ordered array of status strings
- * @param progress progress value from widget
- * @param repeat repeat value from widget
- * @param score score value from widget
- * @param progressVolumes volumes progress from widget (ignored for anime)
+ * @param progress current episode or chapter progress
+ * @param repeat repeat count
+ * @param score current score in the selected score format
+ * @param progressVolumes volume progress (ignored for anime)
  * @param isAnime true for anime, false for manga
- * @param startedAt start date from widget
- * @param completedAt end date from widget
- * @param isHidden private flag from switch
- * @param isHiddenFromStatusLists hidden-from-status-lists flag from switch
+ * @param startedAt staged start date
+ * @param completedAt staged completion date
+ * @param isHidden private flag
+ * @param isHiddenFromStatusLists hidden-from-status-lists flag
  * @param priority priority slider value
  * @param notes formatted notes text
  * @param advancedScores collected advanced scores map (category -> value)

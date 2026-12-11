@@ -2,64 +2,103 @@ package com.mxt.anitrend.view.sheet
 
 import android.app.Dialog
 import android.os.Bundle
-import android.text.TextUtils
-import android.view.View
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.StaggeredGridLayoutManager
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.index.UserAdapter
-import com.mxt.anitrend.base.custom.recycler.RecyclerViewAdapter
-import com.mxt.anitrend.base.custom.recycler.StatefulRecyclerView
 import com.mxt.anitrend.base.custom.sheet.BottomSheetBase
-import com.mxt.anitrend.base.custom.view.container.CustomSwipeRefreshLayout
-import com.mxt.anitrend.base.interfaces.event.ISearchDelegate
-import com.mxt.anitrend.base.interfaces.event.ItemClickListener
-import com.mxt.anitrend.base.interfaces.event.RecyclerLoadListener
 import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.store.mutation.MutationResult
 import com.mxt.anitrend.data.store.user.UserStore
 import com.mxt.anitrend.databinding.BottomSheetListBinding
-import com.mxt.anitrend.domain.model.ToggleUserFollowCommand
 import com.mxt.anitrend.domain.model.UserRecord
-import com.mxt.anitrend.domain.user.interactor.ToggleUserFollowInteractor
-import com.mxt.anitrend.extension.getCompatDrawable
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.extension.screenParamKey
 import com.mxt.anitrend.navigation.model.UserListScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
-import com.mxt.anitrend.util.CompatUtil
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.paging.LoadStateFooter
+import com.mxt.anitrend.ui.paging.LoadStateFooterUiState
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
+import com.mxt.anitrend.ui.user.UserList
+import com.mxt.anitrend.ui.user.UserRowUiState
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
+import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.viewmodel.UserListViewModel
-import com.mxt.anitrend.widget.ProgressLayout
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import timber.log.Timber
 
+private const val USER_LIST_VISIBLE_THRESHOLD = 9
+
 /** Bottom sheet displaying a paged list of users. */
-class BottomSheetListUsers :
-    BottomSheetBase<PageContainer<UserBase>>(),
-    ItemClickListener<UserBase>,
-    androidx.lifecycle.Observer<PageContainer<UserBase>?>,
-    RecyclerLoadListener,
-    CustomSwipeRefreshLayout.OnRefreshAndLoadListener {
-    private var stateLayout: ProgressLayout? = null
-    private var recyclerView: StatefulRecyclerView? = null
+class BottomSheetListUsers : BottomSheetBase<PageContainer<UserBase>>() {
+    @VisibleForTesting
+    internal val userListState = LazyGridState()
 
-    private lateinit var mAdapter: RecyclerViewAdapter<UserBase>
-    private lateinit var mLayoutManager: StaggeredGridLayoutManager
-
-    private var mColumnSize: Int = 0
-    private var isPager: Boolean = false
-    private var isLimit: Boolean = false
+    @VisibleForTesting
+    internal val userItems = mutableStateOf(emptyList<UserRowUiState>())
+    private var isLoading by mutableStateOf(true)
+    private var appendError by mutableStateOf(false)
+    private var initialError by mutableStateOf<String?>(null)
+    private var appendErrorMessage by mutableStateOf<String?>(null)
+    private var hasMore = true
+    private var activeQuery: UserListViewModel.Query? = null
+    private var activeRequest: UserListViewModel.RequestIdentity? = null
+    private var lastAppliedRequestId: Long? = null
+    private var requestedPage = 1
+    private var searchText by mutableStateOf("")
 
     private var count: Int = 0
     private var userId: Long = 0
@@ -70,18 +109,13 @@ class BottomSheetListUsers :
 
     private val databaseHelper: DatabaseHelper by inject()
     private val userStore: UserStore by inject()
-    private val toggleUserFollowInteractor: ToggleUserFollowInteractor by inject()
-
     private val userListViewModel: UserListViewModel by viewModel()
-
-    private val stateLayoutOnClick =
-        View.OnClickListener {
-            stateLayout?.showLoading()
-            onRefresh()
-        }
+    private val settings: Settings by inject()
 
     /** Factory and argument helpers for the user list sheet. */
     companion object {
+        private const val STATE_SEARCH_QUERY = "user_list_search_query"
+
         /** Creates a user list sheet with the supplied arguments. */
         @JvmStatic
         fun newInstance(bundle: Bundle): BottomSheetListUsers = BottomSheetListUsers().apply {
@@ -115,55 +149,31 @@ class BottomSheetListUsers :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val ctx = requireContext()
         fromBundle(arguments)?.let { args ->
             userId = args.userId
             requestType = args.requestType
         }
         count = arguments?.getInt(KeyUtil.arg_model) ?: 0
-        mAdapter = UserAdapter(
-            context = ctx,
-            currentUser = databaseHelper.currentUser,
-            onToggleFollowAction = ::toggleFollow,
-        )
-        isPager = true
-        mColumnSize = resources.getInteger(R.integer.single_list_x1)
+        activeQuery = currentQuery()
+        searchText = savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty()
+        searchQuery = searchText
         observeUserStore()
         observeViewModelState()
     }
 
-    /**
-     * Fire-and-forget delivery from the render-only [FollowStateWidget]. The legacy adapter
-     * still passes a result callback slot, which is intentionally ignored: the committed
-     * result is applied by observing [UserStore] below. Request failures are reported
-     * explicitly because a failed mutation commits nothing and would otherwise stay silent
-     * until the widget's bounded loading fallback expires.
-     */
-    private fun toggleFollow(
-        userId: Long,
-        @Suppress("UNUSED_PARAMETER") onResult: (Result<UserBase>) -> Unit,
-    ) {
+    /** Dispatches follow work from the ViewModel; UserStore alone commits displayed state. */
+    private fun toggleFollow(userId: Long) {
+        val operation = userListViewModel.toggleFollow(userId) ?: return
         lifecycleScope.launch {
-            val result = toggleUserFollowInteractor(ToggleUserFollowCommand(userId = userId))
-            reportFollowFailure(result) { message ->
+            reportFollowFailure(operation.await()) { message ->
                 context?.let {
-                    NotifyUtil
-                        .makeText(
-                            it,
-                            message,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(it, message, Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    /**
-     * Smallest behavior-preserving bridge between the canonical [UserStore] and the legacy
-     * adapter: committed follow changes for users in the list are written back onto the
-     * existing item so the widget re-renders the authoritative state. A failed mutation
-     * commits nothing, so the displayed state stays unchanged.
-     */
+    /** Tracks committed follow changes for users currently represented by the list. */
     private fun observeUserStore() {
         lifecycleScope.launch {
             userStore.state.collect { state ->
@@ -173,12 +183,25 @@ class BottomSheetListUsers :
     }
 
     private fun rebindUserIfPresent(record: UserRecord) {
-        val position = mAdapter.data.indexOfFirst { it.id == record.id }
-        if (position < 0) return
-        val current = mAdapter.data[position]
-        if (current.rebindFollowState(record)) {
-            mAdapter.onItemChanged(current, position)
+        val rows = userItems.value
+        val index = rows.indexOfFirst { it.model.id == record.id }
+        if (index < 0) return
+        val updatedState = rows[index].withCommittedFollowState(record) ?: return
+        userItems.value =
+            rows.mapIndexed { position, item ->
+                if (position == index) updatedState else item
+            }
+    }
+
+    private fun rebindPendingFollowIds(pendingIds: Set<Long>) {
+        var changed = false
+        val updated = userItems.value.map { item ->
+            val isFollowPending = item.model.id in pendingIds
+            if (item.isFollowPending == isFollowPending) return@map item
+            changed = true
+            item.copy(isFollowPending = isFollowPending)
         }
+        if (changed) userItems.value = updated
     }
 
     /**
@@ -195,15 +218,31 @@ class BottomSheetListUsers :
     private fun observeViewModelState() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    userListViewModel.pendingFollowIds.collect(::rebindPendingFollowIds)
+                }
                 userListViewModel.state.collect { state ->
                     when (state) {
+                        UserListViewModel.UiState.Idle -> Unit
                         is UserListViewModel.UiState.Loading -> {
-                            stateLayout?.showLoading()
+                            if (!isActiveRequest(state.request)) return@collect
+                            requestedPage = state.request.page
+                            isLoading = true
+                            initialError = null
+                            appendError = false
                         }
                         is UserListViewModel.UiState.Success -> {
-                            onChanged(state.container)
+                            if (!isActiveRequest(state.request)) return@collect
+                            // StateFlow replays the last success after STOP/START. Do
+                            // not append that same page to the accumulated grid twice.
+                            if (lastAppliedRequestId == state.request.requestId) return@collect
+                            lastAppliedRequestId = state.request.requestId
+                            requestedPage = state.request.page
+                            onChanged(state)
                         }
                         is UserListViewModel.UiState.Error -> {
+                            if (!isActiveRequest(state.request)) return@collect
+                            requestedPage = state.request.page
                             showError(state.message)
                         }
                     }
@@ -216,197 +255,254 @@ class BottomSheetListUsers :
         val dialog = super.onCreateDialog(savedInstanceState)
         val binding = BottomSheetListBinding.inflate(layoutInflater)
         dialog.setContentView(binding.root)
-        bindToolbarViews(binding.root)
-        stateLayout = binding.stateLayout
-        recyclerView = binding.recyclerView
-        searchView = binding.customSheetToolbar.searchView
+        binding.userListComposeView.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val nestedScrollInterop = rememberNestedScrollInteropConnection()
+                LaunchedEffect(userListState) {
+                    snapshotFlow {
+                        val layoutInfo = userListState.layoutInfo
+                        layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { lastVisibleIndex ->
+                            layoutInfo.totalItemsCount to lastVisibleIndex
+                        }
+                    }.distinctUntilChanged().collect { visibleRange ->
+                        if (
+                            visibleRange != null &&
+                            visibleRange.first - visibleRange.second - 1 <= USER_LIST_VISIBLE_THRESHOLD
+                        ) {
+                            onLoadMore()
+                        }
+                    }
+                }
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.fillMaxSize()) {
+                            UserSheetHeader(
+                                title = getString(mTitle, count),
+                                query = searchText,
+                                onQueryChange = { value ->
+                                    searchText = value
+                                    searchQuery = value
+                                },
+                                onSearch = {
+                                    searchQuery = searchText
+                                    onRefresh()
+                                },
+                                onClose = { closeDialog() },
+                            )
+                            Box(
+                                Modifier.fillMaxWidth().weight(1f).nestedScroll(nestedScrollInterop),
+                            ) {
+                                when {
+                                    isLoading && userItems.value.isEmpty() ->
+                                        LoadingState(
+                                            modifier = Modifier.fillMaxSize(),
+                                            placeholder = { UserListLoadingPlaceholder() },
+                                        )
+                                    initialError != null && userItems.value.isEmpty() ->
+                                        ErrorState(
+                                            message = initialError.orEmpty(),
+                                            onRetry = ::onRefresh,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    userItems.value.isEmpty() ->
+                                        EmptyState(
+                                            title = stringResource(R.string.layout_empty_response),
+                                            actionLabel = stringResource(R.string.try_again),
+                                            onAction = ::onRefresh,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    else ->
+                                        Column(Modifier.fillMaxSize()) {
+                                            UserList(
+                                                modifier = Modifier.weight(1f),
+                                                items = userItems.value,
+                                                listState = userListState,
+                                                currentUser = databaseHelper.currentUser,
+                                                onUserClick = { userId ->
+                                                    onUserClick?.let { openUser ->
+                                                        openUser(UserScreenParam(userId))
+                                                        dismiss()
+                                                    }
+                                                },
+                                                onToggleFollow = ::toggleFollow,
+                                            )
+                                            appendErrorMessage?.let { message ->
+                                                Text(
+                                                    text = message,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                            if (isLoading || appendError) {
+                                                LoadStateFooter(
+                                                    state = LoadStateFooterUiState(
+                                                        showLoading = isLoading,
+                                                        showRetry = appendError,
+                                                    ),
+                                                    onRetry = ::retryFailedRequest,
+                                                )
+                                            }
+                                        }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         createBottomSheetBehavior(binding.root)
-        mLayoutManager = StaggeredGridLayoutManager(mColumnSize, StaggeredGridLayoutManager.VERTICAL)
         return dialog
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SEARCH_QUERY, searchText)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onStart() {
         super.onStart()
-        toolbarTitle?.text = getString(mTitle, count)
-        mSearchDelegate = object : ISearchDelegate {
-            override fun onQueryChanged(query: String?) {
-                searchQuery = query
-            }
-
-            override fun onSearchSubmitted(query: String?) {
-                searchQuery = query
-                stateLayout?.showLoading()
-                onRefresh()
-            }
-
-            override fun onSearchShown() {
-                bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
-                if (!TextUtils.isEmpty(searchQuery)) {
-                    searchView?.setQuery(searchQuery, false)
-                }
-            }
-        }
-        searchView?.visibility = View.GONE
-        stateLayout?.showLoading()
-        if (mAdapter.itemCount < 1) {
+        if (userItems.value.isEmpty()) {
             onRefresh()
         } else {
             updateUI()
         }
     }
 
-    private fun addScrollLoadTrigger() {
-        if (isPager) {
-            val recycler = recyclerView ?: return
-            if (!recycler.hasOnScrollListener()) {
-                presenter.initListener(mLayoutManager, this)
-                recycler.addOnScrollListener(presenter)
-            }
-        }
-    }
-
-    private fun removeScrollLoadTrigger() {
-        if (isPager) {
-            recyclerView?.clearOnScrollListeners()
-        }
-    }
-
-    override fun onPause() {
-        removeScrollLoadTrigger()
-        super.onPause()
-    }
-
-    override fun onResume() {
-        addScrollLoadTrigger()
-        super.onResume()
-    }
-
-    private fun injectAdapter() {
-        mAdapter.setClickListener(this)
-        val recycler = recyclerView ?: return
-        if (recycler.adapter == null) {
-            recycler.setHasFixedSize(true)
-            recycler.isNestedScrollingEnabled = true
-            recycler.layoutManager = mLayoutManager
-            recycler.adapter = mAdapter
-        }
-        if (mAdapter.itemCount < 1) {
-            val drawable =
-                context?.getCompatDrawable(
-                    R.drawable.ic_new_releases_white_24dp,
-                    R.color.colorStateBlue,
-                ) ?: return
-            stateLayout?.showEmpty(drawable, getString(R.string.layout_empty_response))
-        } else {
-            stateLayout?.showContent()
-        }
-    }
-
     private fun updateUI() {
-        injectAdapter()
+        isLoading = false
+        initialError = null
+        appendError = false
+        appendErrorMessage = null
     }
 
-    private fun setLimitReached() {
-        if (presenter.currentPage != 0) {
-            isLimit = true
-        }
-    }
-
-    override fun onRefresh() {
-        if (isPager) {
-            presenter.onRefreshPage()
-        }
+    private fun onRefresh() {
+        presenter.onRefreshPage()
+        hasMore = true
+        isLoading = true
+        initialError = null
+        appendError = false
+        appendErrorMessage = null
         makeRequest()
     }
 
-    override fun onLoad() = Unit
-
-    override fun onLoadMore() {
+    private fun onLoadMore() {
+        if (isLoading || !hasMore) return
+        presenter.currentPage++
+        isLoading = true
         makeRequest()
     }
 
     /** Loads the current user list page according to the configured request type. */
     fun makeRequest() {
+        isLoading = true
+        initialError = null
+        appendError = false
+        appendErrorMessage = null
         val page = presenter.currentPage
-        val perPage = KeyUtil.PAGING_LIMIT
-        when (requestType) {
-            KeyUtil.USER_FOLLOWERS_REQ -> userListViewModel.loadFollowers(userId, page, perPage)
-            KeyUtil.USER_FOLLOWING_REQ -> userListViewModel.loadFollowing(userId, page, perPage)
-            else -> {
-                Timber.w("Unknown requestType: %s in BottomSheetListUsers", requestType)
-                showError(getString(R.string.text_unknown_error))
-            }
+        requestedPage = page
+        val query = currentQuery()
+        if (query == null) {
+            Timber.w("Unknown requestType: %s in BottomSheetListUsers", requestType)
+            activeQuery = null
+            activeRequest = null
+            showError(getString(R.string.text_unknown_error))
+            return
+        }
+        activeQuery = query
+        userListViewModel.load(query = query, page = page) { request ->
+            activeQuery = request.query
+            activeRequest = request
+            requestedPage = request.page
         }
     }
 
-    private fun onPostProcessed(content: List<UserBase>?) {
-        val items = content ?: emptyList()
-        if (!CompatUtil.isEmpty(items)) {
-            if (isPager) {
-                if (mAdapter.itemCount < 1) {
-                    mAdapter.onItemsInserted(items)
-                } else {
-                    mAdapter.onItemRangeInserted(items)
-                }
-            } else {
-                mAdapter.onItemsInserted(items)
-            }
-            updateUI()
+    private fun isActiveRequest(request: UserListViewModel.RequestIdentity): Boolean = request == activeRequest && request.query == activeQuery
+
+    private fun currentQuery(): UserListViewModel.Query? {
+        val listType = when (requestType) {
+            KeyUtil.USER_FOLLOWERS_REQ -> UserListViewModel.ListType.FOLLOWERS
+            KeyUtil.USER_FOLLOWING_REQ -> UserListViewModel.ListType.FOLLOWING
+            else -> return null
+        }
+        return UserListViewModel.Query(
+            userId = userId,
+            listType = listType,
+            perPage = KeyUtil.PAGING_LIMIT,
+        )
+    }
+
+    private fun retryFailedRequest() {
+        if (requestedPage <= 1) {
+            onRefresh()
         } else {
-            if (isPager) {
-                setLimitReached()
-            }
-            if (mAdapter.itemCount < 1) {
-                showEmpty(getString(R.string.layout_empty_response))
-            }
+            isLoading = true
+            makeRequest()
         }
     }
 
-    override fun onChanged(content: PageContainer<UserBase>?) {
-        if (content != null) {
-            if (content.hasPageInfo()) {
-                presenter.setPageInfo(content.pageInfo)
-            }
-            if (!content.isEmpty) {
-                onPostProcessed(content.pageData)
-            } else {
-                onPostProcessed(emptyList())
-            }
+    private fun UserBase.toUserRowUiState(canonicalUsersById: Map<Long, UserRecord>): UserRowUiState = UserRowUiState(
+        model = this,
+        name = name,
+        avatar = avatar,
+        isFollowing = canonicalUsersById[id]?.isFollowing ?: isFollowing,
+    )
+
+    private fun onPostProcessed(page: Int, content: List<UserBase>?) {
+        isLoading = false
+        initialError = null
+        appendError = false
+        appendErrorMessage = null
+        val canonicalUsersById = userStore.state.value.usersById
+        val mapped = content.orEmpty().map { it.toUserRowUiState(canonicalUsersById) }
+        if (page <= 1) {
+            // Refresh/retry re-requests page 1; rows must be replaced even by an
+            // empty result, or stale rows (and later duplicate keys) survive the
+            // refresh and the empty surface never shows.
+            userItems.value = mapped
+        } else if (mapped.isNotEmpty()) {
+            val existing = userItems.value.mapTo(mutableSetOf()) { it.model.id }
+            userItems.value = userItems.value + mapped.filter { it.model.id !in existing }
+        }
+        rebindPendingFollowIds(userListViewModel.pendingFollowIds.value)
+        if (mapped.isEmpty()) hasMore = false
+    }
+
+    private fun onChanged(state: UserListViewModel.UiState.Success) {
+        val container = state.container
+        if (container.hasPageInfo()) {
+            presenter.setPageInfo(container.pageInfo)
+            hasMore = container.pageInfo.hasNextPage()
         } else {
-            onPostProcessed(emptyList())
+            hasMore = true
         }
-        if (mAdapter.itemCount < 1) {
-            onPostProcessed(null)
-        }
+        onPostProcessed(state.request.page, container.pageData)
     }
 
     override fun showError(error: String) {
         super.showError(error)
-        val drawable = context?.getCompatDrawable(R.drawable.ic_emoji_cry)
-        stateLayout?.showError(drawable, error, getString(R.string.button_try_again), stateLayoutOnClick)
+        isLoading = false
+        if (userItems.value.isEmpty()) {
+            initialError = error
+            appendError = false
+            appendErrorMessage = null
+        } else {
+            initialError = null
+            appendError = true
+            appendErrorMessage = error
+        }
     }
 
     override fun showEmpty(message: String) {
         super.showEmpty(message)
-        val drawable = context?.getCompatDrawable(R.drawable.ic_emoji_sweat)
-        stateLayout?.showError(drawable, message, getString(R.string.button_try_again), stateLayoutOnClick)
+        isLoading = false
+        initialError = null
+        appendError = false
+        appendErrorMessage = null
     }
-
-    override fun onItemClick(
-        target: View,
-        data: IndexedValue<UserBase>,
-    ) {
-        when (target.id) {
-            R.id.container -> {
-                onUserClick?.invoke(UserScreenParam(data.value.id))
-            }
-        }
-    }
-
-    override fun onItemLongClick(
-        target: View,
-        data: IndexedValue<UserBase>,
-    ) = Unit
 
     /** Builds a user list sheet and configures its navigation callback. */
     class Builder : BottomSheetBuilder() {
@@ -455,17 +551,105 @@ class BottomSheetListUsers :
     }
 }
 
+@Composable
+internal fun UserSheetHeader(
+    title: String,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close_grey_600_24dp),
+                    contentDescription = stringResource(R.string.Dismiss),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            placeholder = { Text(stringResource(R.string.action_search)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    onSearch()
+                    keyboardController?.hide()
+                },
+            ),
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    TextButton(onClick = { onQueryChange("") }) {
+                        Text(stringResource(R.string.dialog_button_clear))
+                    }
+                }
+            },
+        )
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun UserListLoadingPlaceholder() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(6) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.68f)
+                            .height(18.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.42f)
+                            .height(14.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
- * Converges a legacy list item's follow state to the authoritative committed [UserRecord].
- * Returns true when the item's follow state actually changed (successful mutation state
- * convergence), false when the record is absent (a failed mutation commits nothing, so the
- * displayed state must stay unchanged), belongs to another user, or already matches (no
- * spurious re-render).
+ * Returns an immutable row projection converged to a committed store record.
  */
-internal fun UserBase.rebindFollowState(record: UserRecord?): Boolean {
-    if (record == null || record.id != id || isFollowing == record.isFollowing) return false
-    isFollowing = record.isFollowing
-    return true
+internal fun UserRowUiState.withCommittedFollowState(record: UserRecord?): UserRowUiState? {
+    if (record == null || record.id != model.id || isFollowing == record.isFollowing) return null
+    return copy(isFollowing = record.isFollowing)
 }
 
 /**
@@ -474,8 +658,8 @@ internal fun UserBase.rebindFollowState(record: UserRecord?): Boolean {
  * A successful mutation commits to [com.mxt.anitrend.data.store.user.UserStore] and
  * converges the displayed rows via [BottomSheetListUsers.observeUserStore], so only
  * failures need explicit reporting here: a failed mutation commits nothing and would
- * otherwise stay silent until the widget's bounded loading fallback expires. Success
- * results are intentionally not surfaced.
+ * otherwise stay silent unless the current owner displays its result. Success results are
+ * intentionally not surfaced.
  */
 @VisibleForTesting
 internal fun reportFollowFailure(

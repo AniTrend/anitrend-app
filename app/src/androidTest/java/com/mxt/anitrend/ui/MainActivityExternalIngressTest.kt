@@ -8,7 +8,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
+import com.mxt.anitrend.navigation.extension.navigateToChangelog
 import com.mxt.anitrend.navigation.extension.screenParam
+import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.view.activity.index.MainActivity
@@ -19,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -248,6 +251,54 @@ class MainActivityExternalIngressTest {
         }
     }
 
+    @Test
+    fun coldStartAnimeLinkIsNotRedispatchedAfterActivityRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val launchIntent = anilistIntent(context, "/anime/1")
+        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.recreate()
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+            scenario.onActivity { activity ->
+                val controller = navController(activity)
+                assertEquals(R.id.mediaFragment, controller.currentDestination?.id)
+                assertEquals(R.id.animeFragment, controller.previousBackStackEntry?.destination?.id)
+            }
+        }
+    }
+
+    @Test
+    fun coldEntryChangelogBackAfterRecreationRevealsOriginalDestination() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val launchIntent = anilistIntent(context, "/anime/1")
+        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val controller = navController(activity)
+                assertEquals(R.id.mediaFragment, controller.currentDestination?.id)
+                controller.navigateToChangelog()
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.recreate()
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                assertEquals(R.id.changelogFragment, navController(activity).currentDestination?.id)
+                activity.onBackPressedDispatcher.onBackPressed()
+                assertFalse("closing an intervening screen must reveal the external entry", activity.isFinishing)
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val controller = navController(activity)
+                assertEquals(R.id.mediaFragment, controller.currentDestination?.id)
+                assertEquals(1L, controller.currentBackStackEntry?.arguments?.screenParam<MediaScreenParam>()?.mediaId)
+                activity.onBackPressedDispatcher.onBackPressed()
+                assertTrue("Back at the original external entry must still finish its task", activity.isFinishing)
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        }
+    }
+
     // ── NFR-003: direct external ingress keeps finish-on-back semantics ──
 
     @Suppress("DEPRECATION")
@@ -318,6 +369,23 @@ class MainActivityExternalIngressTest {
                 activity.finish()
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        }
+    }
+
+    @Test
+    fun signedOutPlayAniListIngressFallsBackToSettingsHub() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assumeFalse(context.resources.getBoolean(R.bool.display_adult_content_pref))
+        for (category in listOf("account", "anilist")) {
+            val launchIntent = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_SETTINGS)
+                .putExtra("categoryId", category)
+            ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                scenario.onActivity { activity ->
+                    assertEquals(R.id.settingsHubFragment, navController(activity).currentDestination?.id)
+                }
+            }
         }
     }
 

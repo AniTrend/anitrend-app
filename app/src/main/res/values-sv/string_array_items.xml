@@ -3,35 +3,53 @@
 
     <string name="feed_title_progress">Framsteg</string>
     <string name="feed_title_status">Status</string>
-    <string name="feed_title_public_status">offentlig status</string>
+    <!-- Feed chip for public status posts. -->
+    <string name="feed_title_public_status">Offentlig status</string>
 
-    <string name="seasons_title_winter">vinter</string>
-    <string name="seasons_title_spring">vår</string>
-    <string name="seasons_title_summer">sommar</string>
-    <string name="seasons_title_fall">höst</string>
+    <!-- Winter season chip in anime discovery. -->
+    <string name="seasons_title_winter">Vinter</string>
+    <!-- Spring season chip in anime discovery. -->
+    <string name="seasons_title_spring">Vår</string>
+    <!-- Summer season chip in anime discovery. -->
+    <string name="seasons_title_summer">Sommar</string>
+    <!-- Fall season chip in anime discovery. -->
+    <string name="seasons_title_fall">Höst</string>
 
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
-    <string name="trending_title_recently_added">nyligen tillagd</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
+    <!-- Discover chip for recently added titles. -->
+    <string name="trending_title_recently_added">Nyligen tillagd</string>
 
-    <string name="airing_title_anime">vädring anime</string>
-    <string name="airing_title_latest_episodes">senaste episoderna</string>
+    <!-- Discover chip for the airing anime feed. -->
+    <string name="airing_title_anime">Vädring anime</string>
+    <!-- Discover chip for the latest-episode feed. -->
+    <string name="airing_title_latest_episodes">Senaste episoderna</string>
 
-    <string name="manga_title_manga_list">manga lista</string>
-    <string name="manga_title_recently_added">nyligen tillagd</string>
+    <!-- Discover chip for the manga list. -->
+    <string name="manga_title_manga_list">Manga lista</string>
+    <!-- Discover chip for recently added manga. -->
+    <string name="manga_title_recently_added">Nyligen tillagd</string>
 
     <string name="search_titles_auth_anime">anime</string>
     <string name="search_titles_auth_manga">manga</string>
     <string name="search_titles_auth_studio">studio</string>
     <string name="search_titles_auth_staff">personal</string>
     <string name="search_titles_auth_characters">karaktär</string>
-    <string name="search_titles_auth_users">användare</string>
+    <!-- Search category for AniList users. -->
+    <string name="search_titles_auth_users">Användare</string>
 
-    <string name="search_title_anime">anime</string>
-    <string name="search_title_manga">manga</string>
-    <string name="search_title_studio">studio</string>
-    <string name="search_title_staff">karaktär</string>
-    <string name="search_title_characters">användare</string>
+    <!-- Search category for anime. -->
+    <string name="search_title_anime">Anime</string>
+    <!-- Search category for manga. -->
+    <string name="search_title_manga">Manga</string>
+    <!-- Search category for studios. -->
+    <string name="search_title_studio">Studio</string>
+    <!-- Search category for staff. -->
+    <string name="search_title_staff">Personal</string>
+    <!-- Search category for characters. -->
+    <string name="search_title_characters">Karaktärer</string>
 
     <string name="order_by_type_ascending">Ascending</string>
     <string name="order_by_type_descending">Descending</string>
@@ -59,15 +77,18 @@
     <string name="profile_page_title_progress">framsteg</string>
     <string name="profile_page_title_status">status</string>
 
-    <string name="staff_page_title_overview">översikt</string>
-    <string name="staff_page_title_anime_roles">anime roller</string>
-    <string name="staff_page_title_manga_roles">manga roller</string>
-    <string name="staff_page_title_staff_roles">personal roller</string>
+    <string name="staff_page_title_overview">Översikt</string>
+    <string name="staff_page_title_anime_roles">Anime roller</string>
+    <string name="staff_page_title_manga_roles">Manga roller</string>
+    <string name="staff_page_title_staff_roles">Personal roller</string>
 
-    <string name="anime_page_title_overview">översikt</string>
+    <!-- Media-detail tab for the overview section. -->
+    <string name="anime_page_title_overview">Översikt</string>
     <string name="anime_page_title_stats">statistik</string>
-    <string name="anime_page_title_characters">karaktär</string>
-    <string name="anime_page_title_staff">personal</string>
+    <!-- Media-detail tab for the characters section. -->
+    <string name="anime_page_title_characters">Karaktär</string>
+    <!-- Media-detail tab for the staff section. -->
+    <string name="anime_page_title_staff">Personal</string>
     <string name="anime_page_title_reviews">recensioner</string>
 
     <string name="manga_page_title_overview">översikt</string>
@@ -76,19 +97,19 @@
     <string name="manga_page_title_staff">personal</string>
     <string name="manga_page_title_reviews">studior</string>
 
-    <string name="favorites_page_title_anime">animes</string>
-    <string name="favorites_page_title_characters">karaktär</string>
-    <string name="favorites_page_title_manga">mangas</string>
-    <string name="favorites_page_title_staff">personal</string>
-    <string name="favorites_page_title_studios">studior</string>
+    <string name="favorites_page_title_anime">Animes</string>
+    <string name="favorites_page_title_characters">Karaktär</string>
+    <string name="favorites_page_title_manga">Mangas</string>
+    <string name="favorites_page_title_staff">Personal</string>
+    <string name="favorites_page_title_studios">Studior</string>
 
-    <string name="character_page_title_overview">översikt</string>
-    <string name="character_page_title_anime_roles">anime roller</string>
-    <string name="character_page_title_manga_roles">manga roller</string>
-    <string name="character_page_title_actor_roles">skådespelare rollerr</string>
+    <string name="character_page_title_overview">Översikt</string>
+    <string name="character_page_title_anime_roles">Anime roller</string>
+    <string name="character_page_title_manga_roles">Manga roller</string>
+    <string name="character_page_title_actor_roles">Skådespelare rollerr</string>
 
-    <string name="hub_title_suggestions">förslag</string>
-    <string name="hub_title_most_popular">mest populär</string>
+    <string name="hub_title_suggestions">Förslag</string>
+    <string name="hub_title_most_popular">Mest populär</string>
 
     <string name="post_share_type_plain_text">Oformatterad text</string>
     <string name="post_share_type_website">Website</string>
@@ -97,31 +118,45 @@
     <string name="post_share_type_video">Video</string>
 
     <string name="media_status_all">Alla</string>
-    <string name="media_status_finished">Färdiga</string>
-    <string name="media_status_releasing">Släpper</string>
-    <string name="media_status_not_yet_released">Inte släppts ännu</string>
-    <string name="media_status_canceled">Avbruten</string>
+    <!-- Release status for a series that has finished publication. -->
+    <string name="media_status_finished">Avslutad</string>
+    <!-- Release status for a series that is currently being released. -->
+    <string name="media_status_releasing">Pågående</string>
+    <!-- Release status before a series has been released. -->
+    <string name="media_status_not_yet_released">Ännu inte släppt</string>
+    <!-- Release status for a series whose release was canceled. -->
+    <string name="media_status_canceled">Inställd</string>
 
     <string name="anime_format_all">Alla</string>
     <string name="anime_format_tv">TV</string>
-    <string name="anime_format_tv_short">TV Kort</string>
+    <!-- Anime format option for a short-form television series. -->
+    <string name="anime_format_tv_short">Kort TV-serie</string>
     <string name="anime_format_movie">Film</string>
-    <string name="anime_format_special">Särskild</string>
+    <!-- Anime format option for a special release. -->
+    <string name="anime_format_special">Specialavsnitt</string>
     <string name="anime_format_ova">OVA</string>
     <string name="anime_format_ona">ONA</string>
     <string name="anime_format_music">Musik</string>
 
     <string name="manga_format_all">Alla</string>
     <string name="manga_format_manga">Manga</string>
-    <string name="manga_format_novel">Novel</string>
-    <string name="manga_format_oneshot">One Shot</string>
+    <!-- Manga format option for a prose novel. -->
+    <string name="manga_format_novel">Roman</string>
+    <!-- Manga format option for a standalone story told in one chapter. -->
+    <string name="manga_format_oneshot">Engångsberättelse</string>
 
-    <string name="media_list_status_current">Current</string>
-    <string name="media_list_status_planning">Planning</string>
-    <string name="media_list_status_completed">Completed</string>
-    <string name="media_list_status_dropped">Dropped</string>
-    <string name="media_list_status_paused">Paused</string>
-    <string name="media_list_status_repeating">Repeating</string>
+    <!-- User's list status for anime or manga currently being watched or read. -->
+    <string name="media_list_status_current">Pågående</string>
+    <!-- User's list status for anime or manga the user intends to watch or read. -->
+    <string name="media_list_status_planning">Planerad</string>
+    <!-- User's list status for anime or manga the user has finished watching or reading. -->
+    <string name="media_list_status_completed">Slutförd</string>
+    <!-- User's list status for anime or manga the user stopped watching or reading. -->
+    <string name="media_list_status_dropped">Avbruten</string>
+    <!-- User's list status for anime or manga temporarily stopped by the user. -->
+    <string name="media_list_status_paused">Pausad</string>
+    <!-- User's list status for anime or manga the user is watching or reading again. -->
+    <string name="media_list_status_repeating">Läser/tittar om</string>
 
     <string name="messages_page_title_inbox">Inbox</string>
     <string name="messages_page_title_outbox">Outbox</string>
@@ -130,11 +165,17 @@
     <string name="on_list_not_on_list_only">Not on list only</string>
     <string name="on_list_on_list_only">On list only</string>
 
-    <string name="pref_selected_list_view_style_title_default">Default</string>
-    <string name="pref_selected_list_view_style_title_compact_single">Compact (single column)</string>
-    <string name="pref_selected_list_view_style_title_compact_double">Compact (double column)</string>
+    <!-- Appearance option for the standard media-list presentation. -->
+    <string name="pref_selected_list_view_style_title_default">Standard</string>
+    <!-- Appearance option for a compact media list with one column. -->
+    <string name="pref_selected_list_view_style_title_compact_single">Kompakt (en kolumn)</string>
+    <!-- Appearance option for a compact media list with two columns. -->
+    <string name="pref_selected_list_view_style_title_compact_double">Kompakt (två kolumner)</string>
 
-    <string name="pref_selected_theme_title_light">Light</string>
-    <string name="pref_selected_theme_title_dark">Dark</string>
-    <string name="pref_selected_theme_title_black">Black</string>
+    <!-- Appearance option for the light application theme. -->
+    <string name="pref_selected_theme_title_light">Ljust</string>
+    <!-- Appearance option for the dark application theme. -->
+    <string name="pref_selected_theme_title_dark">Mörkt</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 </resources>

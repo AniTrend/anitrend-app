@@ -166,7 +166,6 @@ object KeyUtil {
     const val key_recycler_state = "key_recycler_state"
     const val key_model_state = "key_model_state"
     const val key_pagination = "key_pagination"
-    const val key_columns = "key_columns"
     const val key_navigation_selected = "key_navigation_selected"
     const val key_navigation_title = "key_navigation_title"
     const val key_bundle_param = "key_bundle_param"
@@ -190,8 +189,6 @@ object KeyUtil {
     // Character Model Requests
     const val CHARACTER_BASE_REQ = 14
     const val CHARACTER_OVERVIEW_REQ = 15
-    const val CHARACTER_MEDIA_REQ = 16
-    const val CHARACTER_ACTORS_REQ = 17
 
     // Feed Model Requests
     const val FEED_LIST_REQ = 18
@@ -222,9 +219,6 @@ object KeyUtil {
     // Staff Model Requests
     const val STAFF_BASE_REQ = 34
     const val STAFF_OVERVIEW_REQ = 35
-    const val STAFF_CHARACTERS_REQ = 72
-    const val STAFF_MEDIA_REQ = 36
-    const val STAFF_ROLES_REQ = 37
 
     // Studio Model Requests
     const val STUDIO_BASE_REQ = 38
@@ -264,12 +258,12 @@ object KeyUtil {
     @IntDef(
         GENRE_COLLECTION_REQ, MEDIA_TAG_REQ,
         MEDIA_LIST_COLLECTION_REQ, MEDIA_BROWSE_REQ, MEDIA_LIST_BROWSE_REQ, MEDIA_LIST_REQ, MEDIA_WITH_LIST_REQ, MEDIA_REVIEWS_REQ,
-        CHARACTER_BASE_REQ, CHARACTER_OVERVIEW_REQ, CHARACTER_MEDIA_REQ, CHARACTER_ACTORS_REQ,
+        CHARACTER_BASE_REQ, CHARACTER_OVERVIEW_REQ,
         FEED_LIST_REQ, FEED_LIST_REPLY_REQ, FEED_MESSAGE_REQ,
         MEDIA_BASE_REQ, MEDIA_OVERVIEW_REQ, MEDIA_RELATION_REQ, MEDIA_STATS_REQ, MEDIA_EPISODES_REQ,
         MEDIA_CHARACTERS_REQ, MEDIA_STAFF_REQ, MEDIA_SOCIAL_REQ,
         MEDIA_SEARCH_REQ, STUDIO_SEARCH_REQ, STAFF_SEARCH_REQ, CHARACTER_SEARCH_REQ, USER_SEARCH_REQ,
-        STAFF_BASE_REQ, STAFF_OVERVIEW_REQ, STAFF_CHARACTERS_REQ, STAFF_MEDIA_REQ, STAFF_ROLES_REQ,
+        STAFF_BASE_REQ, STAFF_OVERVIEW_REQ,
         STUDIO_BASE_REQ, STUDIO_MEDIA_REQ,
         USER_FAVOURITES_COUNT_REQ, USER_ANIME_FAVOURITES_REQ, USER_MANGA_FAVOURITES_REQ, USER_CHARACTER_FAVOURITES_REQ,
         USER_STAFF_FAVOURITES_REQ, USER_STUDIO_FAVOURITES_REQ, USER_CURRENT_REQ, USER_BASE_REQ, USER_STATS_REQ,
@@ -789,27 +783,6 @@ object KeyUtil {
     @IntDef(MESSAGE_TYPE_INBOX, MESSAGE_TYPE_OUTBOX)
     @Retention(AnnotationRetention.SOURCE)
     annotation class MessageType
-
-    // Group types for recycler view
-    const val RECYCLER_TYPE_CONTENT = 0x00000010
-    const val RECYCLER_TYPE_HEADER = 0x00000011
-    const val RECYCLER_TYPE_LOADING = 0x00000100
-    const val RECYCLER_TYPE_EMPTY = 0x00000101
-    const val RECYCLER_TYPE_ERROR = 0x00000110
-    const val RECYCLER_TYPE_ANIME = 0x00000111
-    const val RECYCLER_TYPE_MANGA = 0x00001000
-
-    @IntDef(
-        RECYCLER_TYPE_CONTENT,
-        RECYCLER_TYPE_HEADER,
-        RECYCLER_TYPE_LOADING,
-        RECYCLER_TYPE_EMPTY,
-        RECYCLER_TYPE_ERROR,
-        RECYCLER_TYPE_ANIME,
-        RECYCLER_TYPE_MANGA,
-    )
-    @Retention(AnnotationRetention.SOURCE)
-    annotation class RecyclerViewType
 
     /** Application Tips */
     const val KEY_MAIN_TIP = "KEY_MAIN_TIP"

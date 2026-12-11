@@ -1,5 +1,7 @@
 package com.mxt.anitrend.view.fragment.detail
 
+import android.content.ActivityNotFoundException
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -11,25 +13,48 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.navigation.fragment.findNavController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.chip.Chip
+import androidx.navigation.fragment.findNavController
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.index.ReviewImageAction
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.base.custom.view.widget.FavouriteToolbarWidget
 import com.mxt.anitrend.base.custom.view.widget.FavouriteWidgetRenderState
-import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.mapper.toUserBase
 import com.mxt.anitrend.databinding.FragmentMediaBinding
+import com.mxt.anitrend.domain.mediadetail.model.MediaDetailRecord
 import com.mxt.anitrend.domain.model.FeedItemUiModel
 import com.mxt.anitrend.domain.model.ReviewRecord
-import com.mxt.anitrend.domain.mediadetail.model.MediaDetailRecord
-import com.mxt.anitrend.extension.getCompatDrawable
+import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.model.entity.anilist.Media
 import com.mxt.anitrend.model.entity.anilist.MediaRank
 import com.mxt.anitrend.model.entity.base.MediaBase
@@ -42,20 +67,31 @@ import com.mxt.anitrend.navigation.extension.navigateToStaff
 import com.mxt.anitrend.navigation.extension.navigateToStudio
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.CharacterScreenParam
+import com.mxt.anitrend.navigation.model.ImagePreviewScreenParam
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.StaffScreenParam
 import com.mxt.anitrend.navigation.model.StudioScreenParam
 import com.mxt.anitrend.navigation.model.TrailerScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
+import com.mxt.anitrend.ui.designsystem.AniTrendLayout
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.image.AniTrendImage
+import com.mxt.anitrend.ui.media.localizedTypeHtmlPlainTitle
+import com.mxt.anitrend.ui.review.ReviewImageAction
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.RegexUtil
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.util.media.MediaBrowseUtil
+import com.mxt.anitrend.view.SingleChoiceFilterChips
+import com.mxt.anitrend.view.activity.base.ImagePreviewActivity
 import com.mxt.anitrend.view.sheet.BottomReviewReader
 import com.mxt.anitrend.view.sheet.BottomSheetComposer
 import com.mxt.anitrend.view.sheet.BottomSheetUsers
-import com.mxt.anitrend.view.fragment.youtube.YouTubeEmbedFragment
 import com.mxt.anitrend.viewmodel.MediaCharacterViewModel
 import com.mxt.anitrend.viewmodel.MediaFeedViewModel
 import com.mxt.anitrend.viewmodel.MediaOverviewViewModel
@@ -73,13 +109,18 @@ import java.util.Locale
 
 /**
  * Unified media destination. The former eight pager pages are local sections of this
- * Fragment. Section controllers render ordinary views and never own application navigation.
+ * Fragment. Section controllers render Compose content and do not own application navigation.
  */
 @Suppress("TooManyFunctions") // Lifecycle, navigation, and section rendering stay centralized.
 class MediaFragment : Fragment() {
     /** Argument and section helpers for the media destination. */
     companion object {
         private const val KEY_SECTION = "media.section"
+        private const val KEY_RELATION_SECTION_STATE = "media.relation.section_state"
+        private const val KEY_STAFF_SECTION_STATE = "media.staff.section_state"
+        private const val KEY_CHARACTER_SECTION_STATE = "media.character.section_state"
+        private const val KEY_REVIEW_SECTION_STATE = "media.review.section_state"
+        private const val KEY_SECTION_VIEWPORTS = "media.section_viewports"
 
         @VisibleForTesting
         internal enum class PrimaryLoadPresentation { LOADING, CONTENT, ERROR }
@@ -146,7 +187,11 @@ class MediaFragment : Fragment() {
     private var param: MediaScreenParam? = null
     private var mediaType: String? = null
     private var model: MediaDetailRecord? = null
-    private var selectedSection = MediaSection.OVERVIEW
+    private val primaryState = mutableStateOf<MediaViewModel.UiState>(MediaViewModel.UiState.Loading)
+    private val bannerMedia = mutableStateOf<MediaDetailRecord?>(null)
+    private var selectedSection by mutableStateOf(MediaSection.OVERVIEW)
+
+    private var retainedSectionState: Bundle? = null
     private var favouriteWidget: FavouriteToolbarWidget? = null
     private var malMenuItem: MenuItem? = null
     private var mediaActionUtil: MediaActionUtil? = null
@@ -162,12 +207,14 @@ class MediaFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observeAdultContentChanges(::reloadAdultContent)
         param = fromBundle(arguments)
         mediaType = param?.mediaType
         selectedSection = MediaSection.fromOrdinal(
             savedInstanceState?.getInt(KEY_SECTION, -1) ?: -1,
             settings.isAuthenticated,
         )
+        retainedSectionState = savedInstanceState?.getBundle(KEY_SECTION_VIEWPORTS)
         setHasOptionsMenu(true)
     }
 
@@ -177,8 +224,11 @@ class MediaFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         _binding = FragmentMediaBinding.inflate(inflater, container, false)
+        configureMediaContent()
         val current = param ?: return binding.root
         createSections(current)
+        restoreSectionViewports(retainedSectionState)
+        retainedSectionState = null
         sectionViewOrder.forEach { section ->
             addSectionView(createSectionView(section, inflater))
         }
@@ -186,8 +236,50 @@ class MediaFragment : Fragment() {
         return binding.root
     }
 
+    private fun configureMediaContent() {
+        primaryState.value = mediaViewModel.state.value
+        bannerMedia.value = (primaryState.value as? MediaViewModel.UiState.Success)?.media
+        binding.mediaBanner.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) { MediaBannerContent(bannerMedia.value) }
+            }
+        }
+        binding.mediaStateContent.apply {
+            isVisible = primaryState.value !is MediaViewModel.UiState.Success
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (val state = primaryState.value) {
+                            MediaViewModel.UiState.Loading -> LoadingState(
+                                modifier = Modifier.fillMaxSize(),
+                                placeholder = { MediaDetailLoadingPlaceholder() },
+                            )
+                            is MediaViewModel.UiState.Success -> Spacer(Modifier.fillMaxSize())
+                            is MediaViewModel.UiState.Error -> ErrorState(
+                                message = state.message,
+                                onRetry = ::retryMedia,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        startSectionCollectors()
+        observeMedia()
+        selectSection(selectedSection)
+        loadMedia()
+    }
+
+    private fun startSectionCollectors() {
         overviewSection.start(viewLifecycleOwner)
         statsSection.start(viewLifecycleOwner)
         relationSection.start(viewLifecycleOwner)
@@ -196,32 +288,66 @@ class MediaFragment : Fragment() {
         recommendationsSection.start(viewLifecycleOwner)
         feedSection.start(viewLifecycleOwner)
         reviewSection.start(viewLifecycleOwner)
-        observeMedia()
+    }
+
+    private fun reloadAdultContent() {
+        val current = param ?: return
+        clearSections()
+        binding.mediaSectionContainer.removeAllViews()
+        relationViewModel.invalidate()
+        characterViewModel.invalidate()
+        staffViewModel.invalidate()
+        createSections(current)
+        sectionViewOrder.forEach { addSectionView(createSectionView(it, layoutInflater)) }
+        startSectionCollectors()
         selectSection(selectedSection)
-        loadMedia()
+        retryMedia()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBundle(
+            KEY_SECTION_VIEWPORTS,
+            if (_binding != null) Bundle().also(::saveSectionViewports) else retainedSectionState,
+        )
         outState.putInt(KEY_SECTION, selectedSection.ordinal)
         super.onSaveInstanceState(outState)
+    }
+
+    private fun saveSectionViewports(outState: Bundle) {
+        if (::relationSection.isInitialized) relationSection.saveState(outState, KEY_RELATION_SECTION_STATE)
+        if (::staffSection.isInitialized) staffSection.saveState(outState, KEY_STAFF_SECTION_STATE)
+        if (::characterSection.isInitialized) characterSection.saveState(outState, KEY_CHARACTER_SECTION_STATE)
+        if (::reviewSection.isInitialized) reviewSection.saveState(outState, KEY_REVIEW_SECTION_STATE)
+    }
+
+    private fun restoreSectionViewports(savedState: Bundle?) {
+        relationSection.restoreState(savedState, KEY_RELATION_SECTION_STATE)
+        staffSection.restoreState(savedState, KEY_STAFF_SECTION_STATE)
+        characterSection.restoreState(savedState, KEY_CHARACTER_SECTION_STATE)
+        reviewSection.restoreState(savedState, KEY_REVIEW_SECTION_STATE)
     }
 
     @Suppress("LongMethod") // Section construction intentionally keeps lifecycle and navigation wiring together.
     private fun createSections(current: MediaScreenParam) {
         val context = requireContext()
+        val markwon = createRouteMarkwon(requireActivity())
         val mediaId = current.mediaId
         val type = current.mediaType
         val adult = settings.displayAdultContent
+        val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
         overviewSection = MediaOverviewSection(
+            markwon = markwon,
             viewModel = overviewViewModel,
             mediaId = mediaId,
             mediaType = type,
             onOpenGenre = { value -> openBrowse(KeyUtil.arg_genres, value) },
             onOpenTag = { value -> openBrowse(KeyUtil.arg_tags, value) },
             onOpenStudio = { id -> navigateToStudio(StudioScreenParam(id)) },
+            onPreviewCover = ::openCoverPreview,
             onOpenTrailer = ::openTrailer,
         )
         statsSection = MediaStatsSection(
+            markwon = markwon,
             mediaStatsViewModel = statsViewModel,
             mediaId = mediaId,
             mediaType = type,
@@ -236,6 +362,7 @@ class MediaFragment : Fragment() {
             mediaId = mediaId,
             mediaType = type,
             isAdultContent = adult,
+            scoreFormat = scoreFormat,
             onOpenMedia = { _, media -> navigateToMedia(MediaScreenParam(media.id, media.type)) },
             onLongPressMedia = ::longPressMedia,
         )
@@ -261,6 +388,7 @@ class MediaFragment : Fragment() {
             mediaId = mediaId,
             mediaType = type,
             isAdultContent = adult,
+            scoreFormat = scoreFormat,
             onOpenMedia = { _, item -> navigateToMedia(MediaScreenParam(item.mediaId, item.mediaType)) },
             onLongPressMedia = { _, item ->
                 longPressMedia(item.mediaId)
@@ -268,6 +396,7 @@ class MediaFragment : Fragment() {
             },
         )
         feedSection = MediaFeedSection(
+            markwon = markwon,
             context = context,
             viewModel = feedViewModel,
             mediaId = mediaId,
@@ -289,6 +418,7 @@ class MediaFragment : Fragment() {
             },
         )
         reviewSection = MediaReviewSection(
+            markwon = markwon,
             context = context,
             databaseHelper = databaseHelper,
             viewModel = reviewViewModel,
@@ -316,15 +446,21 @@ class MediaFragment : Fragment() {
     }
 
     private fun buildSectionSelector() {
-        binding.mediaSectionSelector.removeAllViews()
-        MediaSection.visibleSections(settings.isAuthenticated).forEach { section ->
-            val chip = Chip(requireContext()).apply {
-                id = View.generateViewId()
-                text = getString(section.titleRes)
-                isCheckable = true
-                setOnClickListener { selectSection(section) }
+        binding.mediaSectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    val visible = remember(settings.isAuthenticated) {
+                        MediaSection.visibleSections(settings.isAuthenticated)
+                    }
+                    SingleChoiceFilterChips(
+                        options = visible,
+                        selected = selectedSection,
+                        label = { stringResource(it.titleRes) },
+                        onSelected = ::selectSection,
+                    )
+                }
             }
-            binding.mediaSectionSelector.addView(chip)
         }
         selectSection(selectedSection)
     }
@@ -337,9 +473,7 @@ class MediaFragment : Fragment() {
         for (i in 0 until binding.mediaSectionContainer.childCount) {
             binding.mediaSectionContainer.getChildAt(i).isVisible = i == index
         }
-        binding.mediaSectionSelector.getChildAt(visible.indexOf(section))?.let { chip ->
-            binding.mediaSectionSelector.check(chip.id)
-        }
+
         when (section) {
             MediaSection.OVERVIEW -> overviewSection.select()
             MediaSection.RELATIONS -> relationSection.select()
@@ -358,28 +492,15 @@ class MediaFragment : Fragment() {
                 launch {
                     mediaViewModel.state.collect { state ->
                         when (primaryLoadPresentation(state)) {
-                            PrimaryLoadPresentation.LOADING -> binding.mediaStateLayout.showLoading()
+                            PrimaryLoadPresentation.LOADING, PrimaryLoadPresentation.ERROR -> renderPrimaryState(state)
                             PrimaryLoadPresentation.CONTENT -> {
                                 val success = state as MediaViewModel.UiState.Success
+                                renderPrimaryState(state)
                                 model = success.media
                                 mediaType = success.media.type
-                                (activity as? AppCompatActivity)?.supportActionBar?.title = success.media.titleUserPreferred
-                                com.mxt.anitrend.base.custom.view.image.WideImageView.setImage(binding.mediaBanner, success.media.bannerImage)
+                                bannerMedia.value = success.media
                                 activity?.invalidateOptionsMenu()
                                 updateMenu()
-                                binding.mediaStateLayout.showContent()
-                            }
-                            PrimaryLoadPresentation.ERROR -> {
-                                val error = state as MediaViewModel.UiState.Error
-                                binding.mediaStateLayout.showError(
-                                    drawable = requireContext().getCompatDrawable(R.drawable.ic_emoji_cry),
-                                    message = error.message,
-                                    actionText = getString(R.string.try_again),
-                                    action = View.OnClickListener {
-                                        binding.mediaStateLayout.showLoading()
-                                        loadMedia()
-                                    },
-                                )
                             }
                         }
                     }
@@ -391,6 +512,15 @@ class MediaFragment : Fragment() {
                 }
             }
         }
+    }
+    private fun renderPrimaryState(state: MediaViewModel.UiState) {
+        primaryState.value = state
+        binding.mediaStateContent.isVisible = state !is MediaViewModel.UiState.Success
+    }
+
+    private fun retryMedia() {
+        renderPrimaryState(MediaViewModel.UiState.Loading)
+        loadMedia()
     }
 
     private fun loadMedia() {
@@ -405,6 +535,7 @@ class MediaFragment : Fragment() {
         menu.findItem(R.id.action_manage).isVisible = authenticated
         malMenuItem = menu.findItem(R.id.action_mal)
         favouriteWidget = menu.findItem(R.id.action_favourite).actionView as? FavouriteToolbarWidget
+        favouriteWidget?.setTheme(settings.theme)
         favouriteWidget?.setOnToggleAction {
             param?.let { mediaViewModel.toggleFavouriteMedia(it.mediaId, mediaType) }
         }
@@ -465,30 +596,47 @@ class MediaFragment : Fragment() {
 
     private fun openRank(rank: MediaRank, media: Media) {
         val args = Bundle().apply {
-            putString(KeyUtil.arg_mediaType, mediaType)
+            putString(KeyUtil.arg_mediaType, media.type)
             putString(KeyUtil.arg_format, rank.format)
+            putString(KeyUtil.arg_sort, if (rank.type == KeyUtil.RATED) KeyUtil.SCORE + KeyUtil.DESC else KeyUtil.POPULARITY + KeyUtil.DESC)
+            if (!rank.isAllTime) {
+                if (media.type == KeyUtil.MANGA) {
+                    if (rank.year > 0) putString(KeyUtil.arg_startDateLike, "${rank.year}%")
+                } else {
+                    if (rank.year > 0) putInt(KeyUtil.arg_seasonYear, rank.year)
+                    rank.season?.let { putString(KeyUtil.arg_season, it) }
+                }
+            }
             putInt(KeyUtil.arg_page_limit, KeyUtil.PAGING_LIMIT)
             if (!settings.displayAdultContent) putBoolean(KeyUtil.arg_isAdult, false)
-            putString(KeyUtil.arg_activity_tag, rank.typeHtmlPlainTitle)
+            putString(KeyUtil.arg_activity_tag, rank.localizedTypeHtmlPlainTitle(requireContext()))
             putParcelable(KeyUtil.arg_media_util, MediaBrowseUtil().setCompactType(true).setFilterEnabled(false))
         }
         findNavController().navigateToMediaBrowse(args)
     }
 
+    private fun openCoverPreview(url: String) {
+        startActivity(
+            ImagePreviewActivity.newIntent(
+                requireContext(),
+                ImagePreviewScreenParam(url = url),
+            ),
+        )
+    }
     private fun openTrailer(param: TrailerScreenParam) {
-        // This is an embedded media preview, not an application navigation stack. The
-        // section itself remains an ordinary view controller; only the preview owns a
-        // child Fragment because YouTubeEmbedFragment is a platform-backed player surface.
-        childFragmentManager.beginTransaction()
-            .replace(R.id.youtube_view, YouTubeEmbedFragment.newInstance(param))
-            .commit()
+        if (!param.site.equals("youtube", ignoreCase = true)) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RegexUtil.buildYoutube(param.trailerId))))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(requireContext(), R.string.init_youtube_missing, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun longPressMedia(media: MediaBase) = longPressMedia(media.id)
 
     private fun longPressMedia(mediaId: Long) {
         if (!settings.isAuthenticated) {
-            NotifyUtil.makeText(requireContext(), R.string.info_login_req, R.drawable.ic_group_add_grey_600_18dp, Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.info_login_req, Toast.LENGTH_SHORT).show()
             return
         }
         mediaActionUtil = MediaActionUtil.Builder().setId(mediaId).build(requireActivity())
@@ -503,9 +651,17 @@ class MediaFragment : Fragment() {
         }
     }
 
-    private fun openReview(target: View, review: ReviewRecord) {
-        when (target.id) {
-            R.id.review_read_more -> BottomReviewReader.Builder()
+    private fun openReview(review: ReviewRecord) {
+        val current = param ?: return
+        val type = current.mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
+        val isCurrentReview =
+            reviewViewModel.currentSectionState(current.mediaId, type)
+                ?.content
+                ?.pageData
+                ?.any { it.id == review.id } == true
+        if (isCurrentReview) {
+            BottomReviewReader
+                .Builder()
                 .setReview(review)
                 .setOnUserClick(::navigateToProfile)
                 .setTitle(R.string.drawer_title_reviews)
@@ -521,7 +677,7 @@ class MediaFragment : Fragment() {
     private fun showLikes(item: FeedItemUiModel) {
         val likes = item.likes.orEmpty().map { it.toUserBase() }
         if (likes.isEmpty()) {
-            NotifyUtil.makeText(requireContext(), R.string.text_no_likes, Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.text_no_likes, Toast.LENGTH_SHORT).show()
         } else {
             BottomSheetUsers.Builder()
                 .setModel(likes)
@@ -533,7 +689,7 @@ class MediaFragment : Fragment() {
     }
 
     private fun showCopiedMessage() {
-        NotifyUtil.makeText(requireContext(), R.string.text_url_copied_to_clipboard, Toast.LENGTH_SHORT).show()
+        Toast.makeText(requireContext(), R.string.text_url_copied_to_clipboard, Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroyView() {
@@ -541,6 +697,18 @@ class MediaFragment : Fragment() {
         favouriteWidget = null
         mediaActionUtil?.onDestroy()
         mediaActionUtil = null
+        retainedSectionState = Bundle().also(::saveSectionViewports)
+        clearSections()
+        binding.mediaBanner.disposeComposition()
+        binding.mediaSectionChips.disposeComposition()
+        binding.mediaStateContent.disposeComposition()
+        bannerMedia.value = null
+        primaryState.value = mediaViewModel.state.value
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun clearSections() {
         overviewSection.clear()
         statsSection.clear()
         relationSection.destroyView()
@@ -549,7 +717,71 @@ class MediaFragment : Fragment() {
         recommendationsSection.destroyView()
         feedSection.destroyView()
         reviewSection.destroyView()
-        _binding = null
-        super.onDestroyView()
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun MediaBannerContent(media: MediaDetailRecord?) {
+    val title = media?.titleUserPreferred?.takeIf(String::isNotBlank)
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        AniTrendImage(
+            model = media?.bannerImage,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainerLowest),
+                    ),
+                ),
+        )
+        title?.let {
+            Text(
+                text = it,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(AniTrendLayout.screenInset)
+                    .widthIn(max = AniTrendLayout.proseMaxWidth)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun MediaDetailLoadingPlaceholder() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AniTrendLayout.relatedSpacing),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
+        )
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
+            )
+        }
     }
 }

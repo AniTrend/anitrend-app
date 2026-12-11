@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- First onboarding page heading introducing anime and manga discovery. -->
+    <string name="title_onboarding_discover">Find your next story</string>
+    <!-- First onboarding supporting copy about choosing anime or manga with suitable filters. -->
+    <string name="message_onboarding_discover">Explore anime and manga, then narrow the list with filters that fit what you want to watch or read.</string>
+    <!-- Second onboarding page heading introducing list and progress tracking. -->
+    <string name="title_onboarding_track">Keep your lists in step</string>
+    <!-- Second onboarding supporting copy; Airing refers to the existing release-schedule destination. -->
+    <string name="message_onboarding_track">Save anime and manga to your lists, switch to Airing, and update progress as you watch or read.</string>
+    <!-- Third onboarding page heading introducing the social feed. -->
+    <string name="title_onboarding_social">Follow the conversation</string>
+    <!-- Third onboarding supporting copy about activity, replies, messages and optional connection. -->
+    <string name="message_onboarding_social">Browse AniList activity, join comments and replies, and use messages. Connect AniList when you choose.</string>
+    <!-- Final onboarding page heading introducing optional AniList connection or guest use. -->
+    <string name="title_onboarding_start">Start your way</string>
+    <!-- Final onboarding page supporting copy; AniList is a service brand and must retain its name. -->
+    <string name="message_onboarding_start">Connect AniList to use account-linked actions, or continue as a guest. You can connect later.</string>
+    <!-- Accessibility description of the decorative discovery infographic, not a content result. -->
+    <string name="description_onboarding_discover">Search, anime and manga choices, and two posters represent discovering a story.</string>
+    <!-- Accessibility description of the decorative progress-tracking infographic. -->
+    <string name="description_onboarding_track">A list card, Airing label, and progress controls represent keeping lists up to date.</string>
+    <!-- Accessibility description of the decorative social infographic. -->
+    <string name="description_onboarding_social">An activity card and reply line represent joining the conversation.</string>
+    <!-- Accessibility description of the decorative optional-connection infographic. -->
+    <string name="description_onboarding_start">A start node branches into AniList connection and guest choices.</string>
+    <!-- Onboarding page position; %1$d is the current one-based page and %2$d is the total page count. -->
+    <string name="label_onboarding_page" formatted="true">Page %1$d of %2$d</string>
+    <!-- Button moving to the next onboarding page without completing onboarding. -->
+    <string name="action_onboarding_next">Next</string>
+    <!-- Button moving to the previous onboarding page. -->
+    <string name="action_onboarding_previous">Previous</string>
+    <!-- Final-page button opening the existing AniList authentication flow; retain the AniList brand. -->
+    <string name="action_onboarding_connect">Connect AniList</string>
+    <!-- Final-page completion button that does not require signing in. -->
+    <string name="action_onboarding_guest">Continue as guest</string>
+    <!-- Optional final-page action opening actual privacy controls when available in the build. -->
+    <string name="action_onboarding_privacy">Privacy choices</string>
+    <!-- Short label in the decorative connection infographic for using AniTrend without signing in. -->
+    <string name="label_onboarding_guest">Guest</string>
+    <!-- Service brand displayed in the connection infographic; do not translate the brand name. -->
+    <string name="label_onboarding_anilist" translatable="false">AniList</string>
+</resources>

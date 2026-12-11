@@ -3,20 +3,49 @@ package com.mxt.anitrend.view.sheet
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.ContextThemeWrapper
-import android.view.LayoutInflater
-import android.view.View
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.radiobutton.MaterialRadioButton
 import com.mxt.anitrend.R
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.Settings
+import org.koin.android.ext.android.inject
 
 /**
- * M3 selection sheet for Discover and media-list filters.
+ * Compose selection sheet for Discover and media-list filters.
  *
  * The sheet owns only draft selection state. Hosts listen for [RESULT_KEY] on the sheet's
  * FragmentManager and apply [MediaFilterSheetResult] only after APPLY or RESET. Dismissal emits
@@ -26,10 +55,13 @@ import com.mxt.anitrend.R
  */
 class BottomSheetMediaFilter : BottomSheetDialogFragment() {
 
+    private val settings: Settings by inject()
     private lateinit var options: ArrayList<String>
     private lateinit var requestId: String
+    private var titleResource: Int = 0
+    private var composeViewId: Int? = null
     private var isMultiSelect: Boolean = false
-    private var draft = MediaFilterSheetDraft()
+    private var draft by mutableStateOf(MediaFilterSheetDraft())
     private var draftInitialized = false
     private var resultSent = false
 
@@ -42,6 +74,7 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
             )
             draftInitialized = true
             resultSent = it.getBoolean(STATE_RESULT_SENT)
+            composeViewId = it.getInt(STATE_COMPOSE_VIEW_ID).takeIf { id -> id > 0 }
         }
     }
 
@@ -49,15 +82,32 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
         outState.putIntArray(STATE_SELECTED_INDICES, draft.selectedIndices.toIntArray())
         outState.putBoolean(STATE_RESET_REQUESTED, draft.resetRequested)
         outState.putBoolean(STATE_RESULT_SENT, resultSent)
+        composeViewId?.let { outState.putInt(STATE_COMPOSE_VIEW_ID, it) }
         super.onSaveInstanceState(outState)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        initializeArguments()
         val dialog = BottomSheetDialog(requireContext(), theme)
-        val view =
-            LayoutInflater.from(requireContext()).inflate(R.layout.sheet_media_filter_m3, null)
-        bind(view)
-        dialog.setContentView(view)
+        val content = ComposeView(requireContext()).apply {
+            id = composeViewId ?: android.view.View.generateViewId().also { composeViewId = it }
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    FilterSheetContent(
+                        titleResource = titleResource,
+                        options = options,
+                        isMultiSelect = isMultiSelect,
+                        draft = draft,
+                        onDraftChange = { draft = it },
+                        onReset = { draft = draft.reset() },
+                        onCancel = ::dismiss,
+                        onApply = ::applyDraft,
+                    )
+                }
+            }
+        }
+        dialog.setContentView(content)
         dialog.behavior.apply {
             state = BottomSheetBehavior.STATE_EXPANDED
             skipCollapsed = true
@@ -66,10 +116,11 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
         return dialog
     }
 
-    private fun bind(view: View) {
+    private fun initializeArguments() {
         val arguments = requireArguments()
         options = ArrayList(arguments.getStringArrayList(ARG_OPTIONS).orEmpty())
         requestId = arguments.getString(ARG_REQUEST_ID).orEmpty()
+        titleResource = arguments.getInt(ARG_TITLE)
         isMultiSelect = arguments.getBoolean(ARG_MULTI_SELECT)
         if (!draftInitialized) {
             draft = if (isMultiSelect) {
@@ -86,91 +137,24 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
             }
             draftInitialized = true
         }
+        draft = draft.copy(selectedIndices = draft.selectedIndices.filter { it in options.indices }.distinct().sorted())
+    }
 
-        view.findViewById<com.google.android.material.textview.MaterialTextView>(R.id.sheet_filter_title)
-            .setText(arguments.getInt(ARG_TITLE))
-
-        val chipGroup = view.findViewById<ChipGroup>(R.id.sheet_filter_multi_options)
-        val radioGroup = view.findViewById<android.widget.RadioGroup>(R.id.sheet_filter_single_options)
-        if (isMultiSelect) {
-            bindMultiSelectOptions(chipGroup, radioGroup)
+    private fun applyDraft() {
+        val indices = if (draft.resetRequested) {
+            intArrayOf()
         } else {
-            bindSingleSelectOptions(chipGroup, radioGroup)
+            draft.selectedIndices.filter { it in options.indices }.toIntArray()
         }
-        bindActionButtons(view, chipGroup, radioGroup)
-    }
-
-    private fun bindMultiSelectOptions(chipGroup: ChipGroup, radioGroup: android.widget.RadioGroup) {
-        chipGroup.visibility = View.VISIBLE
-        radioGroup.visibility = View.GONE
-        val selected = draft.selectedIndices.toSet()
-        options.forEachIndexed { index, label ->
-            val chip = Chip(
-                ContextThemeWrapper(requireContext(), R.style.Widget_AniTrend_ManageSheet_CustomListChip),
-            ).apply {
-                id = View.generateViewId()
-                tag = index
-                text = label
-                isCheckable = true
-                isChecked = index in selected
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelMedium)
-            }
-            chipGroup.addView(chip)
-        }
-        chipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (checkedIds.isNotEmpty()) {
-                draft = draft.select(checkedIds.map { chipGroup.findViewById<Chip>(it).tag as Int })
-            } else {
-                draft = draft.copy(selectedIndices = emptyList())
-            }
-        }
-    }
-
-    private fun bindSingleSelectOptions(chipGroup: ChipGroup, radioGroup: android.widget.RadioGroup) {
-        chipGroup.visibility = View.GONE
-        radioGroup.visibility = View.VISIBLE
-        populateRadioButtons(radioGroup, draft.selectedIndices.firstOrNull() ?: -1)
-        radioGroup.setOnCheckedChangeListener { group, checkedId ->
-            if (checkedId != View.NO_ID) {
-                draft = draft.select(listOf(group.findViewById<MaterialRadioButton>(checkedId).tag as Int))
-            } else {
-                draft = draft.copy(selectedIndices = emptyList())
-            }
-        }
-    }
-
-    private fun bindActionButtons(view: View, chipGroup: ChipGroup, radioGroup: android.widget.RadioGroup) {
-        view.findViewById<MaterialButton>(R.id.sheet_filter_reset).setOnClickListener {
-            draft = draft.reset()
-            if (isMultiSelect) chipGroup.clearCheck() else radioGroup.clearCheck()
-        }
-        view.findViewById<MaterialButton>(R.id.sheet_filter_cancel).setOnClickListener { dismiss() }
-        view.findViewById<MaterialButton>(R.id.sheet_filter_apply).setOnClickListener {
-            val indices = if (draft.resetRequested) intArrayOf() else draft.selectedIndices.toIntArray()
-            sendResult(
-                MediaFilterSheetResult(
-                    requestId = requestId,
-                    action = draft.action(),
-                    selectedIndices = indices,
-                    selectedValues = ArrayList(indices.map(options::get)),
-                ),
-            )
-            dismiss()
-        }
-    }
-
-    private fun populateRadioButtons(group: android.widget.RadioGroup, selectedIndex: Int) {
-        options.forEachIndexed { index, label ->
-            group.addView(
-                MaterialRadioButton(requireContext()).apply {
-                    id = View.generateViewId()
-                    tag = index
-                    text = label
-                    isChecked = index == selectedIndex
-                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
-                },
-            )
-        }
+        sendResult(
+            MediaFilterSheetResult(
+                requestId = requestId,
+                action = draft.action(),
+                selectedIndices = indices,
+                selectedValues = ArrayList(indices.map(options::get)),
+            ),
+        )
+        dismiss()
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -208,6 +192,7 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
         private const val STATE_SELECTED_INDICES = "state_selected_indices"
         private const val STATE_RESET_REQUESTED = "state_reset_requested"
         private const val STATE_RESULT_SENT = "state_result_sent"
+        private const val STATE_COMPOSE_VIEW_ID = "state_filter_compose_view_id"
 
         /**
          * Creates a sheet while keeping the caller's existing option labels and selection indices.
@@ -234,5 +219,123 @@ class BottomSheetMediaFilter : BottomSheetDialogFragment() {
         }
 
         private const val DEFAULT_REQUEST_ID = ""
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@androidx.compose.runtime.Composable
+private fun FilterSheetContent(
+    titleResource: Int,
+    options: List<String>,
+    isMultiSelect: Boolean,
+    draft: MediaFilterSheetDraft,
+    onDraftChange: (MediaFilterSheetDraft) -> Unit,
+    onReset: () -> Unit,
+    onCancel: () -> Unit,
+    onApply: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(titleResource),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 480.dp)
+                    .nestedScroll(rememberNestedScrollInteropConnection()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(options, key = { index, _ -> index }) { index, label ->
+                    val selected = index in draft.selectedIndices
+                    if (isMultiSelect) {
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val indices = if (selected) {
+                                    draft.selectedIndices - index
+                                } else {
+                                    draft.selectedIndices + index
+                                }
+                                onDraftChange(draft.select(indices))
+                            },
+                            label = { Text(label) },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_done_all_grey_600_24dp),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = selected,
+                                    onClick = { onDraftChange(draft.select(listOf(index))) },
+                                    role = Role.RadioButton,
+                                )
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = null,
+                            )
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(start = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    onClick = onReset,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.Reset))
+                }
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.Cancel))
+                }
+                Button(
+                    onClick = onApply,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.Apply))
+                }
+            }
+        }
     }
 }

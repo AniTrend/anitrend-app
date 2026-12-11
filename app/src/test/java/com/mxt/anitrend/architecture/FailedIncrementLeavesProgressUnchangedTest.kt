@@ -27,8 +27,9 @@ class FailedIncrementLeavesProgressUnchangedTest {
             mediaId = 303,
             progress = 0,
             status = KeyUtil.PLANNING,
+            userId = 42L,
         )
-        val committedRecord = committedModel.toMediaListRecord(revision = 3L, ownerUserId = 42L, ownerUserName = "max")
+        val committedRecord = committedModel.toMediaListRecord(revision = 3L, ownerUserName = "max")
         val currentDate = aFuzzyDateRecord(2026, 7, 29)
 
         val command = buildIncrementMediaProgressCommand(committedRecord, currentDate)
