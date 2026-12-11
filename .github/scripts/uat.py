@@ -310,7 +310,9 @@ def acceptance_verdict(run, build, current_source, root):
             counts["blocked"] += 1
             continue
         epoch = journey.get("dataEpoch")
-        valid = bool(journey.get("observation")) and isinstance(epoch, int) and epoch > 0
+        observation = journey.get("observation")
+        observation_valid = isinstance(observation, str) and bool(observation.strip())
+        valid = isinstance(epoch, int) and epoch > 0
         kinds, fatal = set(), False
         for evidence in journey.get("evidence", []):
             try:
@@ -327,6 +329,9 @@ def acceptance_verdict(run, build, current_source, root):
         if fatal:
             failures.append(f"Application fatal marker in journey evidence: {name}")
             counts["failed"] += 1
+        elif not observation_valid:
+            blocked.append(f"Journey lacks a nonblank observation: {name}")
+            counts["blocked"] += 1
         elif not valid or not {"screenshot", "log"}.issubset(kinds):
             blocked.append(f"Journey lacks unique reviewed capture/log provenance for its data epoch: {name}")
             counts["blocked"] += 1
@@ -782,6 +787,8 @@ def operate(args):
         journey = next((item for item in run["journeys"] if item["id"] == args.journey), None)
         if journey is None:
             raise ValueError("Journey was not selected for this run")
+        if not isinstance(args.observation, str) or not args.observation.strip():
+            raise ValueError("A journey observation must contain non-whitespace text")
         if args.status in ("BLOCKED", "EXCLUDED") and not args.reason:
             raise ValueError("A blocked/excluded result needs its exact reason")
         if args.status == "EXCLUDED" and not any(item["journey"] == args.journey for item in run["plan"].get("approvedExclusions", [])):

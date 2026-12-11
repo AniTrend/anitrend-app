@@ -242,6 +242,34 @@ class AcceptanceGateTest(unittest.TestCase):
         self.assertEqual("FAIL", self.verdict()["status"])
         self.assertEqual(0, self.verdict()["journeys"]["passed"])
 
+    def test_fatal_log_still_fails_when_observation_is_blank(self):
+        self.run["journeys"][0]["observation"] = " \t\n"
+        (self.root / "app.log").write_text("FATAL EXCEPTION: main")
+        self.run["journeys"][0]["evidence"][1] = uat.evidence_record(self.root, self.root / "app.log", reviewed=True)
+        self.assertEqual("FAIL", self.verdict()["status"])
+
+    def test_blank_or_nontext_observations_cannot_pass(self):
+        for observation in ("", " \t\n", None, 0):
+            with self.subTest(observation=observation):
+                self.run["journeys"][0]["observation"] = observation
+                result = self.verdict()
+                self.assertEqual("BLOCKED", result["status"])
+                self.assertIn("nonblank observation", " ".join(result["reasons"]))
+
+    def test_record_rejects_blank_observation_without_appending_attempt(self):
+        self.run["journeys"][0]["status"] = "PENDING"
+        self.run["journeys"][0]["evidence"] = []
+        for status in ("PASS", "FAIL", "BLOCKED", "EXCLUDED"):
+            for observation in ("", " \t\n"):
+                with self.subTest(status=status, observation=observation):
+                    with self.assertRaisesRegex(ValueError, "observation"):
+                        self.run_operation(
+                            "record", journey="account", status=status, observation=observation,
+                            reason="Recorded reason", evidence=["screen.png", "app.log"], reviewed=True,
+                        )
+                    self.assertEqual("PENDING", self.run["journeys"][0]["status"])
+                    self.assertEqual([], self.run["journeys"][0]["attempts"])
+
     def test_failed_attempt_stays_failed_even_if_top_level_is_later_pass(self):
         self.run["journeys"][0]["attempts"] = [{"status": "FAIL", "observation": "Account draft disappeared"}]
         self.assertEqual("FAIL", self.verdict()["status"])
