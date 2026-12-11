@@ -30,6 +30,8 @@ After a draft guard's Keep or dialog cancellation, operate the restored editor o
 
 OMP, Gradle, the runner, Argent and the assigned existing emulator can run on a remote host such as Spark. Keep the checkout, build outputs and canonical `captures/uat/` run records on that host's persistent storage. Give one worker exclusive device ownership; do not create another emulator for a run.
 
+Device leases are scoped to each checkout, not shared across hosts. Select one host as the sole device driver before starting any run.
+
 Before testing, verify the remote non-default branch and commit, compare `source_fingerprint()` with the laptop, and compare the UAT plan, runner, project instructions and UAT agent separately. The source fingerprint does not cover those policy and plan files. Verify the installed APK and test APK hashes against the build record; do not reuse evidence from a different build. Keep credentials and ignored configuration private on the host, and pass toolchain settings per process rather than changing shell profiles.
 
 On ARM hosts using x86 Android build tools, verify the existing translation handler and `aapt2` before the build. Do not install or change host-level handlers automatically. If memory pressure recurs, stop the owned Gradle work and the assigned emulator as directed by its owner.
