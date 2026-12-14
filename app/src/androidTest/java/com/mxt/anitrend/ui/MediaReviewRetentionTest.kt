@@ -8,16 +8,17 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,12 +28,19 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.view.GravityCompat
 import androidx.core.view.children
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentManager
 import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.filters.LargeTest
@@ -56,6 +64,7 @@ import com.mxt.anitrend.model.entity.container.body.PageContainer
 import com.mxt.anitrend.navigation.extension.putScreenParam
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.MediaScreenParam
+import com.mxt.anitrend.navigation.model.ReviewScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.repository.BrowseRepository
 import com.mxt.anitrend.repository.MediaRepository
@@ -64,6 +73,7 @@ import com.mxt.anitrend.ui.navigation.MAIN_NAV_DRAWER_LIST_TAG
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.view.SINGLE_CHOICE_FILTER_CHIPS_TAG
 import com.mxt.anitrend.view.fragment.detail.MediaSection
+import com.mxt.anitrend.view.sheet.BottomReviewReader
 import com.mxt.anitrend.view.activity.index.MainActivity
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -135,15 +145,18 @@ class MediaReviewRetentionTest {
                 composeRule.waitForIdle()
                 val anchorBefore = reviewAnchorBounds()
                 composeRule.onAllNodesWithText(context.getString(R.string.text_read_more))[0].performClick()
-                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
-                val authorActions = composeRule.onAllNodesWithContentDescription(authorDescription)
-                composeRule.waitUntil("reader author is exposed in Compose semantics", WAIT_TIMEOUT_MILLIS) {
-                    authorActions.fetchSemanticsNodes().isNotEmpty()
+                composeRule.waitUntil("the reader is open", WAIT_TIMEOUT_MILLIS) {
+                    isReviewReaderShowing(scenario)
                 }
-                val readerAuthorIndex = authorActions.fetchSemanticsNodes().lastIndex
-                authorActions[readerAuthorIndex].assertIsDisplayed().performClick()
+                val (readerOwner, readerDecor) = readerWindow(scenario)
+                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
+                val authorActions = composeRule.onAllNodes(readerAuthorMatcher(authorDescription, readerDecor))
+                composeRule.waitUntil("reader author is exposed in Compose semantics", WAIT_TIMEOUT_MILLIS) {
+                    authorActions.fetchSemanticsNodes().size == 1
+                }
+                authorActions[0].assertIsDisplayed().performClick()
                 composeRule.waitUntil("reader-owned author action dismisses the reader into Profile", WAIT_TIMEOUT_MILLIS) {
-                    currentDestination(scenario) == R.id.profileFragment && !isReviewReaderShowing(scenario)
+                    currentDestination(scenario) == R.id.profileFragment && readerRemoved(scenario, readerOwner)
                 }
                 assertEquals(PROFILE_ID, currentProfileUserId(scenario))
 
@@ -161,6 +174,7 @@ class MediaReviewRetentionTest {
                 }
                 composeRule.waitForIdle()
                 assertEquals(MEDIA_ID, currentMediaId(scenario))
+                assertFalse(isReviewReaderShowing(scenario))
                 val reviewsLabel = context.getString(MediaSection.REVIEWS.titleRes)
                 val reviewsChip = hasText(reviewsLabel, ignoreCase = true) and
                     hasAnyAncestor(hasTestTag(SINGLE_CHOICE_FILTER_CHIPS_TAG))
@@ -186,6 +200,146 @@ class MediaReviewRetentionTest {
                     60,
                     fixture.store.state.value.queries.getValue(MEDIA_QUERY).orderedReviewIds.distinct().size,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun populatedMediaReaderSurvivesTwoActivityRecreationsAndReturnsToMedia() {
+        withReviewFixture(
+            pageForRequest = { page, _ ->
+                val firstId = ((page - 1) * REVIEWS_PER_PAGE + 1).toLong()
+                reviewPage(
+                    page = page,
+                    reviews = (firstId until firstId + REVIEWS_PER_PAGE).map(::review),
+                    hasNextPage = page < 3,
+                )
+            },
+        ) { fixture ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            ActivityScenario.launch<MainActivity>(mediaIntent(context)).use { scenario ->
+                composeRule.waitUntil("real Media destination is foreground", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.mediaFragment
+                }
+                scenario.onActivity { activity -> mediaAppBar(activity).setExpanded(false, false) }
+                composeRule.waitForIdle()
+                selectReviews(context)
+                awaitCommittedPage(fixture, page = 1)
+
+                composeRule.onNode(reviewScroller).performScrollToIndex(REVIEWS_PER_PAGE - 1)
+                composeRule.waitUntil("canonical review page two is committed before reading", WAIT_TIMEOUT_MILLIS) {
+                    fixture.requests.count { it.page == 2 } == 1 &&
+                        fixture.store.state.value.queries[MEDIA_QUERY]?.loadedPages?.contains(2) == true
+                }
+                composeRule.waitForIdle()
+                composeRule.onNode(reviewScroller).performScrollToIndex(ANCHOR_REVIEW_INDEX)
+                composeRule.waitForIdle()
+                composeRule.onAllNodesWithText(context.getString(R.string.text_read_more))[0].performClick()
+
+                val expectedIdentity = expectedReaderIdentity()
+                composeRule.waitUntil("the populated Media reader is open", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.mediaFragment && isReviewReaderShowing(scenario)
+                }
+                assertPopulatedReaderContent(context, scenario, expectedIdentity)
+
+                repeat(2) { recreation ->
+                    scenario.recreate()
+                    composeRule.waitUntil(
+                        "the populated Media reader is restored after recreation ${recreation + 1}",
+                        WAIT_TIMEOUT_MILLIS,
+                    ) {
+                        currentDestination(scenario) == R.id.mediaFragment &&
+                            isReviewReaderShowing(scenario) &&
+                            currentReviewIdentity(scenario) == expectedIdentity
+                    }
+                    composeRule.waitForIdle()
+                    assertPopulatedReaderContent(context, scenario, expectedIdentity)
+                }
+
+                val (readerOwner, readerDecor) = readerWindow(scenario)
+                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
+                val authorActions = composeRule.onAllNodes(readerAuthorMatcher(authorDescription, readerDecor))
+                composeRule.waitUntil("the restored Media reader author action is available", WAIT_TIMEOUT_MILLIS) {
+                    authorActions.fetchSemanticsNodes().size == 1
+                }
+                authorActions[0].assertIsDisplayed().performClick()
+                composeRule.waitUntil("the restored author opens Profile and dismisses the reader", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.profileFragment && readerRemoved(scenario, readerOwner)
+                }
+                assertEquals(PROFILE_ID, currentProfileUserId(scenario))
+
+                Espresso.pressBack()
+                composeRule.waitUntil("Back returns to the original Media host", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.mediaFragment
+                }
+                assertEquals(MEDIA_ID, currentMediaId(scenario))
+                assertFalse(isReviewReaderShowing(scenario))
+                composeRule.onNodeWithText(AUTHOR_NAME).assertIsDisplayed()
+                assertEquals(listOf(1, 2), fixture.requests.map { it.page })
+                assertEquals((1L..40L).toList(), fixture.store.state.value.queries.getValue(MEDIA_QUERY).orderedReviewIds)
+            }
+        }
+    }
+
+    @Test
+    fun populatedBrowseReaderSurvivesTwoActivityRecreationsAndReturnsToReviews() {
+        withReviewFixture(
+            pageForRequest = { page, _ ->
+                reviewPage(
+                    page = page,
+                    reviews = listOf(review(ANCHOR_REVIEW_ID)),
+                    hasNextPage = false,
+                )
+            },
+        ) { fixture ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
+                selectReviewBrowseDestination(scenario, context)
+                composeRule.waitUntil("real Reviews destination contains the fixture review", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.reviewFragment &&
+                        fixture.requests.any { it.page == 1 } &&
+                        composeRule.onAllNodesWithText(AUTHOR_NAME).fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onAllNodesWithText(context.getString(R.string.text_read_more))[0].performClick()
+
+                val expectedIdentity = expectedReaderIdentity()
+                composeRule.waitUntil("the populated Browse reader is open", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.reviewFragment && isReviewReaderShowing(scenario)
+                }
+                assertPopulatedReaderContent(context, scenario, expectedIdentity)
+
+                repeat(2) { recreation ->
+                    scenario.recreate()
+                    composeRule.waitUntil(
+                        "the populated Browse reader is restored after recreation ${recreation + 1}",
+                        WAIT_TIMEOUT_MILLIS,
+                    ) {
+                        currentDestination(scenario) == R.id.reviewFragment &&
+                            isReviewReaderShowing(scenario) &&
+                            currentReviewIdentity(scenario) == expectedIdentity
+                    }
+                    composeRule.waitForIdle()
+                    assertPopulatedReaderContent(context, scenario, expectedIdentity)
+                }
+
+                val (readerOwner, readerDecor) = readerWindow(scenario)
+                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
+                val authorActions = composeRule.onAllNodes(readerAuthorMatcher(authorDescription, readerDecor))
+                composeRule.waitUntil("the restored Browse reader author action is available", WAIT_TIMEOUT_MILLIS) {
+                    authorActions.fetchSemanticsNodes().size == 1
+                }
+                authorActions[0].assertIsDisplayed().performClick()
+                composeRule.waitUntil("the restored Browse author opens Profile and dismisses the reader", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.profileFragment && readerRemoved(scenario, readerOwner)
+                }
+                assertEquals(PROFILE_ID, currentProfileUserId(scenario))
+
+                Espresso.pressBack()
+                composeRule.waitUntil("Back returns to the original Reviews host", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.reviewFragment
+                }
+                assertFalse(isReviewReaderShowing(scenario))
+                composeRule.onNodeWithText(AUTHOR_NAME).assertIsDisplayed()
             }
         }
     }
@@ -457,6 +611,58 @@ class MediaReviewRetentionTest {
         composeRule.onNode(chip).performClick()
     }
 
+    private fun expectedReaderIdentity() = ReviewScreenParam(
+        reviewId = ANCHOR_REVIEW_ID,
+        mediaId = MEDIA_ID,
+        mediaType = KeyUtil.ANIME,
+        userId = PROFILE_ID,
+    )
+
+    private fun assertPopulatedReaderContent(
+        context: Context,
+        scenario: ActivityScenario<MainActivity>,
+        expectedIdentity: ReviewScreenParam,
+    ) {
+        assertTrue("reader identity is present in the active host", isReviewReaderShowing(scenario))
+        assertEquals(expectedIdentity, currentReviewIdentity(scenario))
+        val (_, readerDecor) = readerWindow(scenario)
+        val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
+        val authors = composeRule.onAllNodes(readerAuthorMatcher(authorDescription, readerDecor))
+        composeRule.waitUntil("the populated reader author is visible", WAIT_TIMEOUT_MILLIS) {
+            authors.fetchSemanticsNodes().size == 1
+        }
+        authors[0].assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.error_unresolved_type)).assertDoesNotExist()
+        Espresso.onView(withText("Full body for review ${expectedIdentity.reviewId}"))
+            .inRoot(isDialog())
+            .check(matches(isDisplayed()))
+    }
+
+    private fun selectReviewBrowseDestination(
+        scenario: ActivityScenario<MainActivity>,
+        context: Context,
+    ) {
+        scenario.onActivity { activity ->
+            activity.findViewById<DrawerLayout>(R.id.drawer_layout)
+                .openDrawer(GravityCompat.START, false)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.drawer_title_reviews))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitUntil("the production drawer selects Reviews", WAIT_TIMEOUT_MILLIS) {
+            currentDestination(scenario) == R.id.reviewFragment
+        }
+    }
+
+    private fun currentReviewIdentity(scenario: ActivityScenario<MainActivity>): ReviewScreenParam? {
+        var identity: ReviewScreenParam? = null
+        scenario.onActivity { activity ->
+            identity = BottomReviewReader.fromBundle(activeReviewReader(activity)?.arguments)
+        }
+        return identity
+    }
+
     private fun awaitCommittedPage(fixture: ReviewFixture, page: Int) {
         composeRule.waitUntil("review page $page is committed for Media", WAIT_TIMEOUT_MILLIS) {
             fixture.requests.any { it.page == page } &&
@@ -477,12 +683,37 @@ class MediaReviewRetentionTest {
         .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_MEDIA)
         .putScreenParam(MediaScreenParam(MEDIA_ID, KeyUtil.ANIME))
 
+    private fun readerWindow(scenario: ActivityScenario<MainActivity>): Pair<FragmentManager, View> {
+        lateinit var owner: FragmentManager
+        lateinit var decor: View
+        scenario.onActivity { activity ->
+            val reader = requireNotNull(activeReviewReader(activity))
+            owner = reader.parentFragmentManager
+            decor = requireNotNull(reader.dialog?.window).decorView
+        }
+        return owner to decor
+    }
+
+    private fun readerRemoved(scenario: ActivityScenario<MainActivity>, owner: FragmentManager): Boolean {
+        var removed = false
+        scenario.onActivity { removed = owner.findFragmentByTag(REVIEW_READER_TAG) == null }
+        return removed
+    }
+
+    private fun readerAuthorMatcher(description: String, decor: View): SemanticsMatcher = hasContentDescription(description) and SemanticsMatcher("in the review reader window") {
+        (it.root as? ViewRootForTest)?.view?.rootView === decor
+    }
+
+    private fun activeReviewReader(activity: MainActivity): DialogFragment? {
+        val navHost = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
+        val currentHost = navHost.childFragmentManager.primaryNavigationFragment
+        return currentHost?.childFragmentManager?.findFragmentByTag(REVIEW_READER_TAG) as? DialogFragment
+    }
+
     private fun isReviewReaderShowing(scenario: ActivityScenario<MainActivity>): Boolean {
         var isShowing = false
         scenario.onActivity { activity ->
-            val navHost = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
-            val reader = navHost.childFragmentManager.findFragmentByTag(REVIEW_READER_TAG) as? DialogFragment
-            isShowing = reader?.dialog?.isShowing == true
+            isShowing = activeReviewReader(activity)?.dialog?.isShowing == true
         }
         return isShowing
     }

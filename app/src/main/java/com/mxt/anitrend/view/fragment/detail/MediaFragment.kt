@@ -273,6 +273,16 @@ class MediaFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        childFragmentManager.setFragmentResultListener(
+            BottomReviewReader.AUTHOR_RESULT_KEY,
+            viewLifecycleOwner,
+        ) { _, result ->
+            if (result.containsKey(BottomReviewReader.AUTHOR_ID_KEY)) {
+                navigateToProfile(
+                    UserScreenParam(result.getLong(BottomReviewReader.AUTHOR_ID_KEY)),
+                )
+            }
+        }
         startSectionCollectors()
         observeMedia()
         selectSection(selectedSection)
@@ -659,15 +669,13 @@ class MediaFragment : Fragment() {
                 ?.content
                 ?.pageData
                 ?.any { it.id == review.id } == true
-        if (isCurrentReview) {
-            BottomReviewReader
-                .Builder()
-                .setReview(review)
-                .setOnUserClick(::navigateToProfile)
-                .setTitle(R.string.drawer_title_reviews)
-                .build()
-                .show(parentFragmentManager, "review_reader")
-        }
+        if (!isCurrentReview || childFragmentManager.findFragmentByTag(BottomReviewReader.TAG) != null) return
+        BottomReviewReader
+            .Builder()
+            .setReview(review)
+            .setTitle(R.string.drawer_title_reviews)
+            .build()
+            .show(childFragmentManager, BottomReviewReader.TAG)
     }
 
     private fun editFeed(item: FeedItemUiModel) {

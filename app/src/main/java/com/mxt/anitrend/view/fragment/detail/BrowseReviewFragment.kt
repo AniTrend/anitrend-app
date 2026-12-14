@@ -169,6 +169,16 @@ open class BrowseReviewFragment : FragmentBaseList<ReviewRecord, PageContainer<R
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        childFragmentManager.setFragmentResultListener(
+            BottomReviewReader.AUTHOR_RESULT_KEY,
+            viewLifecycleOwner,
+        ) { _, result ->
+            if (result.containsKey(BottomReviewReader.AUTHOR_ID_KEY)) {
+                navigateToProfile(
+                    UserScreenParam(result.getLong(BottomReviewReader.AUTHOR_ID_KEY)),
+                )
+            }
+        }
         attachComposeList()
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -266,16 +276,13 @@ open class BrowseReviewFragment : FragmentBaseList<ReviewRecord, PageContainer<R
 
     private fun handleReadMoreClick(review: ReviewRecord) {
         val position = reviewItems.value.indexOfFirst { it.id == review.id }
-        if (position >= 0) {
-            mBottomSheet =
-                BottomReviewReader
-                    .Builder()
-                    .setReview(review)
-                    .setOnUserClick(::navigateToProfile)
-                    .setTitle(R.string.drawer_title_reviews)
-                    .build()
-            showBottomSheet()
-        }
+        if (position < 0 || childFragmentManager.findFragmentByTag(BottomReviewReader.TAG) != null) return
+        BottomReviewReader
+            .Builder()
+            .setReview(review)
+            .setTitle(R.string.drawer_title_reviews)
+            .build()
+            .show(childFragmentManager, BottomReviewReader.TAG)
     }
 
     private fun loadNextPage() {

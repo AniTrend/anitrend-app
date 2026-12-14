@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.View
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
@@ -268,10 +271,22 @@ class SharedContentDismissalTest {
                 var closeFocused = false
                 repeat(20) {
                     if (!closeFocused) {
-                        instrumentation.uiAutomation
-                            .executeShellCommand("input keycombination KEYCODE_SHIFT_LEFT KEYCODE_TAB").use { descriptor ->
-                                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
-                            }
+                        val now = SystemClock.uptimeMillis()
+                        val shift = KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_ON
+                        fun event(action: Int, keyCode: Int, metaState: Int) = KeyEvent(
+                            now, now, action, keyCode, 0, metaState,
+                            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD,
+                        )
+                        var injected = true
+                        listOf(
+                            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0),
+                            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, shift),
+                            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, shift),
+                            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 0),
+                        ).forEach { keyEvent ->
+                            injected = instrumentation.uiAutomation.injectInputEvent(keyEvent, true) && injected
+                        }
+                        assertTrue("keyboard input must be delivered", injected)
                         compose.waitForIdle()
                         closeFocused = focusedControl(context.getString(R.string.Close))
                     }

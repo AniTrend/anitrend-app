@@ -22,6 +22,9 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.mxt.anitrend.R
+import com.mxt.anitrend.data.store.review.InMemoryReviewStore
+import com.mxt.anitrend.data.store.review.ReviewStore
+import com.mxt.anitrend.data.store.review.ReviewStoreChange
 import com.mxt.anitrend.domain.model.ReviewRecord
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.domain.model.UserSummaryRecord
@@ -41,6 +44,7 @@ import com.mxt.anitrend.view.sheet.BottomSheetUsers
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -128,36 +132,50 @@ class CollectionSheetTouchScrollTest {
 
     @Test
     fun selectingReviewAuthorRevealsTheDestinationInsteadOfLeavingTheReaderAboveIt() {
-        ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
-            val review = ReviewRecord(
-                id = 51L,
-                summary = "A review",
-                mediaType = "ANIME",
-                body = "Review body",
-                rating = 1,
-                ratingAmount = 1,
-                userRating = null,
-                score = 80,
-                isPrivate = false,
-                createdAt = 1_600_000_000L,
-                user = UserSummaryRecord(id = 7L, name = "Ada", avatar = null, siteUrl = null),
-                media = null,
-                revision = 1L,
-            )
-            var selectedUserId: Long? = null
-            val sheet = BottomReviewReader.Builder()
-                .setReview(review)
-                .setOnUserClick { selectedUserId = it.userId }
-                .build() as BottomReviewReader
-            lateinit var profileDescription: String
-            scenario.onActivity {
-                profileDescription = it.getString(R.string.description_review_open_profile, "Ada")
-                sheet.showNow(it.supportFragmentManager, "review-author")
+        val koin = GlobalContext.get()
+        val originalStore = koin.get<ReviewStore>()
+        val store: ReviewStore = InMemoryReviewStore()
+        val review = ReviewRecord(
+            id = 51L,
+            summary = "A review",
+            mediaType = "ANIME",
+            body = "Review body",
+            rating = 1,
+            ratingAmount = 1,
+            userRating = null,
+            score = 80,
+            isPrivate = false,
+            createdAt = 1_600_000_000L,
+            user = UserSummaryRecord(id = 7L, name = "Ada", avatar = null, siteUrl = null),
+            media = null,
+            revision = 1L,
+        )
+        runBlocking { store.apply(ReviewStoreChange.ReviewSaved(review, revision = 1L, isCreate = false)) }
+        koin.declare(store)
+        try {
+            ActivityScenario.launch(ProgressLayoutTestActivity::class.java).use { scenario ->
+                var selectedUserId: Long? = null
+                val sheet = BottomReviewReader.Builder()
+                    .setReview(review)
+                    .build() as BottomReviewReader
+                lateinit var profileDescription: String
+                scenario.onActivity { activity ->
+                    profileDescription = activity.getString(R.string.description_review_open_profile, "Ada")
+                    activity.supportFragmentManager.setFragmentResultListener(
+                        BottomReviewReader.AUTHOR_RESULT_KEY,
+                        activity,
+                    ) { _, result ->
+                        selectedUserId = result.getLong(BottomReviewReader.AUTHOR_ID_KEY)
+                    }
+                    sheet.showNow(activity.supportFragmentManager, "review-author")
+                }
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription(profileDescription).performClick()
+                compose.waitUntil(timeoutMillis = 3_000L) { sheet.dialog?.isShowing != true }
+                assertEquals(7L, selectedUserId)
             }
-            compose.waitForIdle()
-            compose.onNodeWithContentDescription(profileDescription).performClick()
-            compose.waitUntil(timeoutMillis = 3_000L) { sheet.dialog?.isShowing != true }
-            assertEquals(7L, selectedUserId)
+        } finally {
+            koin.declare(originalStore)
         }
     }
 

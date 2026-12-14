@@ -4,20 +4,26 @@ package com.mxt.anitrend.ui
 
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.NavHostFragment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import com.mxt.anitrend.R
@@ -96,18 +102,36 @@ class MediaReviewSectionRegressionTest {
                 composeRule.waitUntil("Read More opens the actual reader for type-less Media", WAIT_TIMEOUT_MILLIS) {
                     isReviewReaderShowing(scenario)
                 }
-                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
-                val authorActions = composeRule.onAllNodesWithContentDescription(authorDescription)
-                composeRule.waitUntil("the actual reader exposes its author action", WAIT_TIMEOUT_MILLIS) {
-                    authorActions.fetchSemanticsNodes().isNotEmpty()
+                lateinit var readerOwner: FragmentManager
+                lateinit var readerDecor: View
+                scenario.onActivity { activity ->
+                    val navHost = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
+                    val host = requireNotNull(navHost.childFragmentManager.primaryNavigationFragment)
+                    val reader = requireNotNull(host.childFragmentManager.findFragmentByTag(REVIEW_READER_TAG) as? DialogFragment)
+                    readerOwner = reader.parentFragmentManager
+                    readerDecor = requireNotNull(reader.dialog?.window).decorView
                 }
-                val readerAuthorIndex = authorActions.fetchSemanticsNodes().lastIndex
-                authorActions[readerAuthorIndex].assertIsDisplayed().performClick()
+                val authorDescription = context.getString(R.string.description_review_open_profile, AUTHOR_NAME)
+                val readerAuthor = hasContentDescription(authorDescription) and SemanticsMatcher("in the review reader window") {
+                    (it.root as? ViewRootForTest)?.view?.rootView === readerDecor
+                }
+                val authorActions = composeRule.onAllNodes(readerAuthor)
+                composeRule.waitUntil("the actual reader exposes its author action", WAIT_TIMEOUT_MILLIS) {
+                    authorActions.fetchSemanticsNodes().size == 1
+                }
+                authorActions[0].assertIsDisplayed().performClick()
                 composeRule.waitUntil("the reader author reaches the actual Profile destination", WAIT_TIMEOUT_MILLIS) {
-                    currentDestination(scenario) == R.id.profileFragment && !isReviewReaderShowing(scenario)
+                    var readerRemoved = false
+                    scenario.onActivity { readerRemoved = readerOwner.findFragmentByTag(REVIEW_READER_TAG) == null }
+                    currentDestination(scenario) == R.id.profileFragment && readerRemoved
                 }
 
                 assertEquals(PROFILE_ID, currentProfileUserId(scenario))
+                Espresso.pressBack()
+                composeRule.waitUntil("Back returns to the original Media destination", WAIT_TIMEOUT_MILLIS) {
+                    currentDestination(scenario) == R.id.mediaFragment
+                }
+                org.junit.Assert.assertFalse(isReviewReaderShowing(scenario))
             }
         }
     }
@@ -247,7 +271,9 @@ class MediaReviewSectionRegressionTest {
         var isShowing = false
         scenario.onActivity { activity ->
             val navHost = activity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
-            val reader = navHost.childFragmentManager.findFragmentByTag(REVIEW_READER_TAG) as? androidx.fragment.app.DialogFragment
+            val currentHost = navHost.childFragmentManager.primaryNavigationFragment
+            val reader = currentHost?.childFragmentManager?.findFragmentByTag(REVIEW_READER_TAG)
+                as? androidx.fragment.app.DialogFragment
             isShowing = reader?.dialog?.isShowing == true
         }
         return isShowing

@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,14 +34,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
 import com.mxt.anitrend.base.custom.sheet.BottomSheetBase
+import com.mxt.anitrend.data.store.review.ReviewStore
 import com.mxt.anitrend.domain.model.ReviewRecord
 import com.mxt.anitrend.extension.parcelable
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.extension.screenParamKey
 import com.mxt.anitrend.navigation.model.ReviewScreenParam
-import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.ui.designsystem.AniTrendLayout
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.dialog.ComposeSheetScaffold
@@ -47,30 +53,33 @@ import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.ui.markdown.MarkdownText
 import com.mxt.anitrend.ui.media.RatingStars
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.date.DateUtil
 import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import io.noties.markwon.Markwon
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
 /**
  * Created by max on 2017/11/05.
  * Review reader bottom sheet
  *
- * Renders the immutable [ReviewRecord] supplied by the hosting screen. Navigation is
+ * Renders the canonical [ReviewRecord] observed from [ReviewStore]. Navigation is
  * identity-only: the bundle carries [ReviewScreenParam] (review, media, and user ids)
- * instead of a complete review entity, and rendering happens from the canonical record
- * already held by the screen that opened the sheet.
+ * rather than a complete review entity.
  */
 class BottomReviewReader : BottomSheetBase<ReviewRecord>() {
-    private var model: ReviewRecord? = null
+    private var model by mutableStateOf<ReviewRecord?>(null)
     private var reviewParam: ReviewScreenParam? = null
     private var composeView: ComposeView? = null
-    private var onUserClick: ((UserScreenParam) -> Unit)? = null
+    private var authorResultSent = false
 
-    private val settings by inject<Settings>()
+    private val reviewStore by inject<ReviewStore>()
 
     companion object {
+        const val AUTHOR_RESULT_KEY = "review_reader_author"
+        const val AUTHOR_ID_KEY = "review_reader_author_id"
+        const val TAG = "review_reader"
+
         /** Creates a review reader sheet with the supplied arguments. */
         @JvmStatic
         fun newInstance(bundle: Bundle): BottomReviewReader = BottomReviewReader().apply {
@@ -99,30 +108,28 @@ class BottomReviewReader : BottomSheetBase<ReviewRecord>() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reviewParam = fromBundle(arguments)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val reviewId = reviewParam?.reviewId ?: return@repeatOnLifecycle
+                reviewStore.observeReview(reviewId).collect { model = it }
+            }
+        }
     }
-
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState)
         val sheet = ComposeView(requireContext())
         composeView = sheet
-        val review = model
         val markwon = createRouteMarkwon(requireActivity())
         sheet.setContent {
             AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
                 ReviewReaderSheet(
                     title = mTitle.takeIf { it != 0 }?.let { getString(it) },
-                    review = review,
+                    review = model,
                     markwon = markwon,
                     onClose = {
                         if (bottomSheetBehavior == null || !closeDialog()) dismiss()
                     },
-                    onUserClick = {
-                        val userId = review?.user?.id ?: reviewParam?.userId
-                        if (userId != null) {
-                            this@BottomReviewReader.onUserClick?.invoke(UserScreenParam(userId))
-                            dismiss()
-                        }
-                    },
+                    onUserClick = ::openAuthor,
                 )
             }
         }
@@ -131,32 +138,30 @@ class BottomReviewReader : BottomSheetBase<ReviewRecord>() {
         return dialog
     }
 
+    private fun openAuthor() {
+        val userId = model?.user?.id ?: reviewParam?.userId ?: return
+        if (authorResultSent) return
+        authorResultSent = true
+        parentFragmentManager.setFragmentResult(
+            AUTHOR_RESULT_KEY,
+            Bundle().apply { putLong(AUTHOR_ID_KEY, userId) },
+        )
+        dismiss()
+    }
+
     override fun onDestroyView() {
+        model = null
         composeView?.disposeComposition()
         composeView = null
         super.onDestroyView()
-        onUserClick = null
     }
 
     /** Builds a review reader sheet from an immutable review record. */
     class Builder : BottomSheetBuilder() {
-        private var review: ReviewRecord? = null
-        private var onUserClick: ((UserScreenParam) -> Unit)? = null
+        override fun build(): BottomSheetBase<*> = newInstance(bundle)
 
-        override fun build(): BottomSheetBase<*> = newInstance(bundle).also { instance ->
-            instance.model = this@Builder.review
-            instance.onUserClick = onUserClick
-        }
-
-        /** Sets the callback invoked when the review author is selected. */
-        fun setOnUserClick(listener: (UserScreenParam) -> Unit): Builder {
-            onUserClick = listener
-            return this
-        }
-
-        /** Sets the review rendered by the sheet and its identity-only arguments. */
+        /** Sets the review used to resolve the canonical reader content and identity arguments. */
         fun setReview(review: ReviewRecord): Builder {
-            this.review = review
             val param = review.toReviewScreenParam()
             // Stable-key write at the production entry point; the legacy arg_model
             // channel is retained for pre-migration readers.

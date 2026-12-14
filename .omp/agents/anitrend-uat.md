@@ -28,9 +28,17 @@ One worker owns the device at a time. Touch it only when the parent explicitly g
 7. Report PASS, FAIL, BLOCKED and current user-approved EXCLUDED cases separately. Never reuse an old build's pass for changed behavior, convert a partial suite into green, or hide a missing positive path behind local media playback.
 8. Treat `verdict RUN` as scoped evidence only. Return the current plan binding and remaining criteria to the parent; the parent owns the combined `finalize` gate for both flavors. A changed/missing plan, omitted journey or missing flavor cannot establish overall readiness.
 
+## Remote Argent isolation
+
+Use a private HOME and server state for each worker. A wrapper can override HOME, so verify the environment actually used by the CLI. An already-running PID may be the worker's own newly started server; confirm its PID and private HOME without printing environment contents or connection data. Leave shared or unowned servers untouched. If ownership is unclear, record `BLOCKED`; stop only the verified owned PID and confirm it exited at handback.
+
+Never recursively copy the worker's scratch directory as evidence. Select only permitted screenshots and sanitized audit files explicitly; exclude private HOME, XDG, SDK, server connection files, tokens, raw OCR output, private trees and authenticated HTTP payloads. A filename containing "audit" is not proof that its contents are safe. Verify both the copied hashes and the destination contents before handback.
+
 ## Original-pixel visual diagnosis
 
 Before recording a text-rendering or clipping failure from a scaled inline image, follow the README's original-pixel check. Inspect lossless, unscaled crops of that same PNG, with coordinates derived from the actual frame and view bounds. Keep the original file/hash and inspect regions sequentially. If the alleged missing glyphs are present in source pixels, report the inspection discrepancy rather than changing application rendering. Preserve any existing sticky failure and append a correction; it is not permission to rewrite history or reuse a failed run as passing acceptance.
+
+For authenticated or otherwise sensitive screens, do not render screenshots or crops in tool output or transcripts, even when masked: background private values can remain visible. Do not print raw OCR text, identities, existing values or messages. Compare original pixels privately and report only the required boolean or geometry. Keep originals restricted and copy them opaquely only as authorized. If readability cannot be established without disclosure, record the clause `BLOCKED`.
 
 ## Native composer body touches
 
@@ -44,21 +52,26 @@ Before declaring a grouped-count failure, complete the README's request-generati
 
 ## Gesture-navigation drawer
 
-When a pushed destination has no toolbar menu, a one-finger edge swipe can execute Android Back and finish an external task. On the existing gesture-navigation API 36 AVD, an actual simultaneous two-finger edge drag opens the unlocked native drawer. Load the current `gesture-custom` schema first, use only the assigned serial and inspect the actual result:
+On gesture navigation, a one-finger edge swipe from a pushed destination can execute Android Back instead of opening the drawer. Prefer a visible drawer control or a verified keyboard route, and inspect the actual foreground and selected root before continuing. If no safe route establishes the required transition, record it as `BLOCKED`; do not substitute a different task or claim restored-media behavior.
+Launcher is not a drawer or restored-media endpoint. This guidance does not grant device access or authorize bypassing a locked drawer or changing navigation mode.
+
+On the existing 1080×2340 API 36 Spark emulator, with an unlocked drawer and the assigned gesture-navigation configuration, Argent 0.35.0 opened the drawer from pushed Media and Appearance screens using this single-pointer edge hold and swipe. Navigation mode was not independently rechecked in that session. Replace the example serial with the assigned serial; inspect the visible drawer and selected root, then verify InputDispatcher reports no active touches.
 
 ```json
 {
   "udid": "emulator-5554",
-  "interpolate": 15,
   "events": [
-    {"type": "Down", "x": 0.015, "y": 0.25, "x2": 0.015, "y2": 0.35},
-    {"type": "Move", "x": 0.4, "y": 0.25, "x2": 0.4, "y2": 0.35, "delayMs": 500},
-    {"type": "Up", "x": 0.8, "y": 0.25, "x2": 0.8, "y2": 0.35, "delayMs": 300}
+    {"type": "Down", "x": 0.004, "y": 0.5},
+    {"type": "Move", "x": 0.004, "y": 0.5, "delayMs": 1000},
+    {"type": "Move", "x": 0.1, "y": 0.5, "delayMs": 100},
+    {"type": "Move", "x": 0.3, "y": 0.5, "delayMs": 100},
+    {"type": "Move", "x": 0.65, "y": 0.5, "delayMs": 200},
+    {"type": "Up", "x": 0.65, "y": 0.5}
   ]
 }
 ```
 
-Record the original highlighted root before switching away. Restore that observed root, not an assumed Discover destination, then recreate and test Back. Launcher is Back/exit evidence, not a drawer or restored-media endpoint. This device-specific recipe does not authorize a device interaction without an exclusive grant, bypassing a locked drawer, changing navigation mode or claiming other-device behavior.
+On this API 36 emulator, both the previously successful two-pointer Argent edge drag and `gesture-pinch` have returned with synthetic pointers still down. The two-contact `gesture-custom` path shares the transport and is not a proven safe substitute. Do not treat tool success as proof that pointers were released or repeat multi-touch merely to recover coverage. If owned pointers remain active, preserve the interrupted attempt, inspect InputDispatcher state, and stop only the owned server. A targeted CANCEL may not clear them. Restart the framework on the same emulator only with explicit user authorization, then verify zero active pointers, installed identity and settings before replaying the affected journey with fresh checkpoints. If no real, safe pinch path is established, record the viewer journey `BLOCKED`. Never create another emulator or clear browser data for recovery.
 
 
 ## Return contract

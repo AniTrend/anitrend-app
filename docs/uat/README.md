@@ -36,6 +36,10 @@ Before testing, verify the remote non-default branch and commit, compare `source
 
 On ARM hosts using x86 Android build tools, verify the existing translation handler and `aapt2` before the build. Do not install or change host-level handlers automatically. If memory pressure recurs, stop the owned Gradle work and the assigned emulator as directed by its owner.
 
+For remote Argent sessions, follow the project agent's private-server ownership checks. A wrapper may override HOME; never stop or reuse a shared server merely because it is discoverable.
+
+Copy only explicitly selected screenshots and sanitized audits, not a worker's scratch directory. Exclude private HOME, XDG, SDK, server connection files, tokens, raw OCR output, private trees and authenticated HTTP payloads; verify the destination contains no such material.
+
 After a run completes, copy its evidence into a new private, gitignored directory on the laptop without overwriting existing files. Check the transfer result and verify reviewed screenshot hashes against the recorded manifests. A copied run retains its original absolute paths and provenance: run `verdict` and `finalize` against the canonical remote records, not a relabeled copy.
 
 ## Prepare and isolate
@@ -65,7 +69,9 @@ For cold external-entry or OAuth acceptance, verify the actual app-only task sta
 
 For a controlled cold OAuth error, open the original native Login from onboarding again after cancellation checks, then go HOME. Require the original Welcome/Login records to be `STOPPED` before the package-scoped process-death step, and verify both old-PID absence and the retained caller task before delivering the callback. Do not substitute force-stop after establishing that pending caller chain: destroying the caller can make standalone Login finish to HOME normally, which is not evidence about pending-media restoration. The first callback Cancel can reveal the original Login; inspect it before a second Cancel returns to onboarding.
 
-Derive a cold entry's original saved root from the actual highlighted drawer row before testing restoration. A different root's grid is not restored-media proof. On gesture navigation, use the project agent's verified two-pointer drawer recipe when a one-finger edge gesture would invoke Android Back.
+Derive a cold entry's original saved root from the actual highlighted drawer row before testing restoration. A different root's grid is not restored-media proof. On gesture navigation, an ordinary one-finger edge swipe can invoke Android Back; prefer a visible drawer control or verified keyboard route. The project agent documents a device-specific single-pointer edge hold and swipe observed to open an unlocked drawer, with pointer-release verification. The previously used two-pointer Argent recipe has repeatedly left synthetic pointers down on the existing API 36 emulator. Follow the recovery guidance only with the required authorization, and record the journey `BLOCKED` if no safe route proves the transition.
+
+On the existing API 36 Spark emulator, Argent 0.35.0 `gesture-pinch` also returned success while two synthetic pointers remained down. Its two-contact `gesture-custom` path shares the same transport and is not a proven safe substitute. Do not repeat either gesture merely to recover coverage; verify InputDispatcher after any multi-touch attempt, preserve the interrupted evidence, and mark the affected journey `BLOCKED` if no real, safe pinch path is established. The native release failure's cause remains unknown.
 
 Dispatch a fresh `anitrend-uat` task when moving from a no-device preflight to live execution. An absolute assignment-level no-device restriction cannot be removed by a later steering message. A worker interruption is not user authorization to waive journeys: keep unexecuted paths `BLOCKED`, preserve the evidence and continue the remaining scope with an explicit device-ownership grant.
 
