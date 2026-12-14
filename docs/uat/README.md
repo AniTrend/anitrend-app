@@ -38,6 +38,8 @@ On ARM hosts using x86 Android build tools, verify the existing translation hand
 
 For remote Argent sessions, follow the project agent's private-server ownership checks. A wrapper may override HOME; never stop or reuse a shared server merely because it is discoverable.
 
+Before starting a private server or forward, capture the ADB server identity and existing forward list privately. Compare the same server's forward list before and after cleanup; do not assume a forward is owned from timing alone. Remove only verified owned forwards. If an unknown forward disappears or server identity cannot be established, report the uncertainty and do not recreate it. Transfer only sanitized counts or ownership findings, not connection details.
+
 Copy only explicitly selected screenshots and sanitized audits, not a worker's scratch directory. Exclude private HOME, XDG, SDK, server connection files, tokens, raw OCR output, private trees and authenticated HTTP payloads; verify the destination contains no such material.
 
 After a run completes, copy its evidence into a new private, gitignored directory on the laptop without overwriting existing files. Check the transfer result and verify reviewed screenshot hashes against the recorded manifests. A copied run retains its original absolute paths and provenance: run `verdict` and `finalize` against the canonical remote records, not a relabeled copy.

@@ -32,6 +32,8 @@ One worker owns the device at a time. Touch it only when the parent explicitly g
 
 Use a private HOME and server state for each worker. A wrapper can override HOME, so verify the environment actually used by the CLI. An already-running PID may be the worker's own newly started server; confirm its PID and private HOME without printing environment contents or connection data. Leave shared or unowned servers untouched. If ownership is unclear, record `BLOCKED`; stop only the verified owned PID and confirm it exited at handback.
 
+Before starting a private server or forward, capture the ADB server identity and existing forward list privately. Compare the same server's list before and after cleanup; do not infer ownership from timing alone. Remove only verified owned forwards. If an unknown forward disappears or server identity is uncertain, report it and do not recreate it. Never print or transfer connection details.
+
 Never recursively copy the worker's scratch directory as evidence. Select only permitted screenshots and sanitized audit files explicitly; exclude private HOME, XDG, SDK, server connection files, tokens, raw OCR output, private trees and authenticated HTTP payloads. A filename containing "audit" is not proof that its contents are safe. Verify both the copied hashes and the destination contents before handback.
 
 ## Original-pixel visual diagnosis
