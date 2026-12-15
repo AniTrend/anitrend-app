@@ -139,6 +139,10 @@ python3 .github/scripts/uat.py capture captures/uat/current-acceptance/app/run.j
 python3 .github/scripts/uat.py log captures/uat/current-acceptance/app/run.json account-draft
 ```
 
+New `capture` checkpoints stream the selected device's real `adb exec-out screencap -p` PNG into the run directory. The runner validates the PNG before publishing it, preserves existing evidence names and records the capture backend and its startup SHA-256. It refuses to publish if its file changes after startup or during capture. Earlier checkpoints retain their original provenance. A screenshot still needs actual visual review and an owned process log before it can support a PASS.
+
+On an ARM host without an x86 binfmt handler, an existing build-bound run can use native Python and a verified compatible native ADB server for `capture`, `log`, `record`, `verdict` and `finalize`. This does not make the x86 Android build tools available. Do not alter the host's binfmt configuration or run a data-clearing command merely to recover evidence capture.
+
 Current log checkpoints bind the application PID, own UID, kernel process-start ticks and a device-clock lower bound. The producer filters recycled-PID history before checking fatal markers and retains genuine owned postmortem failures. Unverifiable ownership produces a retained `diagnostic-log`, not passing application evidence. Never clear logcat or delete the earlier contaminated output to manufacture a clean result.
 
 Credential sanitization is not account-data redaction: HTTP checkpoints may still contain authenticated responses. Preserve the original files and hashes, but keep response payloads out of transcript output. Inspect narrow process, lifecycle and error markers. Perform required identity/membership comparisons privately and report only the necessary verdict and aggregate counts; retain detailed audits in the ignored evidence directory with restricted permissions.

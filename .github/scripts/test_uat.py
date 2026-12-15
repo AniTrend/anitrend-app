@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import struct
 from contextlib import nullcontext
 import tempfile
@@ -481,16 +482,15 @@ class LegacyRunDiagnosticsTest(unittest.TestCase):
                 "checkpoints": [],
             })
 
-            def capture_png(command, timeout=120):
-                target = next(Path(argument.removeprefix("--output=")) for argument in command if argument.startswith("--output="))
-                target.write_bytes(png_bytes())
-                return ""
+            def capture_png(command, **options):
+                options["stdout"].write(png_bytes())
+                return SimpleNamespace(returncode=0, stderr=b"")
 
             with (
                 patch.object(uat, "CAPTURES", captures),
                 patch.object(uat, "source_fingerprint", return_value="current"),
                 patch.object(uat, "verify_installed_identity"),
-                patch.object(uat, "require_command", side_effect=capture_png),
+                patch.object(uat.subprocess, "run", side_effect=capture_png),
                 patch.object(uat, "execute", return_value=(1, "")),
                 patch("builtins.print"),
             ):
@@ -508,6 +508,213 @@ class LegacyRunDiagnosticsTest(unittest.TestCase):
             recorded = json.loads(run_path.read_text())
             self.assertNotIn("planSource", recorded)
             self.assertEqual("FAIL", recorded["journeys"][0]["attempts"][0]["status"])
+
+
+class CaptureTransactionTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.base = Path(self.directory.name)
+        self.captures = self.base / "captures"
+        self.root = self.captures / "uat" / "run"
+        self.root.mkdir(parents=True)
+        self.bin = self.base / "bin"
+        self.bin.mkdir()
+        self.adb = self.bin / "adb"
+        self.build_path = self.root / "build.json"
+        self.run_path = self.root / "run.json"
+        plan = {"packageName": "com.mxt.anitrend", "requireFullInstrumentation": True}
+        plan_path = self.root / "plan.json"
+        uat.save_json(plan_path, plan)
+        build = {"sourceFingerprint": "current", "checks": {"status": "PASS"}, "flavors": {"app": {"apkSha256": "app-sha"}}}
+        uat.save_json(self.build_path, build)
+        instrument_log = self.root / "instrumentation.log"
+        instrument_output = instrumentation_output([0])
+        instrument_log.write_text(instrument_output)
+        instrument = {
+            "scope": "full", "path": instrument_log.name, "sha256": uat.digest(instrument_log),
+            **uat.parse_instrumentation(instrument_output, 0, set()),
+        }
+        log = self.root / "screen.log"
+        log.write_text("Observed application log\n")
+        checkpoint = {**uat.evidence_record(self.root, log), "producer": "log", "dataEpoch": 1}
+        uat.save_json(self.run_path, {
+            "sourceFingerprint": "current",
+            "buildRecord": str(self.build_path),
+            "serial": "fake-device",
+            "flavor": "app",
+            "artifact": {"sha256": "app-sha"},
+            "plan": plan,
+            "planSource": {"path": str(plan_path.resolve()), "sha256": uat.digest(plan_path)},
+            "selectedJourneys": ["journey"],
+            "journeys": [{"id": "journey", "status": "PENDING", "attempts": [], "evidence": []}],
+            "dataEpoch": 1,
+            "checkpoints": [checkpoint],
+            "instrumentation": [instrument],
+        })
+        self.run_path.chmod(0o600)
+        self.original = self.run_path.read_bytes()
+
+    def fake_adb(self, body):
+        self.adb.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "if sys.argv[1:] != ['-s', 'fake-device', 'exec-out', 'screencap', '-p']:\n"
+            "    sys.exit(9)\n"
+            + body + "\n"
+        )
+        self.adb.chmod(0o700)
+
+    def capture(self, name="screen", verify=None):
+        with (
+            patch.object(uat, "CAPTURES", self.captures),
+            patch.object(uat, "source_fingerprint", return_value="current"),
+            patch.object(uat, "verify_installed_identity", side_effect=verify),
+            patch.object(uat, "live_process_id", return_value=None),
+            patch.dict(os.environ, {"PATH": str(self.bin) + os.pathsep + os.environ["PATH"]}),
+            patch("builtins.print"),
+        ):
+            return uat.operate(SimpleNamespace(command="capture", run=str(self.run_path), name=name))
+
+    def assert_failed_capture_preserved_run(self):
+        self.assertEqual(self.original, self.run_path.read_bytes())
+        self.assertFalse((self.root / "screen.png").exists())
+        self.assertFalse(list(self.root.glob(".uat-capture-*")))
+        self.assertFalse(list(self.root.glob(".uat-run-*")))
+
+    def test_binary_capture_is_registered_and_accepted_as_reviewed_evidence(self):
+        image = png_bytes()
+        self.fake_adb(f"sys.stdout.buffer.write({image!r})")
+        self.assertEqual(0, self.capture())
+        self.assertEqual(image, (self.root / "screen.png").read_bytes())
+        run = uat.load_json(self.run_path)
+        screenshot = next(item for item in run["checkpoints"] if item["path"] == "screen.png")
+        self.assertEqual(("capture", "adb-exec-out-screencap", 1, 1, 1), (
+            screenshot["producer"], screenshot["captureBackend"], screenshot["dataEpoch"],
+            screenshot["width"], screenshot["height"],
+        ))
+        self.assertEqual(uat.digest(Path(uat.__file__)), screenshot["runnerSha256"])
+        self.assertEqual(0o600, self.run_path.stat().st_mode & 0o777)
+        with (
+            patch.object(uat, "CAPTURES", self.captures),
+            patch.object(uat, "source_fingerprint", return_value="current"),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(0, uat.operate(SimpleNamespace(
+                command="record", run=str(self.run_path), journey="journey", status="PASS",
+                observation="The screenshot and log were reviewed.", reason=None,
+                evidence=["screen.png", "screen.log"], reviewed=True,
+            )))
+        run = uat.load_json(self.run_path)
+        self.assertEqual("PASS", run["journeys"][0]["status"])
+        self.assertEqual("PASS", uat.acceptance_verdict(run, uat.load_json(self.build_path), "current", self.root)["status"])
+
+    def test_failed_or_incomplete_adb_output_leaves_no_checkpoint_or_partial_file(self):
+        for body in (
+            "sys.stdout.buffer.write(b'partial'); sys.stderr.write('Authorization: Bearer test-secret'); sys.exit(7)",
+            "sys.stdout.buffer.write(b'not a complete PNG')",
+        ):
+            with self.subTest(body=body):
+                self.fake_adb(body)
+                with self.assertRaises((RuntimeError, ValueError)) as raised:
+                    self.capture()
+                self.assertNotIn("test-secret", str(raised.exception))
+                self.assert_failed_capture_preserved_run()
+
+    def test_timed_out_capture_leaves_no_checkpoint_or_partial_file(self):
+        def timeout(command, **options):
+            options["stdout"].write(b"partial")
+            raise uat.subprocess.TimeoutExpired(command, 120)
+
+        with patch.object(uat.subprocess, "run", side_effect=timeout):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                self.capture()
+        self.assert_failed_capture_preserved_run()
+
+    def test_historical_checkpoint_name_cannot_be_reused_after_file_loss(self):
+        self.fake_adb(f"sys.stdout.buffer.write({png_bytes()!r})")
+        self.capture()
+        previous = self.run_path.read_bytes()
+        (self.root / "screen.png").unlink()
+        with self.assertRaisesRegex(ValueError, "append-only"):
+            self.capture()
+        self.assertEqual(previous, self.run_path.read_bytes())
+        self.assertFalse((self.root / "screen.png").exists())
+
+    def test_dangling_symlink_collision_preserves_existing_link_and_run(self):
+        self.fake_adb(f"sys.stdout.buffer.write({png_bytes()!r})")
+        target = self.root / "screen.png"
+        target.symlink_to("missing.png")
+        with self.assertRaisesRegex(ValueError, "append-only"):
+            self.capture()
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(Path("missing.png"), target.readlink())
+        self.assertEqual(self.original, self.run_path.read_bytes())
+
+    def test_manifest_write_failure_preserves_prior_run_and_removes_new_capture(self):
+        self.fake_adb(f"sys.stdout.buffer.write({png_bytes()!r})")
+
+        def fail_manifest(path, value):
+            Path(path).write_text("{")
+            raise OSError("simulated manifest failure")
+
+        with patch.object(uat, "save_json", side_effect=fail_manifest):
+            with self.assertRaisesRegex(OSError, "manifest failure"):
+                self.capture()
+        self.assert_failed_capture_preserved_run()
+
+    def test_concurrent_destination_creation_preserves_existing_bytes(self):
+        target = self.root / "screen.png"
+        self.fake_adb(
+            f"from pathlib import Path; Path({str(target)!r}).write_bytes(b'other evidence'); "
+            f"sys.stdout.buffer.write({png_bytes()!r})"
+        )
+        with self.assertRaises(FileExistsError):
+            self.capture()
+        self.assertEqual(b"other evidence", target.read_bytes())
+        self.assertEqual(self.original, self.run_path.read_bytes())
+        self.assertFalse(list(self.root.glob(".uat-capture-*")))
+        self.assertFalse(list(self.root.glob(".uat-run-*")))
+
+    def test_runner_change_during_preflight_does_not_publish_evidence(self):
+        self.fake_adb(f"sys.stdout.buffer.write({png_bytes()!r})")
+        original_digest = uat.digest
+        runner_path = Path(uat.__file__).resolve()
+        changed = False
+
+        def verify_then_change(_run):
+            nonlocal changed
+            changed = True
+
+        def changing_digest(path):
+            if Path(path).resolve() == runner_path:
+                return "changed" if changed else uat.RUNNER_SHA256
+            return original_digest(path)
+
+        with patch.object(uat, "digest", side_effect=changing_digest):
+            with self.assertRaisesRegex(RuntimeError, "runner changed"):
+                self.capture(verify=verify_then_change)
+        self.assertTrue(changed)
+        self.assert_failed_capture_preserved_run()
+
+    def test_interruption_after_manifest_replace_preserves_registered_screenshot(self):
+        image = png_bytes()
+        self.fake_adb(f"sys.stdout.buffer.write({image!r})")
+        replace = uat.os.replace
+
+        def replace_then_interrupt(source, destination):
+            replace(source, destination)
+            raise KeyboardInterrupt()
+
+        with patch.object(uat.os, "replace", side_effect=replace_then_interrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.capture()
+        self.assertEqual(image, (self.root / "screen.png").read_bytes())
+        run = uat.load_json(self.run_path)
+        screenshot = next(item for item in run["checkpoints"] if item["path"] == "screen.png")
+        self.assertEqual(uat.digest(self.root / "screen.png"), screenshot["sha256"])
+        self.assertFalse(list(self.root.glob(".uat-capture-*")))
+        self.assertFalse(list(self.root.glob(".uat-run-*")))
 
 
 class DeviceOwnershipTest(unittest.TestCase):

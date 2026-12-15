@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from uuid import uuid4
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,6 +51,9 @@ def sanitize_value(value):
 def digest(path):
     with Path(path).open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+RUNNER_SHA256 = digest(Path(__file__))
 
 
 def execute(argv, timeout=120):
@@ -689,6 +693,8 @@ def start(args):
 
 
 def operate(args):
+    if args.command == "capture" and digest(Path(__file__)) != RUNNER_SHA256:
+        raise RuntimeError("UAT runner changed since startup; evidence was not recorded")
     path = owned_directory(Path(args.run).resolve().parent) / "run.json"
     run = load_json(path)
     build = load_json(run["buildRecord"])
@@ -709,11 +715,60 @@ def operate(args):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
             raise ValueError("Capture name must be a simple filename stem")
         target = root / f"{name}.png"
-        if target.exists():
+        if target.exists() or target.is_symlink() or any(
+            checkpoint.get("path") == target.name for checkpoint in run.get("checkpoints", [])
+        ):
             raise ValueError("Evidence is append-only; use a new capture name")
-        require_command(["android", "screen", "capture", f"--device={run['serial']}", f"--output={target}"])
-        live_process_id(run)
-        print(json.dumps(register_checkpoint(run, root, target, "capture")))
+        runner_path = Path(__file__)
+        runner_sha256 = RUNNER_SHA256
+        image_fd, image_name = tempfile.mkstemp(prefix=".uat-capture-", suffix=".png", dir=root)
+        image_temp = Path(image_name)
+        manifest_temp = None
+        committed = False
+        try:
+            with os.fdopen(image_fd, "wb") as image:
+                try:
+                    result = subprocess.run(
+                        ["adb", "-s", run["serial"], "exec-out", "screencap", "-p"],
+                        cwd=ROOT, stdout=image, stderr=subprocess.PIPE, timeout=120, check=False,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    raise RuntimeError("ADB screenshot timed out") from error
+            if result.returncode:
+                error = (result.stderr or b"").decode(errors="replace")
+                raise RuntimeError(f"ADB screenshot failed ({result.returncode}): {sanitize_text(error[-2000:])}")
+            evidence_record(root, image_temp)
+            os.link(image_temp, target)
+            live_process_id(run)
+            checkpoint = register_checkpoint(
+                run, root, target, "capture",
+                captureBackend="adb-exec-out-screencap",
+                runnerSha256=runner_sha256,
+            )
+            manifest_fd, manifest_name = tempfile.mkstemp(prefix=".uat-run-", suffix=".json", dir=root)
+            os.close(manifest_fd)
+            manifest_temp = Path(manifest_name)
+            save_json(manifest_temp, run)
+            os.chmod(manifest_temp, path.stat().st_mode & 0o777)
+            if digest(runner_path) != runner_sha256:
+                raise RuntimeError("UAT runner changed during capture; evidence was not recorded")
+            os.replace(manifest_temp, path)
+            committed = True
+            print(json.dumps(checkpoint))
+            return 0
+        finally:
+            if not committed and (manifest_temp is None or manifest_temp.exists()):
+                try:
+                    image_stat = image_temp.stat()
+                    target_stat = target.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    if (image_stat.st_dev, image_stat.st_ino) == (target_stat.st_dev, target_stat.st_ino):
+                        target.unlink()
+            if manifest_temp is not None:
+                manifest_temp.unlink(missing_ok=True)
+            image_temp.unlink(missing_ok=True)
     elif args.command == "log":
         target = root / f"{args.name}.log"
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.name) or target.exists():
