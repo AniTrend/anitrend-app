@@ -46,6 +46,8 @@ For authenticated or otherwise sensitive screens, do not render screenshots or c
 
 Apply the README's body-touch qualification before diagnosing unreachable input. Resolve the current body, native header, footer, IME and gesture-exclusion bounds rather than copying an earlier run's edge coordinate. Distinguish a field below the scrollable viewport from a zero-height field. Require actual editing and terminal-caret proof, not Preview or retained semantics alone. If a correctly scoped touch resolves a failed attempt, preserve its history and explain the corrected diagnosis. FAIL is sticky: passing acceptance requires a new build-bound run with its required scope repeated, never PASS appended to the failed run.
 
+In a Compose multiline editor, ordinary Tab inserts a tab character. If the editor is already focused, do not count inserted tabs as navigation: use Shift+Tab to leave, then independently verify focus when Tab returns. Account for all literal tabs in the synthetic draft and verify the actual insertion offset.
+
 ## Group membership early gate
 
 Before long grouped-detail flows, compare the current accepted service role/identity pairs with the actual header boundaries and member rows. Header counts alone do not establish correct membership. Input may revisit an earlier role in the same response or an accumulated page. Preserve the response and screenshots when a later node appears beneath another role, record FAIL and return the concrete reproduction to the parent. Never conceal this by changing the request sort or treating a retention-only test as membership coverage.
