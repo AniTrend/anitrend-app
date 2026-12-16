@@ -36,6 +36,8 @@ Before starting a private server or forward, capture the ADB server identity and
 
 Never recursively copy the worker's scratch directory as evidence. Select only permitted screenshots and sanitized audit files explicitly; exclude private HOME, XDG, SDK, server connection files, tokens, raw OCR output, private trees and authenticated HTTP payloads. A filename containing "audit" is not proof that its contents are safe. Verify both the copied hashes and the destination contents before handback.
 
+Do not probe `uiautomator events --help`: on the API 36 test device it starts streaming. Use `uiautomator help` for usage. Filter necessary events on the device before transport so private text is never emitted; retain only approved numeric or boolean evidence. Host-side timeout may leave device processes running, so track and stop only verified owned processes and confirm exit.
+
 ## Original-pixel visual diagnosis
 
 Before recording a text-rendering or clipping failure from a scaled inline image, follow the README's original-pixel check. Inspect lossless, unscaled crops of that same PNG, with coordinates derived from the actual frame and view bounds. Keep the original file/hash and inspect regions sequentially. If the alleged missing glyphs are present in source pixels, report the inspection discrepancy rather than changing application rendering. Preserve any existing sticky failure and append a correction; it is not permission to rewrite history or reuse a failed run as passing acceptance.
