@@ -20,8 +20,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -31,7 +29,6 @@ import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.image.AniTrendAvatarImage
 import com.mxt.anitrend.ui.image.AniTrendImage
-
 internal data class AvatarIndicatorState(
     val avatarUrl: String? = null,
     val hasRenderedAvatar: Boolean = false,
@@ -41,23 +38,23 @@ internal data class AvatarIndicatorState(
 
 private const val AVATAR_IMAGE_TAG = "avatar-indicator-image"
 
-private val unreadCountTextStyle =
-    TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = true),
-    )
-
 @Composable
 internal fun AvatarIndicator(
     state: AvatarIndicatorState,
     onAvatarClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val avatarDescription = stringResource(R.string.profile_avatar_description)
+    val avatarDescription = stringResource(
+        if (state.unreadNotificationCount > 0) R.string.menu_title_notifications else R.string.profile_avatar_description,
+    )
+    val unreadCountTextStyle =
+        MaterialTheme.typography.labelSmall.copy(
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = true),
+        )
     Box(modifier = modifier.size(dimensionResource(R.dimen.avatar_size))) {
         AvatarImage(
             avatarUrl = state.avatarUrl,

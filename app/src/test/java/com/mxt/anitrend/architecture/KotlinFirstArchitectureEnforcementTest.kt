@@ -8,7 +8,7 @@ import org.junit.Test
  * Kotlin-first domain/navigation architecture enforcement, ADR section 9 (Phase 1).
  *
  * Guardrails implemented here (ADR `docs/adr/2026-08-01-kotlin-first-domain-model-and-navigation.md`):
- * 1. `com.mxt.anitrend.model.entity.**` is frozen at the reviewed 95-file baseline.
+ * 1. `com.mxt.anitrend.model.entity.**` is frozen at the reviewed baseline in the architecture resources.
  * 2. No new handwritten Parcelable code (scoped exceptions: legacy model/entity parceling,
  *    MaterialSearchView.SavedState).
  * 3. The domain layer stays pure Kotlin; only the documented generated GraphQL enum/input

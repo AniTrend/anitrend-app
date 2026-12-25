@@ -11,6 +11,7 @@ import com.mxt.anitrend.data.store.mutation.RequestSequence
 import com.mxt.anitrend.domain.medialist.model.MediaListRecord
 import com.mxt.anitrend.domain.model.MediaListItemUiModel
 import com.mxt.anitrend.domain.model.PageInfoRecord
+import com.mxt.anitrend.domain.model.matchesFilter
 import com.mxt.anitrend.domain.model.toMediaListItemUiModel
 import com.mxt.anitrend.graphql.generated.MediaListSort
 import com.mxt.anitrend.graphql.generated.MediaListStatus
@@ -36,6 +37,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
+/**
+ * Rows and their source entries captured from a single success snapshot:
+ * pairing across snapshots is what corrupts viewport-anchor restoration.
+ */
+data class MediaListDisplayState(
+    val rows: List<MediaListItemUiModel>,
+    val entries: List<MediaListRecord>,
+    val scoreFormat: String?,
+)
+
 class MediaListViewModel(
     private val browseRepository: BrowseRepository,
     private val mediaListStore: MediaListStore,
@@ -53,6 +64,7 @@ class MediaListViewModel(
             val renderedItems: List<MediaListItemUiModel>,
             val pageInfo: PageInfoRecord?,
             val isEmpty: Boolean,
+            val scoreFormat: String?,
         ) : UiState
         data class Error(val message: String) : UiState
     }
@@ -64,6 +76,7 @@ class MediaListViewModel(
         val requestToken: Long = 0L,
         val isCurrentUser: Boolean = false,
         val titleSortVersion: Int = 0,
+        val scoreFormat: String? = null,
     )
 
     private val screenState = MutableStateFlow(ScreenState())
@@ -105,6 +118,7 @@ class MediaListViewModel(
                                 renderedItems = renderedItems,
                                 pageInfo = query.pageInfo,
                                 isEmpty = renderedItems.isEmpty(),
+                                scoreFormat = currentScreen.scoreFormat,
                             )
                         }
                     }
@@ -114,6 +128,33 @@ class MediaListViewModel(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = UiState.Loading,
             )
+
+    private val searchQuery = MutableStateFlow("")
+
+    /**
+     * Rows and entries from the SAME success snapshot, so consumers can never
+     * pair newly committed entries (with advanced revisions) against rows
+     * derived from an earlier payload.
+     */
+    val display: StateFlow<MediaListDisplayState?> =
+        combine(state, searchQuery) { currentState, query ->
+            val success = currentState as? UiState.Success ?: return@combine null
+            val rows =
+                if (query.isEmpty()) {
+                    success.renderedItems
+                } else {
+                    success.renderedItems.filter { it.matchesFilter(query) }
+                }
+            MediaListDisplayState(rows = rows, entries = success.entries, scoreFormat = success.scoreFormat)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    fun onSearchQueryChanged(query: String?) {
+        searchQuery.value = query?.trim().orEmpty()
+    }
 
     /**
      * Loads media list collection. Single load; not paginated.
@@ -126,6 +167,14 @@ class MediaListViewModel(
         statusIn: String?,
     ) {
         val isCurrentUser = isCurrentUser(userId, userName)
+        val scoreFormatValue = if (settings.isAuthenticated) {
+            userRepository.cachedCurrentUser?.mediaListOptions?.scoreFormat
+        } else {
+            null
+        }
+        val scoreFormat = scoreFormatValue
+            ?.let { runCatching { ScoreFormat.valueOf(it) }.getOrNull() }
+            ?: ScoreFormat.POINT_100
         val token = requestSequence.next()
         val mediaListSort = settings.mediaListSort ?: KeyUtil.PROGRESS
         val sortString = if (!MediaListUtil.isTitleSort(mediaListSort)) {
@@ -151,16 +200,13 @@ class MediaListViewModel(
                 errorMessage = null,
                 requestToken = token,
                 isCurrentUser = isCurrentUser,
+                scoreFormat = scoreFormatValue,
             )
         }
 
         viewModelScope.launch {
             runCatching {
                 withContext(ioDispatcher) {
-                    val scoreFormat: ScoreFormat =
-                        userRepository.cachedCurrentUser?.mediaListOptions?.let { options ->
-                            runCatching { ScoreFormat.valueOf(options.scoreFormat) }.getOrNull()
-                        } ?: ScoreFormat.POINT_100
                     val result = browseRepository.getMediaListCollection(
                         userId = if (userId != 0L) userId else null,
                         userName = if (userId == 0L) userName else null,

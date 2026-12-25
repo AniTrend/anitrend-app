@@ -15,7 +15,6 @@ import com.mxt.anitrend.data.store.mutation.MutationResult
 import com.mxt.anitrend.data.store.mutation.RequestSequence
 import com.mxt.anitrend.data.store.mutation.SessionEpoch
 import com.mxt.anitrend.data.store.mutation.SessionInvalidatedException
-import com.mxt.anitrend.domain.medialist.model.MediaListRecord
 import com.mxt.anitrend.domain.model.SaveMediaListEntryCommand
 import com.mxt.anitrend.fixture.MediaListFixtures
 import com.mxt.anitrend.graphql.generated.MediaListStatus
@@ -54,7 +53,7 @@ class SaveMediaListEntryInteractorTest {
             mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
         }
         doReturn(currentUser).`when`(userRepository).cachedCurrentUser
-        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9)))
+        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9, userId = 77L)))
             .`when`(repository)
             .saveMediaListEntry(
                 id = 5,
@@ -103,6 +102,7 @@ class SaveMediaListEntryInteractorTest {
         val failure = IllegalStateException("save failed")
         doReturn(
             User().apply {
+                id = 77L
                 mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
             },
         ).`when`(userRepository).cachedCurrentUser
@@ -157,7 +157,7 @@ class SaveMediaListEntryInteractorTest {
                 mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
             },
         ).`when`(userRepository).cachedCurrentUser
-        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9)))
+        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9, userId = 77L)))
             .`when`(repository)
             .saveMediaListEntry(
                 id = 5,
@@ -218,7 +218,7 @@ class SaveMediaListEntryInteractorTest {
         ).`when`(userRepository).cachedCurrentUser
         doAnswer {
             sessionEpoch.bump()
-            MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9)
+            MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9, userId = 77L)
         }.`when`(repository)
             .saveMediaListEntry(
                 id = 5,
@@ -275,7 +275,7 @@ class SaveMediaListEntryInteractorTest {
         }
         val refreshingMedia = MediaListFixtures.anAnimeMediaBase(id = 101, status = KeyUtil.RELEASING)
         doReturn(currentUser).`when`(userRepository).cachedCurrentUser
-        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9, media = refreshingMedia)))
+        doReturn(Result.success(MediaListFixtures.aMediaList(id = 5, mediaId = 101, progress = 9, media = refreshingMedia, userId = 77L)))
             .`when`(repository)
             .saveMediaListEntry(
                 id = 5,
@@ -320,6 +320,54 @@ class SaveMediaListEntryInteractorTest {
         assertEquals(12, store.state.value.entriesById.getValue(5L).media?.nextAiringEpisode?.episode)
     }
 
+    @Test
+    fun `save response for another owner never replaces the viewer entry`() = runTest {
+        val repository = mock(BrowseRepository::class.java)
+        val userRepository = mock(UserRepository::class.java)
+        doReturn(
+            User().apply {
+                id = 77L
+                mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
+            },
+        ).`when`(userRepository).cachedCurrentUser
+        val store = InMemoryMediaListStore()
+        val committed = MediaListFixtures.aMediaListRecord(id = 5L, mediaId = 101L, ownerUserId = 77L, progress = 4)
+        store.apply(MediaListStoreChange.EntryUpserted(committed))
+        doReturn(Result.success(MediaListFixtures.aMediaList(id = 88L, mediaId = 101L, userId = 84L, progress = 9)))
+            .`when`(repository).saveMediaListEntry(
+                id = 5,
+                mediaId = 101L,
+                status = MediaListStatus.CURRENT,
+                scoreRaw = 80,
+                score = 8.0,
+                progress = 9,
+                progressVolumes = 0,
+                repeat = 0,
+                priority = 1,
+                private = false,
+                hiddenFromStatusLists = false,
+                customLists = null,
+                advancedScores = null,
+                notes = null,
+                scoreFormat = ScoreFormat.POINT_100,
+                startedAt = null,
+                completedAt = null,
+                commitToStore = false,
+                revision = 1L,
+            )
+        val interactor = SaveMediaListEntryInteractor(
+            browseRepository = repository,
+            mutationExecutor = DefaultMutationExecutor(applicationScope = backgroundScope, keyedMutex = KeyedMutex(backgroundScope), mutationRegistry = DefaultMutationRegistry(), operationIdGenerator = DefaultOperationIdGenerator(), sessionEpoch = SessionEpoch()),
+            mediaListStore = store,
+            requestSequence = RequestSequence(),
+            userRepository = userRepository,
+        )
+
+        assertTrue(interactor(createCommand()) is MutationResult.Failure)
+        assertEquals(committed, store.state.value.entryForOwner(77L, 101L))
+        assertTrue(store.state.value.entryForOwner(84L, 101L) == null)
+    }
+
     private fun createCommand(): SaveMediaListEntryCommand = SaveMediaListEntryCommand(
         id = 5,
         mediaId = 101L,
@@ -353,8 +401,6 @@ class SaveMediaListEntryInteractorTest {
         override suspend fun clear() {
             mutableState.value = MediaListStoreState()
         }
-
-        override fun observeEntryByMediaId(mediaId: Long): Flow<MediaListRecord?> = emptyFlow()
 
         override fun observeQuery(key: MediaListQueryKey): Flow<MediaListQueryResult> = emptyFlow()
     }

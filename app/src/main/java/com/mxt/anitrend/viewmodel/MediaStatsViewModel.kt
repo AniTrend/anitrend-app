@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.model.entity.anilist.Media
 import com.mxt.anitrend.repository.MediaRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,16 +25,20 @@ class MediaStatsViewModel(
     private val _state = MutableStateFlow<UiState>(UiState.Loading)
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    private var loadedOnce = false
+    private data class Request(val mediaId: Long, val type: MediaType?, val isAdult: Boolean?)
+    private var loadedRequest: Request? = null
+    private var generation = 0L
+    private var loadJob: Job? = null
 
-    /**
-     * Loads media stats. After the first successful load, subsequent calls are
-     * ignored until a new ViewModel instance is created. Failed loads remain retryable.
-     */
+    /** Reuses only a successful result for the same media and effective adult filter. */
     fun load(mediaId: Long, type: MediaType?, isAdult: Boolean?) {
-        if (loadedOnce) return
-        viewModelScope.launch {
-            _state.value = UiState.Loading
+        val request = Request(mediaId, type, isAdult)
+        if (request == loadedRequest) return
+        loadedRequest = null
+        val requestGeneration = ++generation
+        loadJob?.cancel()
+        _state.value = UiState.Loading
+        loadJob = viewModelScope.launch {
             runCatching {
                 mediaRepository.getMediaStats(
                     id = mediaId,
@@ -41,9 +46,11 @@ class MediaStatsViewModel(
                     isAdult = isAdult,
                 ).getOrThrow()
             }.onSuccess { media ->
+                if (requestGeneration != generation) return@onSuccess
                 _state.value = UiState.Success(media)
-                loadedOnce = true
+                loadedRequest = request
             }.onFailure { throwable ->
+                if (requestGeneration != generation) return@onFailure
                 Timber.e(throwable, "MediaStatsViewModel load failed")
                 _state.value = UiState.Error(
                     throwable.message ?: "Failed to load media stats",

@@ -2,158 +2,99 @@ package com.mxt.anitrend.view.sheet
 
 import android.app.Dialog
 import android.os.Bundle
-import android.text.TextUtils
-import android.view.View
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.StaggeredGridLayoutManager
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.detail.GiphyAdapter
-import com.mxt.anitrend.base.custom.sheet.BottomSheetGiphyList
-import com.mxt.anitrend.base.interfaces.event.ISearchDelegate
-import com.mxt.anitrend.databinding.BottomSheetListBinding
-import com.mxt.anitrend.extension.KoinExt
-import com.mxt.anitrend.model.entity.giphy.Gif
+import com.mxt.anitrend.base.custom.sheet.BottomSheetBase
 import com.mxt.anitrend.model.entity.giphy.Giphy
+import com.mxt.anitrend.model.entity.giphy.GiphyContainer
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.giphy.GiphyPickerContent
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.view.activity.base.GiphyPreviewActivity
 import com.mxt.anitrend.viewmodel.GiphyViewModel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
-class BottomSheetGiphy : BottomSheetGiphyList() {
-    private var binding: BottomSheetListBinding? = null
+class BottomSheetGiphy : BottomSheetBase<GiphyContainer>() {
+    private var composeView: ComposeView? = null
+    private val pickerState = mutableStateOf<GiphyViewModel.UiState>(GiphyViewModel.UiState.Loading)
+    private val showTip = mutableStateOf(false)
+    private var tipHandled = false
 
     var onGiphySelected: ((Giphy) -> Unit)? = null
-
     private val giphyViewModel: GiphyViewModel by viewModel()
+    private val settings: Settings by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val ctx = requireContext()
-        mAdapter = GiphyAdapter(ctx)
-        mColumnSize = resources.getInteger(R.integer.grid_giphy_x3)
-        isPager = true
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        observeGiphyViewModel()
-    }
-
-    private fun observeGiphyViewModel() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 giphyViewModel.state.collect { state ->
-                    when (state) {
-                        is GiphyViewModel.UiState.Loading -> {
-                            stateLayout?.showLoading()
-                        }
-                        is GiphyViewModel.UiState.Success -> {
-                            super@BottomSheetGiphy.onChanged(state.container)
-                        }
-                        is GiphyViewModel.UiState.Error -> {
-                            showError(state.message)
-                        }
+                    pickerState.value = state
+                    if (!tipHandled &&
+                        state is GiphyViewModel.UiState.Success &&
+                        state.container.data.isNotEmpty() &&
+                        settings.shouldShowTipFor(KeyUtil.KEY_GIPHY_TIP)
+                    ) {
+                        tipHandled = true
+                        showTip.value = true
+                        settings.disableTipFor(KeyUtil.KEY_GIPHY_TIP)
                     }
                 }
             }
         }
+        giphyViewModel.loadIfNeeded()
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState)
-        binding = BottomSheetListBinding.inflate(layoutInflater)
-        dialog.setContentView(requireNotNull(binding).root)
-        bindToolbarViews(requireNotNull(binding).root)
-        bindListViews(requireNotNull(binding).root)
-        createBottomSheetBehavior(requireNotNull(binding).root)
-        searchView = binding?.customSheetToolbar?.searchView
-        mLayoutManager = StaggeredGridLayoutManager(mColumnSize, StaggeredGridLayoutManager.VERTICAL)
-        setupSearchDelegate()
-        return dialog
-    }
-
-    private fun setupSearchDelegate() {
-        mSearchDelegate = object : ISearchDelegate {
-            override fun onQueryChanged(query: String?) {
-                searchQuery = query
-            }
-
-            override fun onSearchSubmitted(query: String?) {
-                searchQuery = query
-                stateLayout?.showLoading()
-                onRefresh()
-            }
-
-            override fun onSearchShown() {
-                bottomSheetBehavior?.state = BottomSheetBehavior.STATE_EXPANDED
-                if (!TextUtils.isEmpty(searchQuery)) {
-                    searchView?.setQuery(searchQuery, false)
+        val content = ComposeView(requireContext()).apply {
+            id = R.id.giphy_grid_compose_view
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    GiphyPickerContent(
+                        title = getString(mTitle.takeIf { it != 0 } ?: R.string.title_bottom_sheet_giphy),
+                        state = pickerState.value,
+                        showTip = showTip.value,
+                        onSelect = { item ->
+                            onGiphySelected?.invoke(item)
+                            closeDialog()
+                        },
+                        onPreview = ::openPreview,
+                        onLoadMore = giphyViewModel::loadMore,
+                        onSearch = giphyViewModel::refresh,
+                        onRetry = giphyViewModel::retry,
+                        onClose = { closeDialog() },
+                        onDismissTip = { showTip.value = false },
+                    )
                 }
             }
         }
+        composeView = content
+        dialog.setContentView(content)
+        createBottomSheetBehavior(content)
+        return dialog
     }
 
-    override fun updateUI() {
-        toolbarTitle?.text = getString(mTitle)
-        toolbarSearch?.visibility = View.VISIBLE
-        injectAdapter()
-        val settings = KoinExt.get(Settings::class.java)
-        if (settings.shouldShowTipFor(KeyUtil.KEY_GIPHY_TIP)) {
-            activity?.let {
-                NotifyUtil.createAlerter(
-                    it,
-                    R.string.title_new_feature,
-                    R.string.text_giphy_feature,
-                    R.drawable.ic_gif_white_24dp,
-                    R.color.colorStateBlue,
-                    KeyUtil.DURATION_LONG,
-                )
-            }
-            settings.disableTipFor(KeyUtil.KEY_GIPHY_TIP)
-        }
-    }
-
-    override fun makeRequest() {
-        val hasQuery = !searchQuery.isNullOrEmpty()
-        val offset = presenter.currentOffset
-        if (hasQuery) {
-            giphyViewModel.search(searchQuery!!, offset)
-        } else {
-            giphyViewModel.loadTrending(offset)
+    private fun openPreview(item: Giphy) {
+        activity?.let { host ->
+            val sample = item.images[KeyUtil.GIPHY_LARGE_DOWN_SAMPLE]
+            host.startActivity(GiphyPreviewActivity.newIntent(host, sample?.url ?: ""))
         }
     }
 
     override fun onDestroyView() {
+        composeView?.disposeComposition()
+        composeView = null
         super.onDestroyView()
-        binding = null
-    }
-
-    override fun onItemClick(
-        target: View,
-        data: IndexedValue<Giphy>,
-    ) {
-        onGiphySelected?.invoke(data.value)
-        closeDialog()
-    }
-
-    override fun onItemLongClick(
-        target: View,
-        data: IndexedValue<Giphy>,
-    ) {
-        activity?.let { host ->
-            val index = KeyUtil.GIPHY_LARGE_DOWN_SAMPLE
-            val giphySample: Gif? = data.value.images[index]
-            // Empty-string sentinel: when giphySample?.url is null, the
-            // empty string triggers fromIntent → null → error toast in
-            // GiphyPreviewActivity, preserving pre-existing behaviour.
-            val intent = GiphyPreviewActivity.newIntent(host, giphySample?.url ?: "")
-            host.startActivity(intent)
-        }
     }
 }

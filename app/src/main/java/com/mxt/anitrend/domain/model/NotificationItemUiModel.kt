@@ -3,13 +3,11 @@ package com.mxt.anitrend.domain.model
 /**
  * Immutable render projection of a single notification row.
  *
- * [NotificationListAdapter] renders exclusively from this model and never
- * resolves repository or persistence state locally. The stable [id] is the
- * notification id from the server; [record] carries every field the row renderer
- * and the navigation handlers need (type, context, activity id, comment id,
- * thread id, user summary, media summary, episode, and deleted media titles),
- * and [isRead] is precomputed by the fragment from the ObjectBox
- * `NotificationHistory` box so the adapter never touches local persistence.
+ * [NotificationList] renders exclusively from this model and never resolves
+ * repository or persistence state locally. The stable [id] is the notification
+ * id from the server; [record] carries every field the row renderer and navigation
+ * handlers need, and [isRead] is projected by NotificationViewModel from
+ * UserRepository history persistence.
  *
  * Pure Kotlin value type with no Android, ObjectBox, repository, or Koin
  * dependencies, matching the domain layer contract.

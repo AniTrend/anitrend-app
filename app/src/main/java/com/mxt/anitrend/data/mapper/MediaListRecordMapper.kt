@@ -6,36 +6,39 @@ import com.mxt.anitrend.model.entity.anilist.MediaList
 
 fun MediaList.toMediaListRecord(
     revision: Long = 0L,
-    ownerUserId: Long? = null,
     ownerUserName: String? = null,
-): MediaListRecord = MediaListRecord(
-    id = id,
-    mediaId = mediaId,
-    status = status,
-    score = score.toDouble(),
-    scoreRaw = scoreRaw,
-    progress = progress,
-    progressVolumes = progressVolumes,
-    repeat = repeat,
-    priority = priority,
-    `private` = isHidden,
-    hiddenFromStatusLists = isHiddenFromStatusLists,
-    customLists = customLists.orEmpty().filter { it.isEnabled }.mapNotNull { it.name }.toList(),
-    advancedScores = advancedScores.orEmpty().mapValues { it.value.toDouble() }.toMap(),
-    notes = notes,
-    startedAt = startedAt?.toFuzzyDateRecord(),
-    completedAt = completedAt?.toFuzzyDateRecord(),
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    media = media.toMediaSummaryRecord(),
-    revision = revision,
-    ownerUserId = ownerUserId,
-    ownerUserName = ownerUserName,
-)
+): MediaListRecord {
+    require(userId > 0L) { "MediaList owner ID must be positive" }
+    return MediaListRecord(
+        id = id,
+        mediaId = mediaId,
+        status = status,
+        score = score.toDouble(),
+        scoreRaw = scoreRaw,
+        progress = progress,
+        progressVolumes = progressVolumes,
+        repeat = repeat,
+        priority = priority,
+        `private` = isHidden,
+        hiddenFromStatusLists = isHiddenFromStatusLists,
+        customLists = customLists.orEmpty().filter { it.isEnabled }.mapNotNull { it.name }.toList(),
+        advancedScores = advancedScores.orEmpty().mapValues { it.value.toDouble() }.toMap(),
+        notes = notes,
+        startedAt = startedAt?.toFuzzyDateRecord(),
+        completedAt = completedAt?.toFuzzyDateRecord(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        media = media.toMediaSummaryRecord(),
+        revision = revision,
+        ownerUserId = userId,
+        ownerUserName = ownerUserName,
+    )
+}
 
 fun MediaListRecord.toMediaList(): MediaList = MediaList().apply {
     id = this@toMediaList.id
     mediaId = this@toMediaList.mediaId
+    userId = this@toMediaList.ownerUserId
     status = this@toMediaList.status
     score = this@toMediaList.score.toFloat()
     scoreRaw = this@toMediaList.scoreRaw

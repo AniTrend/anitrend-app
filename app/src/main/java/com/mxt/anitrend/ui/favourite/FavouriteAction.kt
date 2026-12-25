@@ -18,7 +18,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
+
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
-import com.mxt.anitrend.ui.designsystem.aniTrendCondensedBoldFontFamily
 import java.util.Locale
 
 internal data class FavouriteActionState(
@@ -111,9 +110,9 @@ internal fun FavouriteAction(
                         modifier = Modifier.size(dimensionResource(R.dimen.widget_spinner_compact_size)),
                         tint =
                         if (state.isLiked) {
-                            colorResource(R.color.colorStateRed)
+                            MaterialTheme.colorScheme.primary
                         } else {
-                            colorResource(R.color.colorGrey600)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                     Text(
@@ -121,7 +120,6 @@ internal fun FavouriteAction(
                         color = textColor,
                         style =
                         MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = aniTrendCondensedBoldFontFamily,
                             fontWeight = FontWeight.Bold,
                         ),
                         maxLines = 1,

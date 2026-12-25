@@ -218,8 +218,10 @@
     <string name="tip_character_options_title">Maar favoriet</string>
     <string name="tip_character_options_message">Maak dit Karakter je favoriet. \n\nKlik hier om te annuleren</string>
     <string name="tip_messages_text">Bekijk al je binnenkomende en uitgaande berichten. \n\nKlik hier om te annuleren</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">Maak een status post</string>
-    <string name="tip_status_post_text">Post je status bericht zodat iedereen het kan zien. \n\nKlik hier om te annuleren</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">Post je status bericht zodat iedereen het kan zien.</string>
     <string name="tip_notifications_text">Beheer al je berichten op één plek. \n\nKlik hier om te annuleren</string>
     <string name="tip_more_actions_title">Meer Acties</string>
     <string name="tip_more_actions_text">Klik hier voor meer opties, zoals het bekijken van je likes. \n\nKlik hier om te annuleren</string>
@@ -608,11 +610,7 @@
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">Schrijf hier je onzin</string>
-    <string name="text_edit_mode">Bewerkingsmode actief!</string>
-    <string name="text_preview_mode">vertoningsmode actief!</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">Success. Vergeet niet je feed te verversen!</string>
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">Feature is uitgezet in deze context!</string>
@@ -759,9 +757,6 @@
     <!-- Manage list editor button clearing a date field. -->
     <string name="dialog_button_clear">Wissen</string>
 
-    <string name="pref_header_customize">Aanpassen</string>
-    <string name="pref_header_customize_summary">Pas applicatie gedrag aan</string>
-    <string name="text_application_restart_required">Herstart de applicatie om de wijzigingen door te voeren</string>
 
     <!-- Image Preview strings -->
     <string name="image_preview_title">Voorbeeld</string>
@@ -873,8 +868,8 @@
 
     <!-- Settings title for showing adult content. -->
     <string name="pref_title_display_adult_content">Toon inhoud voor volwassenen</string>
-    <!-- Settings summary for the adult content toggle; keep NSFW and +18 as-is. -->
-    <string name="pref_summary_display_adult_content">Sta de app toe NSFW-inhoud te tonen. Hiervoor moet +18-inhoud zijn ingeschakeld op AniList</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">Bepaalt of dit apparaat inhoud voor volwassenen aanvraagt. Dit verandert de instelling van je AniList-account niet.</string>
 
 
     <!-- Settings summary for clearing notifications on dismiss. -->
@@ -883,10 +878,6 @@
     <string name="pref_title_clear_notification_on_dismiss">Markeer alle meldingen als gelezen bij sluiten</string>
 
 
-    <!-- Settings summary for the notification workaround. -->
-    <string name="pref_summary_notification_work_around">Schakel dit alleen in als je geen meldingen ontvangt</string>
-    <!-- Settings title for the notification workaround. -->
-    <string name="pref_title_notification_work_around">Oplossing voor meldingen</string>
     <string name="title_bottom_sheet_spoiler">Spoiler</string>
     <!-- Settings title for the list view style. -->
     <string name="pref_title_list_view_style">Lijstweergavestijl</string>
@@ -990,8 +981,8 @@
     <string name="account_section_profile">Profiel</string>
     <!-- Helper text under the airing notifications switch. -->
     <string name="account_summary_airing_notifications">Ontvang een melding wanneer een gevolgde serie een nieuwe aflevering uitzendt</string>
-    <!-- Helper text clarifying the adult content switch edits the server-side AniList account, separate from the app local setting. -->
-    <string name="account_summary_display_adult_content">Bepaalt of inhoud voor volwassenen op je AniList-account wordt getoond. Dit is gescheiden van de lokale instelling voor inhoud voor volwassenen van de app.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">Bepaalt welke inhoud voor volwassenen op je AniList-account wordt getoond. Na succesvol opslaan of vernieuwen gebruikt dit apparaat de waarde van de server.</string>
     <!-- Helper text under the profile color picker. -->
     <string name="account_summary_profile_color">Accentkleur van je AniList-profiel</string>
     <!-- Helper text under the list row order picker. -->
@@ -1014,8 +1005,6 @@
     <string name="character_loading_content_description">Karakter laden</string>
     <!-- Retry button shown on the character error state. -->
     <string name="character_retry">Opnieuw proberen</string>
-    <!-- Composer action spoken by screen readers; adds an emoticon. -->
-    <string name="composer_add_emoticon_description">Emoticon toevoegen</string>
     <!-- Composer action spoken by screen readers; adds a GIF. -->
     <string name="composer_add_gif_description">GIF toevoegen</string>
     <!-- Composer action spoken by screen readers; adds an image. -->
@@ -1032,8 +1021,6 @@
     <string name="composer_post">Plaatsen</string>
     <!-- Placeholder in the reply composer input. -->
     <string name="composer_reply_hint">Toevoegen aan discussie...</string>
-    <!-- Composer action spoken by screen readers; announces the reply recipient. -->
-    <string name="composer_reply_recipient_description">Ontvanger van antwoord</string>
     <!-- Reply composer header; %s is the name of the user being replied to. -->
     <string name="composer_reply_to">Antwoord op %s</string>
     <!-- Composer action spoken by screen readers; sends the message. -->
@@ -1058,40 +1045,14 @@
     <string name="log_filter_warning">Waarschuwing</string>
     <!-- URL to the AniTrend Patreon page; do not translate. -->
     <string name="patreon">https://www.patreon.com/wax911</string>
-    <!-- Settings section header for accessibility options. -->
-    <string name="pref_header_accessibility">Toegankelijkheid</string>
-    <!-- Summary line under the accessibility settings section. -->
-    <string name="pref_header_accessibility_summary">Pas de weergave aan voor toegankelijkheidsbehoeften</string>
-    <!-- Settings hub category for the signed-in user's AniList account options. -->
-    <string name="pref_header_account">Account</string>
-    <!-- Summary line under the Account settings hub category. -->
-    <string name="pref_header_account_summary">Beheer je AniList-accountprofiel en lijstvoorkeuren</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">Beheer je AniList-accountprofiel en lijstvoorkeuren</string>
     <!-- Settings section header for appearance options. -->
     <string name="pref_header_appearance">Weergave</string>
     <!-- Summary line under the appearance settings section. -->
     <string name="pref_header_appearance_summary">Pas de visuele weergave en dichtheid aan</string>
-    <!-- Settings section header for content options. -->
-    <string name="pref_header_content">Inhoud</string>
-    <!-- Summary line under the content settings section. -->
-    <string name="pref_header_content_summary">Bepaal hoe inhoud wordt weergegeven</string>
-    <!-- Placeholder summary for settings that are not implemented yet. -->
-    <string name="pref_summary_placeholder">Binnenkort beschikbaar</string>
-    <!-- Settings title for the accent color picker. -->
-    <string name="pref_title_accent_color">Accentkleur</string>
-    <!-- Settings title for auto-playing trailers. -->
-    <string name="pref_title_autoplay">Trailers automatisch afspelen</string>
-    <!-- Settings title for the font scale slider. -->
-    <string name="pref_title_font_scale">Lettergrootte</string>
-    <!-- Settings title for the high contrast mode. -->
-    <string name="pref_title_high_contrast">Modus met hoog contrast</string>
-    <!-- Settings title for the list density option. -->
-    <string name="pref_title_list_density">Lijstdichtheid</string>
-    <!-- Settings title for reducing animations. -->
-    <string name="pref_title_reduce_motion">Beweging verminderen</string>
     <!-- Settings title for the score format option. -->
     <string name="pref_title_score_format">Scoreformaat</string>
-    <!-- Settings title for the spoiler behavior option. -->
-    <string name="pref_title_spoiler_behavior">Spoilergedrag</string>
     <!-- Settings title for the preferred title language. -->
     <string name="pref_title_title_language">Voorkeurstaal voor titels</string>
     <!-- Raw priority value shown next to the priority slider; placeholder only. -->
@@ -1152,4 +1113,17 @@
     <string name="series_mal" translatable="false">MyAnimeList</string>
     <!-- Reference to the Try Again button label; keeps the same label as the button. -->
     <string name="try_again">@string/button_try_again</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">Meldingen op dit apparaat</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">Deze app kan meldingen op dit apparaat tonen.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">Meldingen zijn geblokkeerd. Beheer de machtiging in de systeeminstellingen.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">Inschakelen</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">Instellingen openen</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">Alleen op dit apparaat. Meld je aan om de AniList-accountvoorkeuren te wijzigen.</string>
+
 </resources>

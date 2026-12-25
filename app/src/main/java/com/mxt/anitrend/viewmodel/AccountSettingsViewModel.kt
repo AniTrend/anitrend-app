@@ -3,6 +3,7 @@ package com.mxt.anitrend.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mxt.anitrend.repository.UserRepository
+import com.mxt.anitrend.util.Settings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,10 +24,9 @@ import timber.log.Timber
  * rejected while one is in flight, and failed saves keep the edited form so the
  * user can retry or discard.
  *
- * The local `pref_key_display_adult_content` shared preference keeps its own
- * existing behavior and flavor gating in the legacy settings rows. This
- * ViewModel only edits the separate server-side `displayAdultContent` field
- * and never touches that preference, so the two stay independent.
+ * The server-side adult-content value synchronizes the existing device preference only
+ * after an authenticated successful save or refresh. Guest editing stays in the
+ * device-local preference screen; a flavor gate prevents unsupported requests.
  *
  * UI event concerns (navigation, toasts, dialog confirmation) stay in the
  * fragment; this ViewModel exposes state and actions only.
@@ -37,6 +37,8 @@ import timber.log.Timber
  */
 class AccountSettingsViewModel(
     private val userRepository: UserRepository,
+    private val settings: Settings,
+    private val adultContentAllowed: Boolean,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -59,27 +61,38 @@ class AccountSettingsViewModel(
      * is set.
      */
     fun refresh() {
-        if (!_state.beginRefreshIfIdle()) return
+        if (!settings.isAuthenticated || !_state.beginRefreshIfIdle()) return
         viewModelScope.launch {
             withContext(ioDispatcher) { userRepository.getCurrentUser(asHtml = false) }
                 .onSuccess { user ->
+                    if (adultContentAllowed && settings.isAuthenticated) {
+                        user.options?.isDisplayAdultContent?.let { settings.displayAdultContent = it }
+                    }
                     _state.value = AccountSettingsUiState.from(user)
                 }
                 .onFailure { throwable ->
                     Timber.e(throwable)
                     _state.update {
-                        it.copy(isLoading = false, errorMessage = throwable.message ?: REFRESH_FAILED_MESSAGE)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = throwable.message ?: REFRESH_FAILED_MESSAGE,
+                            retryAction = AccountSettingsRetryAction.REFRESH,
+                        )
                     }
                 }
         }
     }
 
     /** Replaces the about text and marks it dirty for the next save. */
-    fun setAbout(value: String) = _state.updateDirty { it.copy(about = value, aboutDirty = true) }
+    fun setAbout(value: String) {
+        if (settings.isAuthenticated) {
+            _state.updateDirty { it.copy(about = value, aboutDirty = true) }
+        }
+    }
 
     /** Accepts only [AccountSettingsOptions.PROFILE_COLORS] values. */
     fun setProfileColor(value: String) {
-        if (value in AccountSettingsOptions.PROFILE_COLORS) {
+        if (settings.isAuthenticated && value in AccountSettingsOptions.PROFILE_COLORS) {
             _state.updateDirty { current ->
                 if (current.profileColor == value) {
                     current
@@ -92,7 +105,7 @@ class AccountSettingsViewModel(
 
     /** Accepts only [AccountSettingsOptions.SCORE_FORMATS] values. */
     fun setScoreFormat(value: String) {
-        if (value in AccountSettingsOptions.SCORE_FORMATS) {
+        if (settings.isAuthenticated && value in AccountSettingsOptions.SCORE_FORMATS) {
             _state.updateDirty { current ->
                 if (current.scoreFormat == value) {
                     current
@@ -105,7 +118,7 @@ class AccountSettingsViewModel(
 
     /** Accepts only [AccountSettingsOptions.TITLE_LANGUAGES] values. */
     fun setTitleLanguage(value: String) {
-        if (value in AccountSettingsOptions.TITLE_LANGUAGES) {
+        if (settings.isAuthenticated && value in AccountSettingsOptions.TITLE_LANGUAGES) {
             _state.updateDirty { current ->
                 if (current.titleLanguage == value) {
                     current
@@ -118,7 +131,7 @@ class AccountSettingsViewModel(
 
     /** Accepts only [AccountSettingsOptions.ROW_ORDERS] values. */
     fun setRowOrder(value: String) {
-        if (value in AccountSettingsOptions.ROW_ORDERS) {
+        if (settings.isAuthenticated && value in AccountSettingsOptions.ROW_ORDERS) {
             _state.updateDirty { current ->
                 if (current.rowOrder == value) {
                     current
@@ -130,14 +143,18 @@ class AccountSettingsViewModel(
     }
 
     /** Sets the airing notifications preference and marks it dirty for the next save. */
-    fun setAiringNotifications(value: Boolean) = _state.updateDirty { it.copy(airingNotifications = value, airingNotificationsDirty = true) }
+    fun setAiringNotifications(value: Boolean) {
+        if (settings.isAuthenticated) {
+            _state.updateDirty { it.copy(airingNotifications = value, airingNotificationsDirty = true) }
+        }
+    }
 
-    /**
-     * Edits the server-side adult content preference. This is separate from
-     * the local `pref_key_display_adult_content` preference, which keeps its
-     * existing behavior; this action never writes that preference.
-     */
-    fun setDisplayAdultContent(value: Boolean) = _state.updateDirty { it.copy(displayAdultContent = value, displayAdultContentDirty = true) }
+    /** Accepts the account-level adult setting only when its flavor control is enabled. */
+    fun setDisplayAdultContent(value: Boolean) {
+        if (settings.isAuthenticated && adultContentAllowed) {
+            _state.updateDirty { it.copy(displayAdultContent = value, displayAdultContentDirty = true) }
+        }
+    }
 
     /**
      * Saves the dirty fields through the server-authoritative `updateUser`
@@ -148,22 +165,39 @@ class AccountSettingsViewModel(
      * [AccountSettingsUiState.errorMessage].
      */
     fun save() {
+        if (!settings.isAuthenticated) return
         val current = _state.value
         if (current.isSaving || !current.hasDirtyFields) return
         val savedFields = current.dirtyFields
-        val update = current.toSparseUserSettingsUpdate()
-        _state.update { it.copy(isSaving = true, errorMessage = null) }
+        val update = current.toSparseUserSettingsUpdate(adultContentAllowed)
+        _state.update { it.copy(isSaving = true, errorMessage = null, retryAction = null) }
         viewModelScope.launch {
             withContext(ioDispatcher) { userRepository.updateUser(update) }
                 .onSuccess { record ->
+                    if (adultContentAllowed && settings.isAuthenticated) {
+                        record.displayAdultContent?.let { settings.displayAdultContent = it }
+                    }
                     _state.update { state -> state.mergeServerRecord(record, savedFields) }
                 }
                 .onFailure { throwable ->
                     Timber.e(throwable)
                     _state.update {
-                        it.copy(isSaving = false, errorMessage = throwable.message ?: SAVE_FAILED_MESSAGE)
+                        it.copy(
+                            isSaving = false,
+                            errorMessage = throwable.message ?: SAVE_FAILED_MESSAGE,
+                            retryAction = AccountSettingsRetryAction.SAVE,
+                        )
                     }
                 }
+        }
+    }
+
+    /** Retries the operation that produced the current account settings error. */
+    fun retry() {
+        when (_state.value.retryAction) {
+            AccountSettingsRetryAction.SAVE -> save()
+            AccountSettingsRetryAction.REFRESH -> refresh()
+            null -> if (_state.value.hasDirtyFields) save() else refresh()
         }
     }
 

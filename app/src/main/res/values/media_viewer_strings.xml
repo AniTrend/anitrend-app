@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessible action and zoom control label for enlarging an image in the full-screen media viewer. -->
+    <string name="action_media_viewer_zoom_in">Zoom in</string>
+    <!-- Accessible action and zoom control label for reducing image magnification in the full-screen media viewer. -->
+    <string name="action_media_viewer_zoom_out">Zoom out</string>
+    <!-- Accessibility action that pans a zoomed image toward the left. -->
+    <string name="action_media_viewer_pan_left">Pan left</string>
+    <!-- Accessibility action that pans a zoomed image toward the right. -->
+    <string name="action_media_viewer_pan_right">Pan right</string>
+    <!-- Accessibility action that pans a zoomed image toward the top. -->
+    <string name="action_media_viewer_pan_up">Pan up</string>
+    <!-- Accessibility action that pans a zoomed image toward the bottom. -->
+    <string name="action_media_viewer_pan_down">Pan down</string>
+</resources>

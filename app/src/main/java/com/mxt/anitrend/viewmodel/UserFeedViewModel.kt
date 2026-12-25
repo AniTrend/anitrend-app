@@ -39,24 +39,37 @@ class UserFeedViewModel(
     private val requestSequence: RequestSequence,
 ) : ViewModel() {
 
+    data class FeedRequestIdentity(
+        val queryKey: FeedQueryKey,
+        val requestToken: Long,
+        val generation: Long,
+        val page: Int,
+    )
+
     sealed interface UiState {
-        data object Loading : UiState
+        val identity: FeedRequestIdentity?
+
+        data class Loading(override val identity: FeedRequestIdentity?) : UiState
 
         data class Success(
+            override val identity: FeedRequestIdentity,
             val items: List<FeedItemUiModel>,
             val pageInfo: PageInfoRecord?,
             val loadedPages: Set<Int>,
             val replaceExisting: Boolean,
+            val isLoading: Boolean,
+            val requestedPage: Int,
         ) : UiState
 
-        data class Error(val message: String) : UiState
+        data class Error(
+            val message: String,
+            override val identity: FeedRequestIdentity,
+        ) : UiState
     }
 
     private data class ScreenState(
-        val queryKey: FeedQueryKey? = null,
+        val identity: FeedRequestIdentity? = null,
         val currentUserId: Long? = null,
-        val requestToken: Long = 0L,
-        val lastRequestedPage: Int = 1,
         val isLoading: Boolean = false,
         val errorMessage: String? = null,
     )
@@ -66,28 +79,24 @@ class UserFeedViewModel(
     val state: StateFlow<UiState> =
         screenState
             .flatMapLatest { screen ->
-                val queryKey = screen.queryKey ?: return@flatMapLatest flowOf(
-                    if (screen.errorMessage != null) {
-                        UiState.Error(screen.errorMessage)
-                    } else {
-                        UiState.Loading
-                    },
-                )
+                val identity = screen.identity ?: return@flatMapLatest flowOf(UiState.Loading(null))
 
                 combine(
-                    feedStore.observeQuery(queryKey),
+                    feedStore.observeQuery(identity.queryKey),
                     mutationRegistry.state,
                     flowOf(screen),
                 ) { query, operations, currentScreen ->
+                    val currentIdentity = checkNotNull(currentScreen.identity)
                     when {
                         currentScreen.errorMessage != null -> {
-                            UiState.Error(currentScreen.errorMessage)
+                            UiState.Error(currentScreen.errorMessage, currentIdentity)
                         }
                         currentScreen.isLoading && query.feeds.isEmpty() -> {
-                            UiState.Loading
+                            UiState.Loading(currentIdentity)
                         }
                         else -> {
                             UiState.Success(
+                                identity = currentIdentity,
                                 items = query.feeds.map { feed ->
                                     feed.toFeedItemUiModel(
                                         isLikePending = operations[OperationKey.feedLike(feed.id)].isRunning(),
@@ -97,7 +106,9 @@ class UserFeedViewModel(
                                 },
                                 pageInfo = query.pageInfo,
                                 loadedPages = query.loadedPages,
-                                replaceExisting = currentScreen.lastRequestedPage <= 1,
+                                replaceExisting = currentIdentity.page <= 1,
+                                isLoading = currentScreen.isLoading,
+                                requestedPage = currentIdentity.page,
                             )
                         }
                     }
@@ -105,7 +116,7 @@ class UserFeedViewModel(
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = UiState.Loading,
+                initialValue = UiState.Loading(null),
             )
 
     fun load(
@@ -116,9 +127,10 @@ class UserFeedViewModel(
         type: ActivityType?,
         isMixed: Boolean?,
         currentUserId: Long? = null,
-    ) {
+        onRequestStarted: (FeedRequestIdentity) -> Unit = {},
+    ): FeedRequestIdentity? {
         if (userId == null || userId <= 0) {
-            return
+            return null
         }
 
         val queryKey = FeedQueryKey(
@@ -129,13 +141,25 @@ class UserFeedViewModel(
             isFollowing = isFollowing,
             isMixed = isMixed,
         )
-        val token = if (page > 1) screenState.value.requestToken else requestSequence.next()
+        val generation = requestSequence.next()
+        val previousIdentity = screenState.value.identity
+        val token = if (page > 1 && previousIdentity?.queryKey == queryKey) {
+            previousIdentity.requestToken
+        } else {
+            generation
+        }
+        val identity = FeedRequestIdentity(
+            queryKey = queryKey,
+            requestToken = token,
+            generation = generation,
+            page = page,
+        )
+        // Install the section's request gate before this identity reaches collectors.
+        onRequestStarted(identity)
         screenState.update {
             it.copy(
-                queryKey = queryKey,
+                identity = identity,
                 currentUserId = currentUserId,
-                requestToken = token,
-                lastRequestedPage = page,
                 isLoading = true,
                 errorMessage = null,
             )
@@ -152,28 +176,34 @@ class UserFeedViewModel(
                 queryKey = queryKey,
                 readToken = token,
             ).onSuccess {
-                if (screenState.value.requestToken != token) {
-                    return@onSuccess
-                }
                 screenState.update { current ->
-                    current.copy(
-                        isLoading = false,
-                        errorMessage = null,
-                    )
+                    if (current.identity == identity) {
+                        current.copy(
+                            isLoading = false,
+                            errorMessage = null,
+                        )
+                    } else {
+                        current
+                    }
                 }
             }.onFailure { throwable ->
-                if (screenState.value.requestToken != token) {
+                if (screenState.value.identity != identity) {
                     return@onFailure
                 }
                 Timber.e(throwable, "UserFeedViewModel load failed")
                 screenState.update { current ->
-                    current.copy(
-                        isLoading = false,
-                        errorMessage = throwable.message ?: "Failed to load user feed",
-                    )
+                    if (current.identity == identity) {
+                        current.copy(
+                            isLoading = false,
+                            errorMessage = throwable.message ?: "Failed to load user feed",
+                        )
+                    } else {
+                        current
+                    }
                 }
             }
         }
+        return identity
     }
 
     fun toggleLike(feedId: Long) {

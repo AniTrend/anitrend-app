@@ -47,8 +47,9 @@ class SaveMediaListEntryInteractor(
         operationKey = operationKey,
         failureMessage = failureMessage,
     ) { revision, context ->
-        val currentUser = userRepository.cachedCurrentUser
-        val scoreFormat = currentUser?.mediaListOptions?.scoreFormat
+        val currentUser = userRepository.cachedCurrentUser?.takeIf { it.id > 0L }
+            ?: return@executeMutation MutationResult.Failure(message = "Media list save requires an authenticated owner")
+        val scoreFormat = currentUser.mediaListOptions?.scoreFormat
             ?.let { rawFormat -> runCatching { ScoreFormat.valueOf(rawFormat) }.getOrNull() }
             ?: ScoreFormat.POINT_100
         browseRepository.saveMediaListEntry(
@@ -73,10 +74,13 @@ class SaveMediaListEntryInteractor(
             revision = revision,
         ).fold(
             onSuccess = { entry ->
+                context.ensureSessionActive()
+                if (entry.userId != currentUser.id) {
+                    return@fold MutationResult.Failure(message = "Media list response belongs to a different owner")
+                }
                 val record = entry.toMediaListRecord(
                     revision = revision,
-                    ownerUserId = currentUser?.id,
-                    ownerUserName = currentUser?.name,
+                    ownerUserName = currentUser.name,
                 )
                 val refreshedMedia = entry.media
                     ?.takeIf {

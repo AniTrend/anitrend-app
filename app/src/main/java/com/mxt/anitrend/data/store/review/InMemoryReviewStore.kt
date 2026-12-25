@@ -38,17 +38,7 @@ class InMemoryReviewStore : ReviewStore {
 
     override fun observeReview(reviewId: Long): Flow<ReviewRecord?> = state.map { it.reviewsById[reviewId]?.review }.distinctUntilChanged()
 
-    override fun observeQuery(key: ReviewQueryKey): Flow<ReviewQueryResult> = state.map { currentState ->
-        val snapshot = currentState.queries[key]
-        ReviewQueryResult(
-            reviews = snapshot?.orderedReviewIds.orEmpty().mapNotNull { reviewId ->
-                currentState.reviewsById[reviewId]?.review
-            },
-            pageInfo = snapshot?.pageInfo,
-            loadedPages = snapshot?.loadedPages.orEmpty(),
-            stale = snapshot?.stale ?: false,
-        )
-    }.distinctUntilChanged()
+    override fun observeQuery(key: ReviewQueryKey): Flow<ReviewQueryResult> = state.map { currentState -> currentState.projectQuery(key) }.distinctUntilChanged()
 
     private fun reducePageLoaded(change: ReviewStoreChange.PageLoaded): ReviewStoreState {
         val currentState = mutableState.value

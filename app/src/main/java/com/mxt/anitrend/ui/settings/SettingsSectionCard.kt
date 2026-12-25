@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mxt.anitrend.R
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
@@ -53,8 +54,8 @@ internal fun SettingsSectionCard(
 private fun SettingsSectionCardPreview() {
     AniTrendTheme {
         SettingsSectionCard(
-            title = "Customize",
-            summary = "Customize the look and feel of the app",
+            title = stringResource(R.string.pref_header_appearance),
+            summary = stringResource(R.string.pref_header_appearance_summary),
             iconRes = R.drawable.ic_format_color_fill_grey_600_24dp,
         ) {
             Column {

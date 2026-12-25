@@ -12,22 +12,57 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.VisibleForTesting
+import com.mxt.anitrend.view.activity.CommonActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.mxt.anitrend.BuildConfig
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.detail.LogEntryAdapter
 import com.mxt.anitrend.databinding.ContentLoggingBinding
+import com.mxt.anitrend.model.entity.log.LogEntry
 import com.mxt.anitrend.model.entity.log.LogFilter
 import com.mxt.anitrend.model.entity.log.LogUiState
-import com.mxt.anitrend.util.NotifyUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.logging.LogEntryList
+import com.mxt.anitrend.ui.state.EmptyState
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.InlineRetrySnackbar
+import com.mxt.anitrend.ui.state.LoadingState
+
+import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.viewmodel.LoggingViewModel
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import timber.log.Timber
 
@@ -39,11 +74,13 @@ import timber.log.Timber
  */
 @Suppress("TooManyFunctions") // Logging lifecycle, filtering, and export actions stay centralized.
 class LoggingFragment : Fragment() {
+    private val settings: Settings by inject()
 
     private var _binding: ContentLoggingBinding? = null
     private val binding get() = requireNotNull(_binding)
-
-    private val logAdapter by lazy { LogEntryAdapter(requireContext()) }
+    private var renderedEntries by mutableStateOf(emptyList<LogEntry>())
+    private var logState by mutableStateOf<LogUiState>(LogUiState.Loading)
+    private var activeFilter by mutableStateOf(LogFilter.All)
 
     @VisibleForTesting
     internal val loggingViewModel: LoggingViewModel by viewModel()
@@ -64,33 +101,114 @@ class LoggingFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        configureRecycler()
-        configureFilterChips()
+        configureLogScreen()
         observeViewModel()
-        bindMetadataCard()
     }
 
-    private fun configureRecycler() {
-        binding.logRecycler.layoutManager = LinearLayoutManager(
-            requireContext(),
-            LinearLayoutManager.VERTICAL,
-            /* reverseLayout = */ true,
+    private fun configureLogScreen() {
+        binding.logScreen.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.logRecycler.adapter = logAdapter
-        binding.logRecycler.setHasFixedSize(true)
-    }
-
-    private fun configureFilterChips() {
-        binding.filterAll.isChecked = true
-        binding.filterGroup.setOnCheckedStateChangeListener { group, _ ->
-            val filter = when (group.checkedChipId) {
-                R.id.filter_error -> LogFilter.Error
-                R.id.filter_warning -> LogFilter.Warning
-                R.id.filter_info -> LogFilter.Info
-                R.id.filter_debug -> LogFilter.Debug
-                else -> LogFilter.All
+        binding.logScreen.setContent {
+            AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.text_about_general_information),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.text_about_application_version,
+                                            buildSupportVersion(),
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = "${Build.MANUFACTURER} ${Build.MODEL}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                    ) {
+                        items(LogFilter.values().toList(), key = { it.name }) { filter ->
+                            FilterChip(
+                                selected = activeFilter == filter,
+                                onClick = {
+                                    activeFilter = filter
+                                    loggingViewModel.setFilter(filter)
+                                },
+                                label = { Text(stringResource(filter.labelResource())) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        when (val state = logState) {
+                            LogUiState.Loading ->
+                                if (renderedEntries.isEmpty()) {
+                                    LoadingState(
+                                        modifier = Modifier.fillMaxSize(),
+                                        placeholder = { LogLoadingPlaceholder() },
+                                    )
+                                } else {
+                                    LogEntryList(entries = renderedEntries)
+                                }
+                            is LogUiState.Success ->
+                                if (renderedEntries.isEmpty()) {
+                                    EmptyState(
+                                        title = stringResource(R.string.layout_empty_response),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    LogEntryList(entries = renderedEntries)
+                                }
+                            is LogUiState.Error ->
+                                if (renderedEntries.isEmpty()) {
+                                    ErrorState(
+                                        message = state.message,
+                                        onRetry = loggingViewModel::load,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Box(Modifier.weight(1f)) {
+                                            LogEntryList(entries = renderedEntries)
+                                        }
+                                        InlineRetrySnackbar(
+                                            message = state.message,
+                                            onRetry = loggingViewModel::load,
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                        }
+                    }
+                }
             }
-            loggingViewModel.setFilter(filter)
         }
     }
 
@@ -98,26 +216,21 @@ class LoggingFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 loggingViewModel.state.collect { state ->
+                    logState = state
                     when (state) {
-                        is LogUiState.Loading -> binding.stateLayout.showLoading()
+                        LogUiState.Loading -> Unit
                         is LogUiState.Success -> {
-                            logAdapter.onItemsInserted(state.entries)
-                            binding.stateLayout.showContent()
+                            renderedEntries = state.entries
+                            activeFilter = state.filter
                         }
-                        is LogUiState.Error -> binding.stateLayout.showContent()
+                        is LogUiState.Error -> Unit
                     }
                 }
             }
         }
     }
 
-    private fun bindMetadataCard() {
-        binding.supportVersion.text = buildSupportVersion()
-        binding.supportDevice.text = "${Build.MANUFACTURER} ${Build.MODEL}"
-        binding.supportAndroid.text = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-    }
-
-    private fun buildSupportVersion(): String = "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+    private fun buildSupportVersion(): String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
     private fun buildSupportMetadata(): String {
         val version = buildSupportVersion()
@@ -178,25 +291,30 @@ class LoggingFragment : Fragment() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_PERMISSION &&
-            grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) {
-            performSaveToDownloads()
+        if (requestCode == REQUEST_PERMISSION) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                performSaveToDownloads()
+            } else {
+                (requireActivity() as CommonActivity).showSnackbarMessage(
+                    getString(R.string.error_logging_save_report),
+                )
+            }
         }
     }
 
     private fun performSaveToDownloads() {
+        val contentResolver = requireContext().applicationContext.contentResolver
         viewLifecycleOwner.lifecycleScope.launch {
-            loggingViewModel.saveToDownloads()
-                .onFailure { Timber.e(it) }
+            loggingViewModel.saveToDownloads(contentResolver)
+                .onFailure {
+                    Timber.e(it)
+                    (requireActivity() as CommonActivity).showSnackbarMessage(
+                        getString(R.string.error_logging_save_report),
+                    )
+                }
                 .onSuccess {
-                    NotifyUtil.createAlerter(
-                        requireActivity(),
-                        R.string.text_post_information,
-                        R.string.bug_report_saved,
-                        R.drawable.ic_insert_emoticon_white_24dp,
-                        R.color.colorStateGreen,
+                    (requireActivity() as CommonActivity).showSnackbarMessage(
+                        "${getString(R.string.text_post_information)}: ${getString(R.string.bug_report_saved)}",
                     )
                 }
         }
@@ -209,24 +327,23 @@ class LoggingFragment : Fragment() {
         }
     }
 
-    private fun requestWritePermission(): Boolean = if (ContextCompat.checkSelfPermission(
-            requireContext(),
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-        ) == PackageManager.PERMISSION_GRANTED
-    ) {
-        true
-    } else if (!shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+    private fun requestWritePermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return true
+        if (ContextCompat.checkSelfPermission(
+                requireContext(),
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            return true
+        }
         requestPermissions(
             arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
             REQUEST_PERMISSION,
         )
-        false
-    } else {
-        false
+        return false
     }
 
     override fun onDestroyView() {
-        binding.logRecycler.adapter = null
         _binding = null
         super.onDestroyView()
     }
@@ -235,4 +352,29 @@ class LoggingFragment : Fragment() {
     companion object {
         private const val REQUEST_PERMISSION = 102
     }
+}
+
+@Composable
+private fun LogLoadingPlaceholder() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        repeat(8) { index ->
+            Box(
+                Modifier
+                    .fillMaxWidth(if (index % 4 == 0) 0.56f else 0.92f)
+                    .height(14.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+            )
+        }
+    }
+}
+
+private fun LogFilter.labelResource(): Int = when (this) {
+    LogFilter.All -> R.string.log_filter_all
+    LogFilter.Error -> R.string.log_filter_error
+    LogFilter.Warning -> R.string.log_filter_warning
+    LogFilter.Info -> R.string.log_filter_info
+    LogFilter.Debug -> R.string.log_filter_debug
 }

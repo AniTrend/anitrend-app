@@ -128,5 +128,8 @@ class RegexUtilTests {
             "\n" +
             "Feel jealous yet <3"
         assertEquals(expected, actual)
+        assertEquals("", RegexUtil.findUserTags(null))
+        assertEquals("", RegexUtil.findUserTags(""))
+        assertEquals("", RegexUtil.convertToStandardMarkdown(null))
     }
 }

@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Required metadata fallback when the server category is unrecognized; never a filter choice. -->
+    <string name="label_metadata_unknown">Desconocido</string>
+    <!-- Release status for a series whose publication is temporarily suspended. -->
+    <string name="label_media_status_hiatus">En pausa</string>
+    <!-- Source material label for a production not adapted from an earlier work. -->
+    <string name="label_media_source_original">Obra original</string>
+    <!-- Source material label for a self-published manga or other work. -->
+    <string name="label_media_source_doujinshi">Obra autopublicada</string>
+    <!-- Source material label for a Japanese light novel. -->
+    <string name="label_media_source_light_novel">Novela ligera</string>
+    <!-- Source material label for a narrative-driven visual novel game. -->
+    <string name="label_media_source_visual_novel">Novela visual</string>
+    <!-- Source material label for a video game adaptation. -->
+    <string name="label_media_source_video_game">Videojuego</string>
+    <!-- Source material category for other known types of source, not unknown metadata. -->
+    <string name="label_media_source_other">Otra fuente</string>
+    <!-- Source material label for a novel originally published online. -->
+    <string name="label_media_source_web_novel">Novela web</string>
+    <!-- Source material label for a live-action film or television work. -->
+    <string name="label_media_source_live_action">Acción real</string>
+    <!-- Source material label for a non-video game. -->
+    <string name="label_media_source_game">Juego</string>
+    <!-- Source material label for comics other than manga. -->
+    <string name="label_media_source_comic">Cómic</string>
+    <!-- Source material label for a project spanning several media formats. -->
+    <string name="label_media_source_multimedia_project">Proyecto multimedia</string>
+    <!-- Source material label for an illustrated picture book. -->
+    <string name="label_media_source_picture_book">Libro ilustrado</string>
+    <!-- Character role caption for a primary character in a series. -->
+    <string name="label_character_role_main">Personaje principal</string>
+    <!-- Character role caption for a supporting character in a series. -->
+    <string name="label_character_role_supporting">Personaje secundario</string>
+    <!-- Character role caption for a background character in a series. -->
+    <string name="label_character_role_background">Personaje de fondo</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_japanese">Japonés</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_english">Inglés</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_korean">Coreano</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_french">Francés</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_german">Alemán</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hebrew">Hebreo</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hungarian">Húngaro</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_italian">Italiano</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_portuguese">Portugués</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_spanish">Español</string>
+    <!-- Relation category for an adaptation of another media work. -->
+    <string name="label_media_relation_adaptation">Adaptación</string>
+    <!-- Relation category for an alternative version of a media work. -->
+    <string name="label_media_relation_alternative">Versión alternativa</string>
+    <!-- Relation category for works that share characters. -->
+    <string name="label_media_relation_character">Personajes compartidos</string>
+    <!-- Relation category for a compilation of existing material. -->
+    <string name="label_media_relation_compilation">Recopilación</string>
+    <!-- Relation category for material contained within another work. -->
+    <string name="label_media_relation_contains">Contiene</string>
+    <!-- Relation category for another known relationship between media works. -->
+    <string name="label_media_relation_other">Otra relación</string>
+    <!-- Relation category for the main work that a side story belongs to. -->
+    <string name="label_media_relation_parent">Obra principal</string>
+    <!-- Relation category for a preceding media work. -->
+    <string name="label_media_relation_prequel">Precuela</string>
+    <!-- Relation category for a subsequent media work. -->
+    <string name="label_media_relation_sequel">Secuela</string>
+    <!-- Relation category for a side story of a main work. -->
+    <string name="label_media_relation_side_story">Historia paralela</string>
+    <!-- Relation category for the original source material of an adaptation. -->
+    <string name="label_media_relation_source">Material de origen</string>
+    <!-- Relation category for a related work with a different primary focus. -->
+    <string name="label_media_relation_spin_off">Spin-off</string>
+    <!-- Relation category for a shortened summary version of a media work. -->
+    <string name="label_media_relation_summary">Resumen</string>
+    <!-- Sort criterion using the server entity identifier. -->
+    <string name="label_sort_id">ID</string>
+    <!-- Sort criterion using the media entity identifier. -->
+    <string name="label_sort_media_id">ID del medio</string>
+    <!-- Sort criterion using the selected display title. -->
+    <string name="label_sort_title">Título</string>
+    <!-- Sort criterion using the romanized Japanese title. -->
+    <string name="label_sort_title_romaji">Título romanizado</string>
+    <!-- Sort criterion using the English media title. -->
+    <string name="label_sort_title_english">Título en inglés</string>
+    <!-- Sort criterion using the media title in its original script. -->
+    <string name="label_sort_title_native">Título en escritura original</string>
+    <!-- Sort criterion using anime or manga media type. -->
+    <string name="label_sort_type">Tipo de medio</string>
+    <!-- Sort criterion using the media format, such as television or film. -->
+    <string name="label_sort_format">Formato</string>
+    <!-- Sort criterion using the media release end date. -->
+    <string name="label_sort_end_date">Fecha de finalización</string>
+    <!-- Sort criterion using media popularity. -->
+    <string name="label_sort_popularity">Popularidad</string>
+    <!-- Sort criterion using the current media trend ranking. -->
+    <string name="label_sort_trending">Tendencia</string>
+    <!-- Sort criterion using the duration of an episode or film. -->
+    <string name="label_sort_duration">Duración</string>
+    <!-- Sort criterion using the number of manga volumes. -->
+    <string name="label_sort_volumes">Volúmenes</string>
+    <!-- Sort criterion using the number of manga volumes the user has read. -->
+    <string name="label_sort_volume_progress">Progreso de volúmenes</string>
+    <!-- Sort criterion using the number of times the user has repeated a series. -->
+    <string name="label_sort_repeat_count">Número de repeticiones</string>
+    <!-- Sort criterion using the priority assigned to a user list entry. -->
+    <string name="label_sort_priority">Prioridad</string>
+    <!-- Sort criterion using the time an entry was added to the user list. -->
+    <string name="label_sort_added_time">Fecha de adición</string>
+    <!-- Sort criterion using the last update time. -->
+    <string name="label_sort_updated_at">Última actualización</string>
+    <!-- Sort criterion using the community rating of a review. -->
+    <string name="label_sort_rating">Valoración de la reseña</string>
+    <!-- Sort criterion using the creation time of a review or other item. -->
+    <string name="label_sort_created_at">Fecha de creación</string>
+    <!-- Sort criterion using relevance to the current search query. -->
+    <string name="label_sort_search_match">Relevancia de búsqueda</string>
+    <!-- Sort criterion using a character or staff role. -->
+    <string name="label_sort_role">Rol</string>
+    <!-- Sort criterion using a voice actor language. -->
+    <string name="label_sort_language">Idioma</string>
+    <!-- Sort criterion using a date supplied by the current feature. -->
+    <string name="label_sort_date">Fecha</string>
+    <!-- Sort criterion using a timestamp supplied by the current feature. -->
+    <string name="label_sort_time">Hora</string>
+    <!-- Sort criterion using an episode number. -->
+    <string name="label_sort_episode">Episodio</string>
+</resources>

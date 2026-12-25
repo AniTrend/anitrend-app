@@ -10,6 +10,8 @@ import com.mxt.anitrend.graphql.generated.CurrentUserData
 import com.mxt.anitrend.graphql.generated.CurrentUserVariables
 import com.mxt.anitrend.graphql.generated.MangaFavouritesData
 import com.mxt.anitrend.graphql.generated.MangaFavouritesVariables
+import com.mxt.anitrend.graphql.generated.MediaFavouriteFlagsData
+import com.mxt.anitrend.graphql.generated.MediaFavouriteFlagsVariables
 import com.mxt.anitrend.graphql.generated.StaffFavouritesData
 import com.mxt.anitrend.graphql.generated.StaffFavouritesVariables
 import com.mxt.anitrend.graphql.generated.StudioFavouritesData
@@ -102,6 +104,12 @@ interface UserService {
     suspend fun getMangaFavourites(
         @Body request: GraphQLOperationRequest<MangaFavouritesVariables>,
     ): Response<GraphQLResponse<MangaFavouritesData>>
+
+    @POST("/")
+    @Headers("Content-Type: application/json")
+    suspend fun getMediaFavouriteFlags(
+        @Body request: GraphQLOperationRequest<MediaFavouriteFlagsVariables>,
+    ): Response<GraphQLResponse<MediaFavouriteFlagsData>>
 
     @POST("/")
     @Headers("Content-Type: application/json")

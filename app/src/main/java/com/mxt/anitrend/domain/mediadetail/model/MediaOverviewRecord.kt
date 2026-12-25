@@ -106,8 +106,8 @@ data class MediaOverviewTagRecord(
 
 /**
  * Studio projection as requested by the `StudioFragment` fragment within the media
- * overview query. Distinct from [com.mxt.anitrend.domain.model.StudioRecord], which
- * does not carry the `isAnimationStudio` flag requested by the fragment.
+ * overview query. [com.mxt.anitrend.domain.model.StudioRecord] is the dedicated
+ * studio detail projection with the same animation-studio classification.
  */
 data class MediaOverviewStudioRecord(
     val id: Long,

@@ -18,6 +18,7 @@ import com.mxt.anitrend.graphql.generated.CurrentUser
 import com.mxt.anitrend.graphql.generated.CurrentUserData
 import com.mxt.anitrend.graphql.generated.MangaFavourites
 import com.mxt.anitrend.graphql.generated.MangaFavouritesData
+import com.mxt.anitrend.graphql.generated.MediaFavouriteFlags
 import com.mxt.anitrend.graphql.generated.NotificationType
 import com.mxt.anitrend.graphql.generated.ScoreFormat
 import com.mxt.anitrend.graphql.generated.StaffFavourites
@@ -46,6 +47,7 @@ import com.mxt.anitrend.graphql.generated.UserTitleLanguage
 import com.mxt.anitrend.model.api.retro.anilist.UserService
 import com.mxt.anitrend.model.entity.anilist.Favourite
 import com.mxt.anitrend.model.entity.anilist.User
+import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.base.NotificationHistory
 import com.mxt.anitrend.model.entity.container.body.ConnectionContainer
 import com.mxt.anitrend.model.entity.container.body.PageContainer
@@ -58,6 +60,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.mxt.anitrend.model.entity.base.UserBase as UserEntity
+
+data class NotificationReadState(
+    val hasHistory: Boolean,
+    val readIds: Set<Long>,
+)
 
 class UserRepository(
     private val userService: UserService,
@@ -89,6 +96,46 @@ class UserRepository(
         boxQuery
             .getBoxStore(NotificationHistory::class.java)
             .put(notificationHistories)
+    }
+
+    /**
+     * Loads read ids only for the current projection, plus the global empty-history
+     * flag needed by the initial notification seeding rule.
+     */
+    suspend fun getNotificationReadState(notificationIds: Collection<Long>): Result<NotificationReadState> = withContext(ioDispatcher) {
+        runCatching {
+            val historyBox = boxQuery.getBoxStore(NotificationHistory::class.java)
+            val readIds = notificationIds.distinct().filterTo(mutableSetOf()) { id ->
+                historyBox.get(id) != null
+            }
+            NotificationReadState(
+                hasHistory = historyBox.count() > 0L,
+                readIds = readIds,
+            )
+        }
+    }
+
+    /** Persists read ids atomically; callers update rendered flags only after success. */
+    suspend fun saveNotificationReadIds(notificationIds: Collection<Long>): Result<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            if (notificationIds.isNotEmpty()) {
+                val history = notificationIds.distinct().map(::NotificationHistory)
+                boxQuery.getBoxStore(NotificationHistory::class.java).put(history)
+            }
+            Unit
+        }
+    }
+
+    /** Clears the cached unread badge after the notifications screen has loaded. */
+    suspend fun resetUnreadNotificationCount(): Result<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            val currentUser = boxQuery.currentUser
+            if (currentUser != null) {
+                currentUser.unreadNotificationCount = 0
+                saveCurrentUser(currentUser)
+            }
+            Unit
+        }
     }
 
     suspend fun getCurrentUser(asHtml: Boolean = false): Result<User> = withContext(ioDispatcher) {
@@ -232,7 +279,11 @@ class UserRepository(
             val request = AnimeFavourites.request(id = id?.toInt(), userName = userName, page = page, perPage = perPage)
             val response = userService.getAnimeFavourites(request)
             if (response.isSuccessful) {
-                handleAnimeFavourites(response.body() ?: throw IllegalStateException("Empty response body"))
+                val content = handleAnimeFavourites(response.body() ?: throw IllegalStateException("Empty response body"))
+                if (!content.isEmpty) {
+                    resolveViewerFavouriteFlags(content.connection.anime?.pageData.orEmpty())
+                }
+                content
             } else {
                 throw RuntimeException(response.apiError())
             }
@@ -254,7 +305,11 @@ class UserRepository(
             val request = MangaFavourites.request(id = id?.toInt(), userName = userName, page = page, perPage = perPage)
             val response = userService.getMangaFavourites(request)
             if (response.isSuccessful) {
-                handleMangaFavourites(response.body() ?: throw IllegalStateException("Empty response body"))
+                val content = handleMangaFavourites(response.body() ?: throw IllegalStateException("Empty response body"))
+                if (!content.isEmpty) {
+                    resolveViewerFavouriteFlags(content.connection.manga?.pageData.orEmpty())
+                }
+                content
             } else {
                 throw RuntimeException(response.apiError())
             }
@@ -264,6 +319,24 @@ class UserRepository(
     private fun handleMangaFavourites(body: GraphQLResponse<MangaFavouritesData>): ConnectionContainer<Favourite> {
         val data = handleGraphQLResponse(body)
         return data.toFavouriteConnection()
+    }
+
+    /** Nested owner favourites do not reliably carry current-viewer flags. */
+    private suspend fun resolveViewerFavouriteFlags(media: List<MediaBase>) {
+        if (media.isEmpty()) return
+        val response = userService.getMediaFavouriteFlags(
+            MediaFavouriteFlags.request(mediaIds = media.map { it.id.toInt() }, perPage = media.size),
+        )
+        if (!response.isSuccessful) throw RuntimeException(response.apiError())
+        val data = handleGraphQLResponse(response.body() ?: throw IllegalStateException("Empty response body"))
+        val flags = buildMap<Long, Boolean>(media.size) {
+            for (item in data.page?.media.orEmpty()) {
+                if (item != null) put(item.id.toLong(), item.isFavourite)
+            }
+        }
+        for (item in media) {
+            item.isFavourite = flags.getValue(item.id)
+        }
     }
 
     suspend fun getCharacterFavourites(

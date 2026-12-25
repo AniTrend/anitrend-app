@@ -23,6 +23,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:layout_marginStart="@dimen/spacing_xl"
+            android:layout_marginEnd="@dimen/spacing_xl"
             android:paddingVertical="@dimen/md_margin"
             android:textAlignment="center"
             android:textAppearance="?attr/textAppearanceTitleLarge"
@@ -32,8 +34,8 @@
         <ImageButton
             android:id="@+id/toolbar_search"
             style="?attr/materialIconButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="@dimen/spacing_xl"
+            android:layout_height="@dimen/spacing_xl"
             android:layout_gravity="center|start"
             android:contentDescription="@string/action_search"
             android:visibility="gone"
@@ -43,8 +45,8 @@
         <ImageButton
             android:id="@+id/toolbar_state"
             style="?attr/materialIconButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="@dimen/spacing_xl"
+            android:layout_height="@dimen/spacing_xl"
             android:layout_gravity="center|end"
             android:contentDescription="@string/Close"
             tools:src="@drawable/ic_close_grey_600_24dp" />

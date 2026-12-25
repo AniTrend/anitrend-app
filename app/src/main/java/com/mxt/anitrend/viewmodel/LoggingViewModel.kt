@@ -1,15 +1,25 @@
 package com.mxt.anitrend.viewmodel
 
+import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mxt.anitrend.BuildConfig
 import com.mxt.anitrend.model.entity.log.LogEntry
 import com.mxt.anitrend.model.entity.log.LogFilter
 import com.mxt.anitrend.model.entity.log.LogParser
 import com.mxt.anitrend.model.entity.log.LogUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +28,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.FileWriter
+import java.io.IOException
+import java.util.UUID
 
 /**
  * Produces a formatted metadata block describing the device, build, and app
@@ -47,6 +59,9 @@ class LoggingViewModel(
 
     /** The currently active filter; drives re-filtering after load or filter change. */
     private var currentFilter: LogFilter = LogFilter.All
+
+    /** Serializes Downloads lookup, replacement, and publication across repeated Save actions. */
+    private val downloadsSaveMutex = Mutex()
 
     /**
      * Reads the persisted log file, parses it, applies the current filter, and
@@ -154,17 +169,183 @@ class LoggingViewModel(
     }
 
     /**
-     * Copies the log file to the device Downloads directory.
-     * Callers should show user-facing feedback on success/failure.
+     * Saves the current log to Downloads. Android 10 and newer use the
+     * Downloads media collection; older Android versions retain the public
+     * Downloads file copy.
+     *
+     * @param contentResolver resolver used for scoped-storage export
      */
-    suspend fun saveToDownloads(): Result<Unit> = runCatching {
-        withContext(ioDispatcher) {
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_DOWNLOADS,
-            )
-            val destination = File(downloadsDir, DOWNLOADS_FILE_NAME)
-            destination.parentFile?.mkdirs()
-            logFileProvider().copyTo(destination, overwrite = true)
+    suspend fun saveToDownloads(contentResolver: ContentResolver): Result<Unit> {
+        downloadsSaveMutex.lock()
+        try {
+            withContext(ioDispatcher) {
+                val logFile = logFileProvider()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    saveToMediaStoreDownloads(contentResolver, logFile)
+                } else {
+                    val downloadsDir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS,
+                    )
+                    val destination = File(downloadsDir, DOWNLOADS_FILE_NAME)
+                    destination.parentFile?.mkdirs()
+                    logFile.copyTo(destination, overwrite = true)
+                }
+            }
+            return Result.success(Unit)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            return Result.failure(failure)
+        } finally {
+            downloadsSaveMutex.unlock()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveToMediaStoreDownloads(
+        contentResolver: ContentResolver,
+        logFile: File,
+    ) {
+        var previousReportUriToDelete: Uri? = null
+        logFile.inputStream().use { input ->
+            val downloadsCollection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+
+            fun displayName(uri: Uri): String? {
+                val cursor = contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                ) ?: throw IOException("Unable to verify bug report in Downloads")
+                return cursor.use { result ->
+                    if (result.moveToFirst()) result.getString(0) else null
+                }
+            }
+
+            val query = contentResolver.query(
+                downloadsCollection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND " +
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND " +
+                    "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?",
+                arrayOf(
+                    DOWNLOADS_FILE_NAME,
+                    "${Environment.DIRECTORY_DOWNLOADS}/",
+                    BuildConfig.APPLICATION_ID,
+                ),
+                null,
+            ) ?: throw IOException("Unable to inspect Downloads")
+            val existingUri = query.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    ContentUris.withAppendedId(downloadsCollection, cursor.getLong(0))
+                } else {
+                    null
+                }
+            }
+
+            // Keep the replacement hidden under a unique name until all source bytes are written.
+            val stagingName = "$DOWNLOADS_FILE_NAME.pending-${UUID.randomUUID()}"
+            val stagingValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, stagingName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val stagingUri = contentResolver.insert(downloadsCollection, stagingValues)
+                ?: throw IOException("Unable to create bug report in Downloads")
+            var previousRenameAttempted = false
+
+            try {
+                val outputStream = contentResolver.openOutputStream(stagingUri, "wt")
+                    ?: throw IOException("Unable to open bug report in Downloads")
+                outputStream.use { input.copyTo(it) }
+
+                if (existingUri != null) {
+                    // Keep the old row published under a backup name while the new row is published.
+                    previousRenameAttempted = true
+                    val backupName = "$DOWNLOADS_FILE_NAME.backup-${UUID.randomUUID()}"
+                    val backupValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, backupName)
+                    }
+                    if (contentResolver.update(existingUri, backupValues, null, null) <= 0) {
+                        throw IOException("Unable to preserve previous bug report")
+                    }
+                    if (displayName(existingUri) == DOWNLOADS_FILE_NAME) {
+                        throw IOException("Unable to free the requested report filename")
+                    }
+                }
+
+                val publishValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, DOWNLOADS_FILE_NAME)
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                if (contentResolver.update(stagingUri, publishValues, null, null) <= 0) {
+                    throw IOException("Unable to publish bug report in Downloads")
+                }
+                if (displayName(stagingUri) != DOWNLOADS_FILE_NAME) {
+                    throw IOException("Downloads could not preserve the requested report filename")
+                }
+            } catch (failure: Exception) {
+                fun stagingReservesRequestedName(): Boolean = try {
+                    displayName(stagingUri) == DOWNLOADS_FILE_NAME
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (inspectionFailure: Exception) {
+                    failure.addSuppressed(inspectionFailure)
+                    true
+                }
+
+                // Restore the old basename only when the staging row no longer reserves it.
+                // Unknown provider state stays conservative so rows cannot collide.
+                var stagingStillReservesRequestedName = true
+                try {
+                    val stagingDeleted = contentResolver.delete(stagingUri, null, null) > 0
+                    if (stagingDeleted) {
+                        stagingStillReservesRequestedName = false
+                    } else {
+                        failure.addSuppressed(IOException("Unable to remove incomplete bug report"))
+                        stagingStillReservesRequestedName = stagingReservesRequestedName()
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (cleanupFailure: Exception) {
+                    failure.addSuppressed(cleanupFailure)
+                    stagingStillReservesRequestedName = stagingReservesRequestedName()
+                }
+
+                if (existingUri != null && previousRenameAttempted && !stagingStillReservesRequestedName) {
+                    try {
+                        val restoreValues = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, DOWNLOADS_FILE_NAME)
+                        }
+                        if (contentResolver.update(existingUri, restoreValues, null, null) <= 0) {
+                            failure.addSuppressed(IOException("Unable to restore previous bug report"))
+                        } else if (displayName(existingUri) != DOWNLOADS_FILE_NAME) {
+                            failure.addSuppressed(IOException("Previous bug report filename was not restored"))
+                        }
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (rollbackFailure: Exception) {
+                        failure.addSuppressed(rollbackFailure)
+                    }
+                }
+                throw failure
+            }
+
+            previousReportUriToDelete = existingUri
+        }
+        val previousReportUri = previousReportUriToDelete
+        if (previousReportUri != null) {
+            try {
+                if (contentResolver.delete(previousReportUri, null, null) <= 0) {
+                    Timber.e(IOException("Unable to remove replaced bug report backup"))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (cleanupFailure: Exception) {
+                Timber.e(cleanupFailure, "Unable to remove replaced bug report backup")
+            }
         }
     }
 

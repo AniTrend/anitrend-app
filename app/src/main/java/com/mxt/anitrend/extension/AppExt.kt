@@ -13,13 +13,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import timber.log.Timber
 
-fun FragmentActivity.applyConfiguredTheme() {
-    runCatching {
-        // ConfigurationUtil().applyApplicationTheme()
-        recreate()
-    }.exceptionOrNull()?.printStackTrace()
-}
-
 /**
  * Request to hide the soft input window from the context of the window
  * that is currently accepting input. This should be called as a result

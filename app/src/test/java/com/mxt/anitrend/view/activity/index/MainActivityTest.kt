@@ -128,6 +128,46 @@ class MainActivityTest {
         )
     }
 
+    @Test
+    fun `fresh install redirects all ingress to onboarding except the explicit Firebase privacy destination`() {
+        assertTrue(
+            MainActivity.shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = true,
+                route = MainActivity.ROUTE_MEDIA,
+                categoryId = null,
+            ),
+        )
+        assertFalse(
+            MainActivity.shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = false,
+                route = MainActivity.ROUTE_MEDIA,
+                categoryId = null,
+            ),
+        )
+        assertTrue(
+            MainActivity.shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = true,
+                route = MainActivity.ROUTE_SETTINGS,
+                categoryId = "privacy",
+            ),
+        )
+        assertFalse(
+            MainActivity.shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = true,
+                route = MainActivity.ROUTE_SETTINGS,
+                categoryId = "privacy",
+                privacySettingsAvailable = true,
+            ),
+        )
+        assertTrue(
+            MainActivity.shouldRedirectFreshInstallToOnboarding(
+                isFreshInstall = true,
+                route = MainActivity.ROUTE_SETTINGS,
+                categoryId = "general",
+            ),
+        )
+    }
+
     // ── wire key ──
 
     @Test

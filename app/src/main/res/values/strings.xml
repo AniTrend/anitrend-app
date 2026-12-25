@@ -18,10 +18,8 @@
     <string name="composer_add_link_description">Add link</string>
     <string name="composer_add_youtube_description">Add YouTube video</string>
     <string name="composer_add_gif_description">Add GIF</string>
-    <string name="composer_add_emoticon_description">Add emoticon</string>
     <string name="composer_more_actions_description">More composer actions</string>
     <string name="composer_post">Post</string>
-    <string name="composer_reply_recipient_description">Reply recipient</string>
     <string name="composer_reply_to">Replying to %s</string>
     <string name="composer_reply_hint">Add to thread...</string>
     <string name="composer_send_description">Send</string>
@@ -251,8 +249,10 @@
     <string name="tip_character_options_message">Toggle the favourite state of this character. \n\nTap Here To Dismiss</string>
     <string name="tip_messages_title">Messages</string>
     <string name="tip_messages_text">View all your messages sent to you and the ones you sent. \n\nTap Here To Dismiss</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">Create Status Post</string>
-    <string name="tip_status_post_text">Post a status message for everyone to see. \n\nTap Here To Dismiss</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">Post a status message for everyone to see.</string>
     <string name="tip_notifications_title">Notifications</string>
     <string name="tip_notifications_text">Access all the notifications from one place. \n\nTap Here To Dismiss</string>
     <string name="tip_more_actions_title">More Actions</string>
@@ -663,6 +663,15 @@
     <string name="section_privacy_priority">Privacy &amp; priority</string>
     <string name="section_notes">Notes</string>
 
+    <!-- Title of the confirmation dialog for discarding changes to an anime or manga list entry -->
+    <string name="title_media_list_manage_discard">Discard changes?</string>
+    <!-- Message in the confirmation dialog explaining that unsaved media-list entry edits will be lost -->
+    <string name="message_media_list_manage_discard">You have unsaved changes to this list entry. Discard them and close?</string>
+    <!-- Confirmation action that discards unsaved media-list entry changes -->
+    <string name="action_media_list_manage_discard">Discard</string>
+    <!-- Action that closes the discard confirmation and returns to editing the media-list entry -->
+    <string name="action_media_list_manage_keep_editing">Keep editing</string>
+
     <string name="dialog_title_volumes_read">Volumes Read</string>
     <string name="dialog_title_chapters_read">Chapters Read</string>
     <string name="dialog_title_reread">Reread</string>
@@ -689,11 +698,46 @@
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">Enter your comment</string>
-    <string name="text_edit_mode">Edit Mode Active!</string>
-    <string name="text_preview_mode">Preview Mode Active!</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">Success, don\'t forget to refresh your feed!</string>
+    <!-- Label for the writable tab in the Markdown composer -->
+    <string name="action_composer_write">Write</string>
+    <!-- Accessible label for the bold formatting action in the Markdown composer -->
+    <string name="action_composer_format_bold">Bold</string>
+    <!-- Accessible label for the italic formatting action in the Markdown composer -->
+    <string name="action_composer_format_italic">Italic</string>
+    <!-- Menu label for wrapping selected text in strikethrough Markdown -->
+    <string name="action_composer_format_strike">Strikethrough</string>
+    <!-- Menu label for inserting a numbered-list Markdown prefix -->
+    <string name="action_composer_format_numbered_list">Numbered list</string>
+    <!-- Menu label for inserting a bulleted-list Markdown prefix -->
+    <string name="action_composer_format_bullet_list">Bulleted list</string>
+    <!-- Menu label for inserting a heading Markdown prefix -->
+    <string name="action_composer_format_heading">Heading</string>
+    <!-- Menu label for wrapping selected text in centered Markdown -->
+    <string name="action_composer_format_center">Center align</string>
+    <!-- Menu label for inserting a quote Markdown prefix -->
+    <string name="action_composer_format_quote">Quote</string>
+    <!-- Menu label for wrapping selected text in code Markdown -->
+    <string name="action_composer_format_code">Code</string>
+    <!-- Accessible label for opening the expanded Markdown editor -->
+    <string name="description_composer_expand">Expand editor</string>
+    <!-- Heading shown for a new reply in the comments composer -->
+    <string name="title_composer_reply">Reply</string>
+    <!-- Heading shown while editing a reply in the comments composer -->
+    <string name="title_composer_edit_reply">Edit reply</string>
+    <!-- Heading shown when starting a message composition -->
+    <string name="title_composer_message">New message</string>
+    <!-- Heading shown while editing an existing message -->
+    <string name="title_composer_edit_message">Edit message</string>
+    <!-- Title of the confirmation shown before discarding a changed composer draft -->
+    <string name="title_composer_discard">Discard draft?</string>
+    <!-- Message shown before discarding a changed, nonempty composer draft -->
+    <string name="message_composer_discard">Your draft has unsaved changes. Discard it and close?</string>
+    <!-- Positive action that discards the changed composer draft -->
+    <string name="action_composer_discard">Discard</string>
+    <!-- Negative action that keeps the composer draft open -->
+    <string name="action_composer_keep_editing">Keep editing</string>
+
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">Feature is disabled in this context!</string>
@@ -821,9 +865,6 @@
     <string name="dialog_title_completed_at">Finish Date</string>
     <string name="dialog_button_clear">Clear</string>
 
-    <string name="pref_header_customize">Customize</string>
-    <string name="pref_header_customize_summary">Customize the look and feel of the app</string>
-    <string name="text_application_restart_required">Please restart the application for changes to take effect</string>
 
     <!-- Image Preview strings -->
     <string name="image_preview_title">Preview</string>
@@ -862,6 +903,10 @@
     <string name="studio_error_generic">Couldn\'t load this studio</string>
     <!-- TalkBack description for the studio loading indicator -->
     <string name="studio_loading_content_description">Loading studio</string>
+    <!-- Translator: Identify a studio that produces anime rather than another kind of company. -->
+    <string name="label_studio_animation">Animation studio</string>
+    <!-- Translator: Label a studio that is not classified as an animation studio. -->
+    <string name="label_studio_other_company">Other company</string>
 
     <!-- Character detail strings -->
     <!-- Loading caption shown while the character is being fetched -->
@@ -897,6 +942,8 @@
     <string name="app_log">App Logs</string>
     <string name="save_bug_report">Save Bug Report</string>
     <string name="bug_report_saved">Bug Report saved to Downloads Folder (AniTrend Logcat.txt)</string>
+    <!-- Snackbar shown when saving the bug report to Downloads fails; invite the user to retry. -->
+    <string name="error_logging_save_report">Could not save AniTrend Logcat.txt. Check storage access and available space, then try again.</string>
 
     <string name="log_filter_all">All</string>
     <string name="log_filter_error">Error</string>
@@ -932,32 +979,18 @@
     <string name="dialog_message_delete_activity">Are you sure you want delete this activity? This is irreversible!!</string>
 
     <string name="pref_title_display_adult_content">Display Adult Content</string>
-    <string name="pref_summary_display_adult_content">Allow the application to show NSFW content, for this to work +18 content must be enabled in anilist</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">Controls whether this device requests adult content. It does not change your AniList account setting.</string>
 
     <string name="pref_summary_clear_notification_on_dismiss">Marks notifications as read when you dismiss them from the status bar</string>
     <string name="pref_title_clear_notification_on_dismiss">Mark all notifications as read on dismiss</string>
-
-    <string name="pref_summary_notification_work_around">Enable this only if you\'re not getting notifications</string>
-    <string name="pref_title_notification_work_around">Notification workaround</string>
     <string name="title_bottom_sheet_spoiler">Spoiler</string>
     <string name="notification_action_mark_as_read">Mark as read</string>
 
-    <string name="pref_header_accessibility">Accessibility</string>
-    <string name="pref_header_accessibility_summary">Adjust display for accessibility needs</string>
     <string name="pref_header_appearance">Appearance</string>
     <string name="pref_header_appearance_summary">Customize visual appearance and density</string>
-    <string name="pref_header_content">Content</string>
-    <string name="pref_header_content_summary">Control how content is displayed</string>
-    <string name="pref_title_accent_color">Accent color</string>
-    <string name="pref_title_autoplay">Auto-play trailers</string>
-    <string name="pref_title_font_scale">Font scale</string>
-    <string name="pref_title_high_contrast">High contrast mode</string>
-    <string name="pref_title_list_density">List density</string>
-    <string name="pref_title_reduce_motion">Reduce motion</string>
     <string name="pref_title_score_format">Score format</string>
-    <string name="pref_title_spoiler_behavior">Spoiler behavior</string>
     <string name="pref_title_title_language">Preferred title language</string>
-    <string name="pref_summary_placeholder">Coming soon</string>
 
     <string name="search_hint">Search</string>
     <string name="patreon">https://www.patreon.com/wax911</string>
@@ -967,10 +1000,8 @@
     <!-- Strings for the current-user AniList account settings slice. -->
     <!-- ============================================================ -->
 
-    <!-- Settings hub category for the signed-in user's AniList account options -->
-    <string name="pref_header_account">Account</string>
-    <!-- Summary line under the Account settings hub category -->
-    <string name="pref_header_account_summary">Manage your AniList account profile and list preferences</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">Manage your AniList account profile and list preferences</string>
 
     <!-- Section header for the profile fields on the account settings screen -->
     <string name="account_section_profile">Profile</string>
@@ -996,8 +1027,8 @@
     <string name="account_summary_airing_notifications">Get notified when a tracked series airs a new episode</string>
     <!-- Label for the server-side adult content switch. Must read as an AniList account setting, not the local app toggle -->
     <string name="account_title_display_adult_content">Adult content (AniList account)</string>
-    <!-- Helper text clarifying the adult content switch edits the server-side AniList account, separate from the app local setting -->
-    <string name="account_summary_display_adult_content">Controls whether adult content is shown on your AniList account. This is separate from the app\'s local adult content setting.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">Controls adult content on your AniList account. After a successful save or refresh, this device uses the returned value.</string>
 
     <!-- Shown for the list row order value when the server has not set a custom order -->
     <string name="account_row_order_default">Default</string>
@@ -1024,4 +1055,17 @@
     <string name="account_loading_content_description">Loading account settings</string>
     <!-- TalkBack description for the account settings saving indicator -->
     <string name="account_saving_content_description">Saving account settings</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">Notifications on this device</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">This app can show notifications on this device.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">Notifications are blocked. Manage permission in system settings.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">Enable</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">Open settings</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">Device-only setting. Sign in to change your AniList account preferences.</string>
+
 </resources>

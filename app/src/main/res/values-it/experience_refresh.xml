@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Heading on the first onboarding page introducing anime and manga discovery. -->
+    <string name="title_onboarding_discover">Trova la tua prossima storia</string>
+    <!-- Supporting copy on the discovery page about exploring anime and manga and filtering by what to watch or read. -->
+    <string name="message_onboarding_discover">Esplora anime e manga, poi affina l\'elenco con filtri adatti a ciò che vuoi guardare o leggere.</string>
+    <!-- Heading on the second onboarding page introducing list and progress tracking. -->
+    <string name="title_onboarding_track">Tieni aggiornate le tue liste</string>
+    <!-- Supporting copy on the tracking page about saving titles, opening the Anime in corso section, and updating viewing or reading progress. -->
+    <string name="message_onboarding_track">Aggiungi anime e manga alle tue liste, passa alla sezione « Anime in corso » e aggiorna i progressi mentre guardi o leggi.</string>
+    <!-- Heading on the third onboarding page introducing AniList activity and social features. -->
+    <string name="title_onboarding_social">Segui la conversazione</string>
+    <!-- Supporting copy on the social page about AniList activity, comments, replies, messages, and optional connection. -->
+    <string name="message_onboarding_social">Esplora l\'attività su AniList, partecipa a commenti e risposte e usa i messaggi. Collega AniList quando vuoi.</string>
+    <!-- Heading on the final onboarding page introducing the user's choice of how to begin. -->
+    <string name="title_onboarding_start">Inizia a modo tuo</string>
+    <!-- Supporting copy on the final onboarding page; AniList stays a brand, account-linked actions require connection, and guests can connect later. -->
+    <string name="message_onboarding_start">Collega AniList per usare le funzioni legate al tuo account, oppure continua come ospite. Potrai collegarti più tardi.</string>
+    <!-- Accessibility description of the discovery illustration with a search icon, two media filters, and two poster cards. -->
+    <string name="description_onboarding_discover">Un’icona di ricerca, due filtri per i media e due locandine rappresentano la scoperta di nuove serie.</string>
+    <!-- Accessibility description of one list card, an Airing status pill, and a progress stepper. -->
+    <string name="description_onboarding_track">Una scheda della lista, l’etichetta a pillola « Anime in corso » e un indicatore di avanzamento a tappe rappresentano il monitoraggio degli episodi e dei capitoli.</string>
+    <!-- Accessibility description of the single activity card and reply line in the social illustration. -->
+    <string name="description_onboarding_social">Una scheda dell’attività e una linea di risposta rappresentano le interazioni nel feed.</string>
+    <!-- Accessibility description of the starting node branching into two choices: AniList connection or guest use. -->
+    <string name="description_onboarding_start">Un nodo iniziale che si dirama in due scelte rappresenta la possibilità di collegarsi ad AniList o continuare come ospite.</string>
+    <!-- Onboarding page position; %1$d is the current one-based page and %2$d is the total page count. -->
+    <string name="label_onboarding_page" formatted="true">Pagina %1$d di %2$d</string>
+    <!-- Button moving to the next onboarding page without completing onboarding. -->
+    <string name="action_onboarding_next">Avanti</string>
+    <!-- Button moving to the previous onboarding page. -->
+    <string name="action_onboarding_previous">Indietro</string>
+    <!-- Final-page button opening the existing AniList authentication flow. -->
+    <string name="action_onboarding_connect">Collega AniList</string>
+    <!-- Final-page completion button that lets the user continue without signing in. -->
+    <string name="action_onboarding_guest">Continua come ospite</string>
+    <!-- Optional final-page action opening the app's real privacy controls when available. -->
+    <string name="action_onboarding_privacy">Opzioni per la privacy</string>
+    <!-- Short label in the decorative connection infographic for using AniTrend without signing in. -->
+    <string name="label_onboarding_guest">Ospite</string>
+    <!-- Accessible action in the full-screen image viewer that increases magnification. -->
+    <string name="action_media_viewer_zoom_in">Aumenta lo zoom</string>
+    <!-- Accessible action in the full-screen image viewer that decreases magnification. -->
+    <string name="action_media_viewer_zoom_out">Riduci lo zoom</string>
+    <!-- Accessible action that pans a zoomed image toward the left. -->
+    <string name="action_media_viewer_pan_left">Sposta l\'immagine a sinistra</string>
+    <!-- Accessible action that pans a zoomed image toward the right. -->
+    <string name="action_media_viewer_pan_right">Sposta l\'immagine a destra</string>
+    <!-- Accessible action that pans a zoomed image toward the top. -->
+    <string name="action_media_viewer_pan_up">Sposta l\'immagine verso l\'alto</string>
+    <!-- Accessible action that pans a zoomed image toward the bottom. -->
+    <string name="action_media_viewer_pan_down">Sposta l\'immagine verso il basso</string>
+    <!-- Title of the confirmation dialog for discarding unsaved changes to an anime or manga list entry. -->
+    <string name="title_media_list_manage_discard">Scartare le modifiche?</string>
+    <!-- Confirmation prompt for a dirty media-list draft; explain that unsaved entry edits will be lost if the user closes. -->
+    <string name="message_media_list_manage_discard">Questa voce della lista contiene modifiche non salvate. Vuoi scartarle e chiudere?</string>
+    <!-- Confirmation action that discards unsaved media-list entry edits. -->
+    <string name="action_media_list_manage_discard">Scarta modifiche</string>
+    <!-- Action that closes the discard confirmation and returns to editing the media-list entry. -->
+    <string name="action_media_list_manage_keep_editing">Continua a modificare</string>
+    <!-- Tab label for the writable mode of the Markdown composer, opposite Preview. -->
+    <string name="action_composer_write">Scrivi</string>
+    <!-- Markdown toolbar action that applies bold formatting to selected composer text. -->
+    <string name="action_composer_format_bold">Grassetto</string>
+    <!-- Markdown toolbar action that applies italic formatting to selected composer text. -->
+    <string name="action_composer_format_italic">Corsivo</string>
+    <!-- Markdown toolbar action that applies strikethrough formatting to selected composer text. -->
+    <string name="action_composer_format_strike">Barrato</string>
+    <!-- Markdown toolbar action that inserts a numbered-list marker; this is formatting, not list content. -->
+    <string name="action_composer_format_numbered_list">Elenco numerato</string>
+    <!-- Markdown toolbar action that inserts a bulleted-list marker; this is formatting, not list content. -->
+    <string name="action_composer_format_bullet_list">Elenco puntato</string>
+    <!-- Markdown toolbar action that inserts a heading prefix; this is Markdown formatting, not a screen title. -->
+    <string name="action_composer_format_heading">Intestazione</string>
+    <!-- Markdown toolbar action that applies centered Markdown formatting to selected text. -->
+    <string name="action_composer_format_center">Allinea al centro</string>
+    <!-- Markdown toolbar action that formats selected content as a Markdown block quote, not spoken dialogue. -->
+    <string name="action_composer_format_quote">Citazione</string>
+    <!-- Markdown toolbar action that applies Markdown code formatting to selected text, not a prompt to write code. -->
+    <string name="action_composer_format_code">Codice</string>
+    <!-- Accessible action that opens the expanded Markdown editor. -->
+    <string name="description_composer_expand">Espandi l\'editor</string>
+    <!-- Heading for composing a new reply in a comment thread. -->
+    <string name="title_composer_reply">Rispondi</string>
+    <!-- Heading shown while editing an existing reply in a comment thread. -->
+    <string name="title_composer_edit_reply">Modifica la risposta</string>
+    <!-- Heading shown when starting a new message. -->
+    <string name="title_composer_message">Nuovo messaggio</string>
+    <!-- Heading shown while editing an existing message. -->
+    <string name="title_composer_edit_message">Modifica il messaggio</string>
+    <!-- Title of the confirmation shown before discarding a changed composer draft. -->
+    <string name="title_composer_discard">Scartare la bozza?</string>
+    <!-- Confirmation prompt for a dirty, nonempty composer draft; explain that unsaved text will be lost if closed. -->
+    <string name="message_composer_discard">La bozza contiene modifiche non salvate. Vuoi scartarla e chiudere?</string>
+    <!-- Positive action that discards the changed composer draft. -->
+    <string name="action_composer_discard">Scarta bozza</string>
+    <!-- Negative action that keeps the composer draft open for further editing. -->
+    <string name="action_composer_keep_editing">Continua a scrivere</string>
+    <!-- Studio category label for a known company that produces animation, not an anime title or genre. -->
+    <string name="label_studio_animation">Studio di animazione</string>
+    <!-- Studio category label for a known company that is not classified as an animation studio; this does not mean unknown. -->
+    <string name="label_studio_other_company">Altra azienda</string>
+</resources>

@@ -35,7 +35,7 @@ class RapidIncrementSequencingTest {
             operationIdGenerator = FixedOperationIdGenerator("increment-1", "increment-2"),
             sessionEpoch = SessionEpoch(),
         )
-        val seed = aMediaList(id = 7, mediaId = 303, progress = 5).toRecord(revision = 0L)
+        val seed = aMediaList(id = 7, mediaId = 303, progress = 5, userId = 1L).toRecord(revision = 0L)
         store.apply(MediaListStoreChange.EntryUpserted(seed))
 
         val order = mutableListOf<String>()
@@ -89,7 +89,7 @@ class RapidIncrementSequencingTest {
         secondJob.join()
     }
 
-    private fun com.mxt.anitrend.model.entity.anilist.MediaList.toRecord(revision: Long) = toMediaListRecord(revision = revision, ownerUserId = 1L)
+    private fun com.mxt.anitrend.model.entity.anilist.MediaList.toRecord(revision: Long) = toMediaListRecord(revision = revision)
 
     private class FixedOperationIdGenerator(
         private vararg val operationIds: String,

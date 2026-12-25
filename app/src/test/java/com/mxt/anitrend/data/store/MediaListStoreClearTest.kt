@@ -3,7 +3,6 @@ package com.mxt.anitrend.data.store
 import com.mxt.anitrend.data.store.medialist.InMemoryMediaListStore
 import com.mxt.anitrend.data.store.medialist.MediaListQueryKey
 import com.mxt.anitrend.data.store.medialist.MediaListStoreChange
-import com.mxt.anitrend.data.store.medialist.MediaListStoreState
 import com.mxt.anitrend.domain.medialist.model.MediaListRecord
 import com.mxt.anitrend.domain.model.MediaSummaryRecord
 import com.mxt.anitrend.domain.model.PageInfoRecord
@@ -11,7 +10,8 @@ import com.mxt.anitrend.graphql.generated.MediaListSort
 import com.mxt.anitrend.graphql.generated.MediaListStatus
 import com.mxt.anitrend.graphql.generated.MediaType
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,16 +32,21 @@ class MediaListStoreClearTest {
         store.apply(
             MediaListStoreChange.CollectionLoaded(
                 queryKey = queryKey,
+                ownerUserId = 1L,
                 token = 1L,
                 entries = listOf(entry),
                 pageInfo = createPageInfo(1),
             ),
         )
-        store.apply(MediaListStoreChange.EntryDeleted(entryId = 10L, mediaId = 100L, revision = 5L))
+        store.apply(MediaListStoreChange.EntryDeleted(entryId = 10L, ownerUserId = 1L, mediaId = 100L, revision = 5L))
 
         store.clear()
 
-        assertEquals(MediaListStoreState(), store.state.value)
+        assertTrue(store.state.value.entriesById.isEmpty())
+        assertTrue(store.state.value.owners.isEmpty())
+        assertTrue(store.state.value.queries.isEmpty())
+        assertNull(store.state.value.entryForOwner(1L, 100L))
+        assertFalse(store.state.value.wasDeletedForOwner(1L, 100L, 10L))
 
         store.apply(MediaListStoreChange.EntryUpserted(entry))
 

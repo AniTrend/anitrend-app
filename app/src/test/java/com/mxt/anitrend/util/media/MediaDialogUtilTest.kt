@@ -1,7 +1,7 @@
 package com.mxt.anitrend.util.media
 
 import android.content.Context
-import com.mxt.anitrend.fixture.MediaListFixtures
+import com.mxt.anitrend.util.KeyUtil
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
@@ -20,9 +20,7 @@ class MediaDialogUtilTest {
     @Test
     fun createSeriesManage_nonFragmentActivityContext_shouldNotThrow() {
         val context = mock(Context::class.java)
-        val media = MediaListFixtures.anAnimeMediaBase()
-
-        // Should return early without throwing
-        MediaDialogUtil.createSeriesManage(context, media)
+        // The non-FragmentActivity context is rejected before the sheet is opened.
+        MediaDialogUtil.createSeriesManage(context, mediaId = 1L, mediaType = KeyUtil.ANIME)
     }
 }

@@ -4,27 +4,25 @@ package com.mxt.anitrend.ui
 
 import android.content.Context
 import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewParent
-import android.view.accessibility.AccessibilityWindowInfo
-import androidx.core.widget.NestedScrollView
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.mxt.anitrend.R
 import com.mxt.anitrend.domain.mediadetail.model.MediaOverviewRecord
 import com.mxt.anitrend.domain.mediadetail.model.MediaOverviewTagRecord
 import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.repository.MediaRepository
 import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.view.fragment.detail.MediaOverviewSection
 import com.mxt.anitrend.viewmodel.MediaOverviewViewModel
 import com.mxt.anitrend.widget.ProgressLayoutTestActivity
@@ -34,11 +32,15 @@ import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MediaOverviewTagInteractionTest {
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
     @Test
     fun tagMoreActionKeepsExistingBrowseCallback() {
         val tag =
@@ -99,15 +101,18 @@ class MediaOverviewTagInteractionTest {
                 ioDispatcher = Dispatchers.Main.immediate,
             )
         val openedTag = AtomicReference<String?>()
-        val moreLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.More)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val moreLabel = context.getString(R.string.More)
         val section =
             MediaOverviewSection(
+                markwon = createRouteMarkwon(context),
                 viewModel = viewModel,
                 mediaId = MEDIA_ID,
                 mediaType = MediaType.ANIME.name,
                 onOpenGenre = {},
                 onOpenTag = openedTag::set,
                 onOpenStudio = {},
+                onPreviewCover = {},
                 onOpenTrailer = {},
             )
 
@@ -117,36 +122,15 @@ class MediaOverviewTagInteractionTest {
                 section.start(activity)
                 section.select()
             }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { activity ->
-                val tagsRecycler = activity.findViewById<RecyclerView>(R.id.tags_recycler)
-                findNestedScrollView(tagsRecycler)?.fullScroll(View.FOCUS_DOWN)
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { activity ->
-                val tagsRecycler = activity.findViewById<RecyclerView>(R.id.tags_recycler)
-                requireNotNull(tagsRecycler.findViewHolderForAdapterPosition(0)).itemView.performClick()
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            InstrumentationRegistry.getInstrumentation().waitForFocusedWindowContainingText(
-                TAG_DESCRIPTION,
-                AccessibilityWindowInfo.TYPE_APPLICATION,
-            )
-
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(TAG_NAME).performScrollTo().performClick()
+            composeRule.waitForIdle()
             onView(withText(TAG_DESCRIPTION)).inRoot(isDialog()).check(matches(isDisplayed()))
-            onView(withText(moreLabel)).inRoot(isDialog()).perform(click())
+            composeRule.onNodeWithText(moreLabel).performClick()
+            composeRule.waitForIdle()
             assertEquals(TAG_NAME, openedTag.get())
             scenario.onActivity { section.clear() }
         }
-    }
-
-    private fun findNestedScrollView(view: View): NestedScrollView? {
-        var parent: ViewParent? = view.parent
-        while (parent is View) {
-            if (parent is NestedScrollView) return parent
-            parent = parent.parent
-        }
-        return null
     }
 
     private companion object {

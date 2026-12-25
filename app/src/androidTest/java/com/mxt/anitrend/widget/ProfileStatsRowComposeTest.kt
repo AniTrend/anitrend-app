@@ -4,11 +4,16 @@ package com.mxt.anitrend.widget
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -17,14 +22,23 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
 import com.mxt.anitrend.domain.user.model.UserStatisticsRecord
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.profile.AboutPanelStats
+import com.mxt.anitrend.ui.profile.AboutPanelStatsRow
 import com.mxt.anitrend.ui.profile.ProfileStatsRow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
@@ -132,6 +146,107 @@ class ProfileStatsRowComposeTest {
             }
             waitForIdle()
             onNodeWithText("1.0 Years").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun largeTextStatisticWordsAndTargetsRemainSeparateInLtr() {
+        assertLargeStatisticWordsAndTargets(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun largeTextStatisticWordsAndTargetsRemainSeparateInRtl() {
+        assertLargeStatisticWordsAndTargets(LayoutDirection.Rtl)
+    }
+
+    @Test
+    fun largeTextOverviewStatisticWordsAndTargetsRemainSeparateInLtr() {
+        assertLargeStatisticWordsAndTargets(LayoutDirection.Ltr, overview = true)
+    }
+
+    @Test
+    fun largeTextOverviewStatisticWordsAndTargetsRemainSeparateInRtl() {
+        assertLargeStatisticWordsAndTargets(LayoutDirection.Rtl, overview = true)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun assertLargeStatisticWordsAndTargets(direction: LayoutDirection, overview: Boolean = false) {
+        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
+            val host = requireNotNull(activity)
+            runOnUiThread {
+                host.setContentView(
+                    ComposeView(host).apply {
+                        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                        setContent {
+                            CompositionLocalProvider(
+                                LocalDensity provides Density(LocalDensity.current.density, 2f),
+                                LocalLayoutDirection provides direction,
+                            ) {
+                                AniTrendTheme {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        if (overview) {
+                                            AboutPanelStatsRow(
+                                                stats = AboutPanelStats("28", "219", "1.2 K"),
+                                                onFollowingClick = {},
+                                                onFollowersClick = {},
+                                                onFavouritesClick = {},
+                                                // Actual 360dp host minus outer/card insets and the 56dp avatar.
+                                                modifier = Modifier.width(240.dp),
+                                            )
+                                        } else {
+                                            ProfileStatsRow(
+                                                stats = UserStatisticsRecord(
+                                                    anime = UserStatisticsRecord.Anime(count = 462, minutesWatched = 103_511),
+                                                    manga = UserStatisticsRecord.Manga(count = 508, chaptersRead = 11_900),
+                                                ),
+                                                onAnimeTotalClick = {},
+                                                onAnimeTimeClick = {},
+                                                onMangaTotalClick = {},
+                                                onMangaChaptersClick = {},
+                                                modifier = Modifier.width(304.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            val labels = if (overview) {
+                listOf(R.string.following, R.string.followers, R.string.favourites)
+            } else {
+                listOf(R.string.anime, R.string.anime_time, R.string.manga, R.string.chapters)
+            }.map(host::getString)
+            val targets = labels.map { label ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layouts) }
+                val layout = layouts.single()
+                assertEquals(direction, layout.layoutInput.layoutDirection)
+                assertEquals(label.length, layout.getLineEnd(layout.lineCount - 1))
+                repeat(layout.lineCount) { line ->
+                    val end = layout.getLineEnd(line, visibleEnd = true)
+                    assertTrue(
+                        "$label must wrap between words, not inside a word",
+                        end == label.length || label[end].isWhitespace(),
+                    )
+                    assertFalse("$label must not be ellipsized", layout.isLineEllipsized(line))
+                    assertTrue(
+                        "$label glyphs fit their measured width",
+                        layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f,
+                    )
+                }
+                onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().touchBoundsInRoot
+            }
+            val minimumTarget = 48f * host.resources.displayMetrics.density
+            targets.forEachIndexed { index, target ->
+                assertTrue("statistic retains touch width", target.width >= minimumTarget)
+                assertTrue("statistic retains touch height", target.height >= minimumTarget)
+                targets.drop(index + 1).forEach { other ->
+                    assertFalse("statistic targets remain separate", target.overlaps(other))
+                }
+            }
         }
     }
 }

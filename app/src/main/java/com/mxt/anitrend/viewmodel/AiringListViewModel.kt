@@ -11,6 +11,7 @@ import com.mxt.anitrend.data.store.mutation.OperationStatus
 import com.mxt.anitrend.data.store.mutation.RequestSequence
 import com.mxt.anitrend.domain.medialist.model.MediaListRecord
 import com.mxt.anitrend.domain.model.MediaListItemUiModel
+import com.mxt.anitrend.domain.model.matchesFilter
 import com.mxt.anitrend.domain.model.toMediaListItemUiModel
 import com.mxt.anitrend.graphql.generated.MediaListSort
 import com.mxt.anitrend.graphql.generated.MediaListStatus
@@ -44,6 +45,7 @@ class AiringListViewModel(
             val renderedItems: List<MediaListItemUiModel>,
             val pageInfo: com.mxt.anitrend.model.entity.container.attribute.PageInfo?,
             val isEmpty: Boolean,
+            val scoreFormat: String?,
         ) : UiState
         data class Error(val message: String) : UiState
     }
@@ -53,6 +55,7 @@ class AiringListViewModel(
         val isLoading: Boolean = false,
         val errorMessage: String? = null,
         val requestToken: Long = 0L,
+        val scoreFormat: String? = null,
     )
 
     private val screenState = MutableStateFlow(ScreenState())
@@ -100,6 +103,7 @@ class AiringListViewModel(
                                 renderedItems = renderedItems,
                                 pageInfo = query.pageInfo?.toPageInfo(),
                                 isEmpty = renderedItems.isEmpty(),
+                                scoreFormat = currentScreen.scoreFormat,
                             )
                         }
                     }
@@ -110,6 +114,33 @@ class AiringListViewModel(
                 initialValue = UiState.Loading,
             )
 
+    private val searchQuery = MutableStateFlow("")
+
+    /**
+     * Rows and entries from the SAME success snapshot, so consumers can never
+     * pair newly committed entries (with advanced revisions) against rows
+     * derived from an earlier payload.
+     */
+    val display: StateFlow<MediaListDisplayState?> =
+        combine(state, searchQuery) { currentState, query ->
+            val success = currentState as? UiState.Success ?: return@combine null
+            val rows =
+                if (query.isEmpty()) {
+                    success.renderedItems
+                } else {
+                    success.renderedItems.filter { it.matchesFilter(query) }
+                }
+            MediaListDisplayState(rows = rows, entries = success.entries, scoreFormat = success.scoreFormat)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    fun onSearchQueryChanged(query: String?) {
+        searchQuery.value = query?.trim().orEmpty()
+    }
+
     /**
      * Loads airing media list collection. Single load; not paginated.
      */
@@ -119,6 +150,7 @@ class AiringListViewModel(
         sort: String?,
         statusIn: String?,
         scoreFormat: ScoreFormat?,
+        scoreFormatValue: String? = scoreFormat?.name,
     ) {
         val sortList = sort?.let { runCatching { MediaListSort.valueOf(it) }.getOrNull()?.let(::listOf) }
         val statusList = statusIn?.let { runCatching { MediaListStatus.valueOf(it) }.getOrNull()?.let(::listOf) }
@@ -136,6 +168,7 @@ class AiringListViewModel(
                 isLoading = true,
                 errorMessage = null,
                 requestToken = token,
+                scoreFormat = scoreFormatValue,
             )
         }
         viewModelScope.launch {

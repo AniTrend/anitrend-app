@@ -9,210 +9,152 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Focused tests for the settings category registry, covering navigation
- * argument behavior (known/unknown ids) and the legacy section visibility
- * rules.
- */
 class SettingsCategoryRegistryTest {
 
     private fun sectionFor(
         categoryId: String?,
         isFirebaseVisible: Boolean = true,
         isUpdateChannelVisible: Boolean = true,
-        isAdultContentVisible: Boolean = true,
     ): SettingsSection? = SettingsCategoryRegistry.sectionFor(
         categoryId = categoryId,
         isFirebaseVisible = isFirebaseVisible,
         isUpdateChannelVisible = isUpdateChannelVisible,
-        isAdultContentVisible = isAdultContentVisible,
     )
 
-    // ── hub categories ──
-
     @Test
-    fun `categories exposes all eight categories in display order`() {
-        val categories = SettingsCategoryRegistry.categories(isFirebaseVisible = true)
-
-        assertEquals(8, categories.size)
-        assertEquals(
-            listOf(
-                SettingsCategoryRegistry.CUSTOMIZE,
-                SettingsCategoryRegistry.APPEARANCE,
-                SettingsCategoryRegistry.CONTENT,
-                SettingsCategoryRegistry.GENERAL,
-                SettingsCategoryRegistry.NOTIFICATIONS,
-                SettingsCategoryRegistry.DATA_SYNC,
-                SettingsCategoryRegistry.PRIVACY,
-                SettingsCategoryRegistry.ACCESSIBILITY,
-            ),
-            categories.map { it.id },
-        )
-    }
-
-    @Test
-    fun `categories hides privacy category when Firebase is absent`() {
-        val categories = SettingsCategoryRegistry.categories(isFirebaseVisible = false)
-
-        assertEquals(7, categories.size)
-        assertFalse(categories.any { it.id == SettingsCategoryRegistry.PRIVACY })
-    }
-
-    // ── account category (authenticated) ──
-
-    @Test
-    fun `categories lists the account category first when authenticated`() {
+    fun `authenticated hub contains the seven approved destinations in order`() {
         val categories = SettingsCategoryRegistry.categories(
             isFirebaseVisible = true,
             isAuthenticated = true,
         )
 
-        assertEquals(9, categories.size)
-        assertEquals(SettingsCategoryRegistry.ACCOUNT, categories.first().id)
-        // The legacy eight keep their relative order after the account entry.
         assertEquals(
             listOf(
-                SettingsCategoryRegistry.ACCOUNT,
-                SettingsCategoryRegistry.CUSTOMIZE,
+                SettingsCategoryRegistry.ANILIST,
                 SettingsCategoryRegistry.APPEARANCE,
-                SettingsCategoryRegistry.CONTENT,
                 SettingsCategoryRegistry.GENERAL,
                 SettingsCategoryRegistry.NOTIFICATIONS,
                 SettingsCategoryRegistry.DATA_SYNC,
                 SettingsCategoryRegistry.PRIVACY,
-                SettingsCategoryRegistry.ACCESSIBILITY,
+                SettingsCategoryRegistry.ABOUT,
             ),
             categories.map { it.id },
         )
     }
 
     @Test
-    fun `categories omit the account category when not authenticated`() {
-        val categories = SettingsCategoryRegistry.categories(
-            isFirebaseVisible = true,
+    fun `guest hub exposes AniList only when local adult setting is available`() {
+        val githubCategories = SettingsCategoryRegistry.categories(
+            isFirebaseVisible = false,
             isAuthenticated = false,
+            isAdultContentAllowed = true,
+        )
+        val playCategories = SettingsCategoryRegistry.categories(
+            isFirebaseVisible = false,
+            isAuthenticated = false,
+            isAdultContentAllowed = false,
         )
 
-        assertEquals(8, categories.size)
-        assertFalse(categories.any { it.id == SettingsCategoryRegistry.ACCOUNT })
+        assertEquals(SettingsCategoryRegistry.ANILIST, githubCategories.first().id)
+        assertFalse(playCategories.any { it.id == SettingsCategoryRegistry.ANILIST })
+        assertFalse(githubCategories.any { it.id == SettingsCategoryRegistry.PRIVACY })
+        assertTrue(githubCategories.any { it.id == SettingsCategoryRegistry.ABOUT })
     }
 
     @Test
-    fun `account category is known as a navigation argument`() {
-        assertTrue(SettingsCategoryRegistry.isKnown(SettingsCategoryRegistry.ACCOUNT))
+    fun `Firebase controls only privacy visibility`() {
+        val categories = SettingsCategoryRegistry.categories(
+            isFirebaseVisible = false,
+            isAuthenticated = true,
+        )
+
+        assertFalse(categories.any { it.id == SettingsCategoryRegistry.PRIVACY })
+        assertTrue(categories.any { it.id == SettingsCategoryRegistry.ABOUT })
+        assertEquals(6, categories.size)
     }
 
     @Test
-    fun `sectionFor returns null for the account category since it has a dedicated destination`() {
-        assertNull(sectionFor(SettingsCategoryRegistry.ACCOUNT))
+    fun `legacy category ingress normalizes removed destinations`() {
+        assertEquals(
+            SettingsCategoryRegistry.APPEARANCE,
+            SettingsCategoryRegistry.normalizeCategoryId("customize"),
+        )
+        assertEquals(
+            SettingsCategoryRegistry.ANILIST,
+            SettingsCategoryRegistry.normalizeCategoryId("account"),
+        )
+        assertNull(SettingsCategoryRegistry.normalizeCategoryId("content"))
+        assertNull(SettingsCategoryRegistry.normalizeCategoryId("accessibility"))
+        assertNull(SettingsCategoryRegistry.normalizeCategoryId("not_a_category"))
     }
 
     @Test
-    fun `every hub category resolves to a title and summary`() {
-        SettingsCategoryRegistry.categories(isFirebaseVisible = true).forEach { category ->
-            assertTrue("$category title missing", category.titleRes != 0)
-            assertTrue("$category summary missing", category.summaryRes != 0)
-        }
-    }
-
-    // ── navigation argument behavior ──
-
-    @Test
-    fun `isKnown accepts every hub category id`() {
-        SettingsCategoryRegistry.categories(isFirebaseVisible = true).forEach { category ->
-            assertTrue("${category.id} should be known", SettingsCategoryRegistry.isKnown(category.id))
-        }
-    }
-
-    @Test
-    fun `isKnown rejects unknown, null, and empty ids`() {
-        assertFalse(SettingsCategoryRegistry.isKnown("not_a_category"))
-        assertFalse(SettingsCategoryRegistry.isKnown(""))
-        assertFalse(SettingsCategoryRegistry.isKnown(null))
-    }
-
-    @Test
-    fun `sectionFor resolves every known category to its section`() {
-        SettingsCategoryRegistry.categories(isFirebaseVisible = true).forEach { category ->
-            val section = sectionFor(category.id)
-            assertNotNull("section for ${category.id} must exist", section)
-            assertEquals(category.id, section!!.id)
-            assertEquals(category.titleRes, section.titleRes)
-            assertEquals(category.summaryRes, section.summaryRes)
-        }
-    }
-
-    @Test
-    fun `sectionFor returns null for unknown and empty ids`() {
-        assertNull(sectionFor("not_a_category"))
-        assertNull(sectionFor(""))
-        assertNull(sectionFor(null))
-    }
-
-    @Test
-    fun `sectionFor hides privacy section when Firebase is absent`() {
-        assertNull(sectionFor(SettingsCategoryRegistry.PRIVACY, isFirebaseVisible = false))
-        assertNotNull(sectionFor(SettingsCategoryRegistry.PRIVACY, isFirebaseVisible = true))
-    }
-
-    // ── legacy visibility rules inside sections ──
-
-    @Test
-    fun `general section filters rows by resource-gated visibility flags`() {
-        val filtered = sectionFor(
-            SettingsCategoryRegistry.GENERAL,
-            isUpdateChannelVisible = false,
-            isAdultContentVisible = false,
-        )!!
-        assertEquals(1, filtered.rows.filter { it.visible }.size)
-        assertEquals(R.string.pref_key_startup_page, (filtered.rows.filter { it.visible }.first() as SettingsRow.Choice).keyRes)
-
-        val full = sectionFor(
-            SettingsCategoryRegistry.GENERAL,
-            isUpdateChannelVisible = true,
-            isAdultContentVisible = true,
-        )!!
-        assertEquals(3, full.rows.filter { it.visible }.size)
-    }
-
-    @Test
-    fun `customize section keeps legacy row defaults and keys`() {
-        val section = sectionFor(SettingsCategoryRegistry.CUSTOMIZE)!!
-        val rows = section.rows.filter { it.visible }
+    fun `appearance section contains exactly the three persisted controls`() {
+        val rows = sectionFor(SettingsCategoryRegistry.APPEARANCE)!!.rows
 
         assertEquals(3, rows.size)
-
         val theme = rows[0] as SettingsRow.Choice
         assertEquals(R.string.pref_key_app_theme, theme.keyRes)
         assertEquals(KeyUtil.THEME_LIGHT, theme.defaultValue)
-
         val language = rows[1] as SettingsRow.Choice
         assertEquals(R.string.pref_key_selected_language, language.keyRes)
         assertEquals("en", language.defaultValue)
-
         val listStyle = rows[2] as SettingsRow.Choice
         assertEquals(R.string.pref_key_list_view_style, listStyle.keyRes)
         assertEquals("0", listStyle.defaultValue)
     }
 
     @Test
-    fun `notification workaround row stays disabled`() {
-        val section = sectionFor(SettingsCategoryRegistry.NOTIFICATIONS)!!
-        val workaround = section.rows.filterIsInstance<SettingsRow.Toggle>()
-            .first { it.keyRes == R.string.pref_key_notification_work_around }
+    fun `general section contains only startup page and flavor gated update channel`() {
+        val playRows = sectionFor(
+            SettingsCategoryRegistry.GENERAL,
+            isUpdateChannelVisible = false,
+        )!!.rows
+        val githubRows = sectionFor(
+            SettingsCategoryRegistry.GENERAL,
+            isUpdateChannelVisible = true,
+        )!!.rows
 
-        assertFalse(workaround.enabled)
+        assertEquals(1, playRows.size)
+        assertEquals(R.string.pref_key_startup_page, (playRows.single() as SettingsRow.Choice).keyRes)
+        assertEquals(
+            listOf(R.string.pref_key_startup_page, R.string.pref_key_update_channel),
+            githubRows.map { (it as SettingsRow.Choice).keyRes },
+        )
     }
 
     @Test
-    fun `privacy summaries follow the checked state`() {
-        val privacyRows = sectionFor(SettingsCategoryRegistry.PRIVACY)!!.rows.filterIsInstance<SettingsRow.Toggle>()
-        val crashReports = privacyRows.first { it.keyRes == R.string.pref_key_crash_reports }
-        val usageAnalytics = privacyRows.first { it.keyRes == R.string.pref_key_usage_analytics }
+    fun `notifications section contains only working notification preferences`() {
+        val toggles = sectionFor(SettingsCategoryRegistry.NOTIFICATIONS)!!
+            .rows
+            .filterIsInstance<SettingsRow.Toggle>()
+
+        assertEquals(
+            setOf(
+                R.string.pref_key_new_message_notifications,
+                R.string.pref_key_clear_notification_on_dismiss,
+            ),
+            toggles.map { it.keyRes }.toSet(),
+        )
+    }
+
+    @Test
+    fun `privacy section is absent without Firebase and retains consent summaries`() {
+        assertNull(sectionFor(SettingsCategoryRegistry.PRIVACY, isFirebaseVisible = false))
+        val rows = sectionFor(SettingsCategoryRegistry.PRIVACY)!!.rows.filterIsInstance<SettingsRow.Toggle>()
+        val crashReports = rows.first { it.keyRes == R.string.pref_key_crash_reports }
+        val usageAnalytics = rows.first { it.keyRes == R.string.pref_key_usage_analytics }
 
         assertEquals(R.string.pref_crash_reports_summary_on, crashReports.summaryRes(checked = true))
         assertEquals(R.string.pref_crash_reports_summary_off, crashReports.summaryRes(checked = false))
         assertEquals(R.string.pref_usage_analytics_summary_on, usageAnalytics.summaryRes(checked = true))
         assertEquals(R.string.pref_usage_analytics_summary_off, usageAnalytics.summaryRes(checked = false))
+    }
+
+    @Test
+    fun `AniList and About use dedicated destinations instead of generic sections`() {
+        assertNull(sectionFor(SettingsCategoryRegistry.ANILIST))
+        assertNull(sectionFor(SettingsCategoryRegistry.ABOUT))
+        assertNotNull(sectionFor(SettingsCategoryRegistry.APPEARANCE))
     }
 }

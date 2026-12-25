@@ -38,6 +38,20 @@ object DateUtil {
         )
     }
 
+    data class SeasonYear(
+        val season: String,
+        val year: Int,
+    )
+
+    /** Resolves the existing season convention and associated year from one captured calendar. */
+    fun currentSeasonYear(calendar: Calendar): SeasonYear {
+        val month = calendar.get(Calendar.MONTH)
+        return SeasonYear(
+            season = seasons[month],
+            year = calendar.get(Calendar.YEAR) + if (month == Calendar.DECEMBER) 1 else 0,
+        )
+    }
+
     private const val dateOutputFormat = "MMM dd, yyyy"
     private const val dateInputFormat = "yyyy/MM/dd"
 
@@ -128,35 +142,21 @@ object DateUtil {
         return null
     }
 
-    fun getMediaSeason(fuzzyDate: FuzzyDate): String {
+    /** Release metadata keeps its calendar year, including December releases. */
+    fun mediaSeason(fuzzyDate: FuzzyDateRecord): SeasonYear? {
         val format = SimpleDateFormat(dateInputFormat, Locale.getDefault())
-        try {
-            val converted = format.parse(fuzzyDate.toString())
-            val calendar = GregorianCalendar(Locale.getDefault())
-            if (converted != null) {
-                calendar.time = converted
-            }
-            return String.format(
-                Locale.getDefault(),
-                "%s %d",
-                CompatUtil.capitalizeWords(
-                    seasons[
-                        calendar.get(
-                            Calendar.MONTH,
-                        ),
-                    ],
-                ),
-                calendar.get(Calendar.YEAR),
+        return try {
+            val converted = format.parse(fuzzyDate.toLegacyFuzzyDate().toString()) ?: return null
+            val calendar = GregorianCalendar(Locale.getDefault()).apply { time = converted }
+            SeasonYear(
+                season = seasons[calendar.get(Calendar.MONTH)],
+                year = calendar.get(Calendar.YEAR),
             )
         } catch (e: ParseException) {
             Timber.e(e)
+            null
         }
-
-        return fuzzyDate.toString()
     }
-
-    /** Same season resolution as the [FuzzyDate] overload, driven by the immutable domain record. */
-    fun getMediaSeason(fuzzyDate: FuzzyDateRecord): String = getMediaSeason(fuzzyDate.toLegacyFuzzyDate())
 
     /**
      * Gets the current year + delta, if the season for the year is winter later in the year

@@ -2,7 +2,9 @@ package com.mxt.anitrend.ui.settings
 
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,7 +61,7 @@ internal fun SettingsValueRow(
     val clickModifier = if (enabled && onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     val disabledTextModifier = if (enabled) Modifier else Modifier.semantics { disabled() }
 
-    Row(
+    FlowRow(
         modifier =
         modifier
             .fillMaxWidth()
@@ -72,14 +74,19 @@ internal fun SettingsValueRow(
             }
             .testTag(SETTINGS_VALUE_ROW_TEST_TAG)
             .padding(vertical = dimensionResource(R.dimen.lg_margin)),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement =
+        Arrangement.spacedBy(
+            dimensionResource(if (value != null) R.dimen.xl_margin else R.dimen.md_margin),
+            Alignment.End,
+        ),
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.md_margin)),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).align(Alignment.CenterVertically)) {
             // Match the legacy TextView's roughly 22dp BodyLarge line box; default Compose BodyLarge made summary rows 2dp taller.
             val titleStyle = settingsRowTitleStyle()
             Text(
                 text = title,
-                modifier = disabledTextModifier,
+                modifier = disabledTextModifier.fillMaxWidth(),
                 style = titleStyle,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -87,32 +94,39 @@ internal fun SettingsValueRow(
                 Spacer(modifier = Modifier.height(dimensionResource(R.dimen.md_margin)))
                 Text(
                     text = summaryText,
-                    modifier = disabledTextModifier,
+                    modifier = disabledTextModifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        value?.let { valueText ->
-            Spacer(modifier = Modifier.width(dimensionResource(R.dimen.xl_margin)))
-            Text(
-                text = valueText,
-                modifier =
-                disabledTextModifier.testTag(SETTINGS_VALUE_TEST_TAG),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        if (value != null || showChevron) {
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                value?.let { valueText ->
+                    Text(
+                        text = valueText,
+                        modifier = disabledTextModifier.testTag(SETTINGS_VALUE_TEST_TAG),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
 
-        if (showChevron) {
-            Spacer(modifier = Modifier.width(dimensionResource(R.dimen.md_margin)))
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right_grey_600_24dp),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp).testTag(SETTINGS_CHEVRON_TEST_TAG),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                if (showChevron) {
+                    if (value != null) {
+                        Spacer(modifier = Modifier.width(dimensionResource(R.dimen.md_margin)))
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right_grey_600_24dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp).testTag(SETTINGS_CHEVRON_TEST_TAG),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -142,16 +156,16 @@ private fun SettingsChoiceRowPreview() {
 )
 @Composable
 private fun SettingsInfoRowDarkPreview() {
-    AniTrendTheme {
+    AniTrendTheme(theme = "dark") {
         Surface {
             SettingsValueRow(
-                title = "Auto-play trailers",
-                summary = "Coming soon",
-                value = null,
-                enabled = false,
+                title = "List view style",
+                summary = null,
+                value = "Grid",
+                enabled = true,
                 contentDescription = null,
-                showChevron = false,
-                onClick = null,
+                showChevron = true,
+                onClick = {},
             )
         }
     }

@@ -4,10 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +22,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,7 @@ internal data class AboutPanelStats(
     val favouritesCount: String,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AboutPanelStatsRow(
     stats: AboutPanelStats,
@@ -40,23 +44,23 @@ internal fun AboutPanelStatsRow(
     onFavouritesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth()) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
         AboutPanelStatCell(
             label = stringResource(R.string.following),
             count = stats.followingCount,
-            modifier = Modifier.weight(1f),
             onClick = onFollowingClick,
         )
         AboutPanelStatCell(
             label = stringResource(R.string.followers),
             count = stats.followersCount,
-            modifier = Modifier.weight(1f),
             onClick = onFollowersClick,
         )
         AboutPanelStatCell(
             label = stringResource(R.string.favourites),
             count = stats.favouritesCount,
-            modifier = Modifier.weight(1f),
             onClick = onFavouritesClick,
         )
     }
@@ -66,12 +70,12 @@ internal fun AboutPanelStatsRow(
 private fun AboutPanelStatCell(
     label: String,
     count: String,
-    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Box(
         modifier =
-        modifier
+        Modifier
+            .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = null,
@@ -79,9 +83,10 @@ private fun AboutPanelStatCell(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(vertical = dimensionResource(R.dimen.lg_margin))
+            .padding(horizontal = 8.dp, vertical = dimensionResource(R.dimen.lg_margin))
             .semantics(mergeDescendants = true) {
                 contentDescription = label
+                stateDescription = count
             },
         contentAlignment = Alignment.Center,
     ) {

@@ -10,9 +10,11 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import com.mxt.anitrend.BuildConfig
 import com.mxt.anitrend.R
-import com.mxt.anitrend.ui.changelog.ChangelogMarkdown
 import com.mxt.anitrend.ui.changelog.ChangelogScreen
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
+import org.koin.android.ext.android.inject
 import timber.log.Timber
 import java.io.IOException
 
@@ -20,6 +22,7 @@ import java.io.IOException
  * Fragment that hosts the Compose changelog while retaining Navigation 2 ownership.
  */
 class ChangelogFragment : Fragment() {
+    private val settings: Settings by inject()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -37,6 +40,7 @@ class ChangelogFragment : Fragment() {
                 null
             }
         val versionName = String.format("v%s", BuildConfig.versionName)
+        val markwon = createRouteMarkwon(requireActivity())
 
         return ComposeView(requireContext()).apply {
             id = R.id.changelog_compose_view
@@ -47,13 +51,13 @@ class ChangelogFragment : Fragment() {
                 )
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AniTrendTheme {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
                     ChangelogScreen(
                         versionName = versionName,
+                        markdown = markdown,
+                        markwon = markwon,
                         onDismiss = { findNavController().navigateUp() },
-                    ) {
-                        ChangelogMarkdown(markdown)
-                    }
+                    )
                 }
             }
         }

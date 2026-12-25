@@ -232,10 +232,10 @@ Hier tippen, um fortzufahren"</string>
     <string name="tip_messages_text">"Sieh dir all deine gesendeten und empfangenen Nachrichten an.
 
 Hier tippen, um fortzufahren"</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">"Schreibe eine Statusnachricht"</string>
-    <string name="tip_status_post_text">"Poste eine Statusnachricht an alle anderen AniList User. Was bewegt dich heute?
-
-Hier tippen, um fortzufahren"</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">"Poste eine Statusnachricht an alle anderen AniList User. Was bewegt dich heute?"</string>
     <string name="tip_notifications_title">"Benachrichtigungen"</string>
     <string name="tip_notifications_text">"Schau dir alle Benachrichtigungen an einem gemeinsamen Ort an
 
@@ -519,11 +519,7 @@ Menu title for text composer -->
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">"Kommentar eingeben"</string>
-    <string name="text_edit_mode">"Bearbeitungsmodus aktiv!"</string>
-    <string name="text_preview_mode">"Vorschaumodus aktiv!"</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">"Erfolgreich gesendet! Vergiss nicht, deinen Statusfeed neu zu laden!"</string>
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">"Das Feature ist in diesem Kontext nicht zugänglich!"</string>
@@ -621,9 +617,6 @@ These are the anime time labels in your profile -->
     <string name="dialog_title_started_at">"Startdatum"</string>
     <string name="dialog_title_completed_at">"Enddatum"</string>
     <string name="dialog_button_clear">"Leeren"</string>
-    <string name="pref_header_customize">"Anpassen"</string>
-    <string name="pref_header_customize_summary">"Passe das Aussehen der App an"</string>
-    <string name="text_application_restart_required">"Bitte starte die App neu, um die Änderungen anzuwenden"</string>
 
     <!-- Image Preview strings -->
     <string name="image_preview_title">"Vorschau"</string>
@@ -665,11 +658,9 @@ These are the anime time labels in your profile -->
     <string name="dialog_title_delete_activity">"Aktivität löschen"</string>
     <string name="dialog_message_delete_activity">"Bist du sicher, dass du diese Aktivität löschen möchtest? Dies kann nicht rückgängig gemacht werden!"</string>
     <string name="pref_title_display_adult_content">"18+ Inhalte anzeigen"</string>
-    <string name="pref_summary_display_adult_content">"Erlaube der App, 18+ (NSFW) Inhalte anzuzeigen. Dies muss außerdem in deinem AniList Konto aktiviert werden"</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">Legt fest, ob dieses Gerät Inhalte für Erwachsene anfordert. Die Einstellung deines AniList-Kontos wird dadurch nicht geändert.</string>
     <string name="pref_summary_clear_notification_on_dismiss">"Benachrichtungen als gelesen markieren, wenn du sie in der Statusleiste verwirfst"</string>
-    <string name="pref_title_clear_notification_on_dismiss">"Benachrichtigungen als gelesen markieren"</string>
-    <string name="pref_summary_notification_work_around">"Aktiviere dies nur, wenn du keine Benachrichtigungen erhälst"</string>
-    <string name="pref_title_notification_work_around">"Benachrichtigungs Workaround"</string>
     <string name="title_bottom_sheet_spoiler">"Spoiler"</string>
     <string name="series_on_my_list">"Auf meiner Liste"</string>
     <string name="app_filter_on_list">"Auf meiner Liste?"</string>
@@ -747,14 +738,10 @@ These are the anime time labels in your profile -->
     <string name="composer_add_youtube_description">YouTube-Video hinzufügen</string>
     <!-- TalkBack description for the add GIF button in the status composer; GIF is a technical term -->
     <string name="composer_add_gif_description">GIF hinzufügen</string>
-    <!-- TalkBack description for the add emoticon button in the status composer -->
-    <string name="composer_add_emoticon_description">Emoticon hinzufügen</string>
     <!-- TalkBack description for the overflow button with more actions in the status composer -->
     <string name="composer_more_actions_description">Weitere Aktionen im Editor</string>
     <!-- Primary button label to publish a status post in the composer -->
     <string name="composer_post">Veröffentlichen</string>
-    <!-- TalkBack description for the recipient shown while composing a reply -->
-    <string name="composer_reply_recipient_description">Antwortempfänger</string>
     <!-- Composer header text while replying; %s is the user name being replied to -->
     <string name="composer_reply_to">Antwort an %s</string>
     <!-- Placeholder hint in the reply composer input field -->
@@ -778,10 +765,8 @@ These are the anime time labels in your profile -->
     <!-- About screen What's new row; announces that the row opens the changelog -->
     <string name="about_whats_new_content_description">Neuigkeiten, öffnet Änderungsprotokoll</string>
 
-    <!-- Settings hub category for the signed-in user's AniList account options -->
-    <string name="pref_header_account">Konto</string>
-    <!-- Summary line under the Account settings hub category -->
-    <string name="pref_header_account_summary">Verwalte dein AniList-Profil und deine Listeneinstellungen</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">Verwalte dein AniList-Profil und deine Listeneinstellungen</string>
     <!-- Section header for the profile fields on the account settings screen -->
     <string name="account_section_profile">Profil</string>
     <!-- Section header for the list and content fields on the account settings screen -->
@@ -804,8 +789,8 @@ These are the anime time labels in your profile -->
     <string name="account_summary_airing_notifications">Benachrichtigt werden, wenn eine verfolgte Serie eine neue Episode ausstrahlt</string>
     <!-- Label for the server-side adult content switch; reads as an AniList account setting -->
     <string name="account_title_display_adult_content">Erwachseneninhalte (AniList-Konto)</string>
-    <!-- Helper text clarifying the adult content switch edits the server-side AniList account -->
-    <string name="account_summary_display_adult_content">Steuert, ob Erwachseneninhalte auf deinem AniList-Konto angezeigt werden. Dies ist getrennt von der lokalen Einstellung für Erwachseneninhalte in der App.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">Steuert Inhalte für Erwachsene in deinem AniList-Konto. Nach erfolgreichem Speichern oder Aktualisieren verwendet dieses Gerät den zurückgegebenen Wert.</string>
     <!-- Shown for the list row order value when the server has not set a custom order -->
     <string name="account_row_order_default">Standard</string>
     <!-- Title of the dialog asking the user to confirm discarding unsaved account changes -->
@@ -871,38 +856,14 @@ These are the anime time labels in your profile -->
     <!-- TalkBack description for the staff loading indicator -->
     <string name="staff_loading_content_description">Mitarbeiter werden geladen</string>
 
-    <!-- Settings category header for accessibility options -->
-    <string name="pref_header_accessibility">Barrierefreiheit</string>
-    <!-- Summary under the accessibility category header -->
-    <string name="pref_header_accessibility_summary">Anzeige an die Bedürfnisse der Barrierefreiheit anpassen</string>
     <!-- Settings category header for appearance options -->
     <string name="pref_header_appearance">Darstellung</string>
     <!-- Summary under the appearance category header -->
     <string name="pref_header_appearance_summary">Visuelle Darstellung und Dichte anpassen</string>
-    <!-- Settings category header for content options -->
-    <string name="pref_header_content">Inhalte</string>
-    <!-- Summary under the content category header -->
-    <string name="pref_header_content_summary">Steuern, wie Inhalte angezeigt werden</string>
-    <!-- Setting label for the accent color picker -->
-    <string name="pref_title_accent_color">Akzentfarbe</string>
-    <!-- Setting label for automatic trailer playback -->
-    <string name="pref_title_autoplay">Trailer automatisch abspielen</string>
-    <!-- Setting label for the font size scale slider -->
-    <string name="pref_title_font_scale">Schriftgröße</string>
-    <!-- Setting label for the high contrast display mode -->
-    <string name="pref_title_high_contrast">Hoher Kontrast</string>
-    <!-- Setting label for the list density selector -->
-    <string name="pref_title_list_density">Listendichte</string>
-    <!-- Setting label that reduces animations and motion -->
-    <string name="pref_title_reduce_motion">Bewegung reduzieren</string>
     <!-- Setting label for the score display format -->
     <string name="pref_title_score_format">Bewertungsformat</string>
-    <!-- Setting label for how spoiler content is handled -->
-    <string name="pref_title_spoiler_behavior">Spoiler-Verhalten</string>
     <!-- Setting label for the preferred title language -->
     <string name="pref_title_title_language">Bevorzugte Titelsprache</string>
-    <!-- Placeholder summary shown for settings that are not implemented yet -->
-    <string name="pref_summary_placeholder">Demnächst</string>
 
     <!-- Warning shown when the review list may be stale; offers a page refresh -->
     <string name="review_stale_message">Rezensionen sind möglicherweise veraltet. Aktualisieren, um die neueste Reihenfolge zu sehen.</string>
@@ -948,4 +909,17 @@ These are the anime time labels in your profile -->
     <string name="try_again">@string/button_try_again</string>
     <!-- Brand name of the GitHub service used on the About screen; do not translate -->
     <string name="text_about_github">GitHub</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">Benachrichtigungen auf diesem Gerät</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">Diese App kann auf diesem Gerät Benachrichtigungen anzeigen.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">Benachrichtigungen sind blockiert. Verwalte die Berechtigung in den Systemeinstellungen.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">Aktivieren</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">Einstellungen öffnen</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">Nur auf diesem Gerät. Melde dich an, um die AniList-Kontoeinstellungen zu ändern.</string>
+
 </resources>

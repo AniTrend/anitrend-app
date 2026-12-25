@@ -15,8 +15,13 @@ import com.mxt.anitrend.domain.user.interactor.ToggleUserFollowInteractor
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.repository.SearchRepository
 import com.mxt.anitrend.repository.UserRepository
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,12 +29,17 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.anyLong
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 
 /**
@@ -115,6 +125,61 @@ class UserSearchViewModelFollowStateTest {
 
         assertTrue(viewModel.followStates.value.getValue(7L))
         assertTrue(userStore.state.value.usersById.getValue(7L).isFollowing)
+    }
+
+    @Test
+    fun `pending follows are id scoped until the mutation returns and failures do not change the canonical store`() = runTest(testDispatcher) {
+        userStore.apply(
+            UserStoreChange.UserUpserted(
+                UserRecord(
+                    id = 7L,
+                    name = "user-7",
+                    avatar = null,
+                    banner = null,
+                    isFollowing = true,
+                    revision = 1L,
+                ),
+            ),
+        )
+        val results = mapOf(
+            7L to CompletableDeferred<Result<UserBase>>(),
+            9L to CompletableDeferred<Result<UserBase>>(),
+        )
+        doAnswer { invocation ->
+            val userId = invocation.getArgument<Long>(0)
+            val continuation = invocation.rawArguments.last() as Continuation<Result<UserBase>>
+            backgroundScope.launch {
+                continuation.resume(results.getValue(userId).await())
+            }
+            COROUTINE_SUSPENDED
+        }.`when`(userRepository).toggleFollow(anyLong())
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        val firstToggle = viewModel.toggleFollow(7L)
+        val duplicateToggle = viewModel.toggleFollow(7L)
+        val unrelatedToggle = viewModel.toggleFollow(9L)
+        advanceUntilIdle()
+
+        assertTrue(firstToggle != null)
+        assertNull(duplicateToggle)
+        assertTrue(unrelatedToggle != null)
+        assertEquals(setOf(7L, 9L), viewModel.pendingFollowIds.value)
+        verify(userRepository, times(1)).toggleFollow(7L)
+        verify(userRepository, times(1)).toggleFollow(9L)
+
+        results.getValue(7L).complete(Result.failure(IllegalStateException("offline")))
+        advanceUntilIdle()
+
+        assertEquals(setOf(9L), viewModel.pendingFollowIds.value)
+        assertTrue(userStore.state.value.usersById.getValue(7L).isFollowing)
+        assertFalse(userStore.state.value.usersById.containsKey(9L))
+
+        results.getValue(9L).complete(Result.success(createUser(9L, isFollowing = true)))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.pendingFollowIds.value.isEmpty())
+        assertTrue(userStore.state.value.usersById.getValue(9L).isFollowing)
     }
 
     @Test

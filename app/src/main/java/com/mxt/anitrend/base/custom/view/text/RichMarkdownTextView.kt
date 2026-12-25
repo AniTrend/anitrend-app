@@ -3,23 +3,22 @@ package com.mxt.anitrend.base.custom.view.text
 import android.content.Context
 import android.text.util.Linkify
 import android.util.AttributeSet
-import com.google.android.material.textview.MaterialTextView
+import android.widget.TextView
 import com.mxt.anitrend.base.interfaces.view.CustomView
 import io.noties.markwon.Markwon
+import io.noties.markwon.image.AsyncDrawableScheduler
 import me.saket.bettermovementmethod.BetterLinkMovementMethod
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-
 class RichMarkdownTextView
 @JvmOverloads
 constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : MaterialTextView(context, attrs, defStyleAttr),
-    CustomView,
-    KoinComponent {
-    val markwon by inject<Markwon>()
+) : TextView(context, attrs, defStyleAttr),
+    CustomView {
+    private var renderedMarkdown: String? = null
+    private var renderedMarkwon: Markwon? = null
+    private var hasRenderedMarkdown = false
 
     init {
         onInit()
@@ -35,12 +34,27 @@ constructor(
     }
 
     /**
-     * Clean up any resources that won't be needed
+     * Cancels asynchronous drawable work and releases the current Markdown body and listeners.
      */
     override fun onViewRecycled() {
+        AsyncDrawableScheduler.unschedule(this)
+        setOnClickListener(null)
+        setOnLongClickListener(null)
+        text = null
+        renderedMarkdown = null
+        renderedMarkwon = null
+        hasRenderedMarkdown = false
     }
 
-    fun setMarkDownText(markDownText: String?) {
-        markwon.setMarkdown(this, markDownText ?: "**No content available**")
+    fun setMarkDownText(markDownText: String?, markwon: Markwon) {
+        if (hasRenderedMarkdown && renderedMarkdown == markDownText && renderedMarkwon === markwon) {
+            return
+        }
+
+        AsyncDrawableScheduler.unschedule(this)
+        markwon.setMarkdown(this, markDownText.orEmpty())
+        renderedMarkdown = markDownText
+        renderedMarkwon = markwon
+        hasRenderedMarkdown = true
     }
 }

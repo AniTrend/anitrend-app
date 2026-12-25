@@ -15,6 +15,8 @@ import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.model.StudioScreenParam
 import com.mxt.anitrend.navigation.model.StaffScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
+import com.mxt.anitrend.navigation.model.SettingsCategoryScreenParam
+import com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry
 import com.mxt.anitrend.view.fragment.list.MediaListFragment
 import com.mxt.anitrend.view.fragment.list.MediaListOrigin
 import com.mxt.anitrend.view.fragment.list.WatchListFragment
@@ -43,6 +45,37 @@ fun NavController.navigateToLogging() {
 /** Opens the settings hub destination. */
 fun NavController.navigateToSettings() {
     navigate(R.id.action_global_settingsHubFragment, null, destinationOptions())
+}
+
+/** Opens one canonical settings destination, normalizing historical category arguments. */
+fun NavController.navigateToSettingsCategory(categoryId: String) {
+    val canonicalId = SettingsCategoryRegistry.normalizeCategoryId(categoryId)
+        ?: return navigateToSettings()
+    when (canonicalId) {
+        SettingsCategoryRegistry.ANILIST -> navigate(
+            R.id.action_global_accountSettingsFragment,
+            null,
+            destinationOptions(),
+        )
+
+        SettingsCategoryRegistry.APPEARANCE -> navigate(
+            R.id.action_global_appearanceSettingsFragment,
+            null,
+            destinationOptions(),
+        )
+
+        SettingsCategoryRegistry.ABOUT -> navigateToAbout()
+        else -> navigate(
+            R.id.action_global_settingsCategoryFragment,
+            SettingsCategoryScreenParam(categoryId = canonicalId).asBundle(),
+            destinationOptions(),
+        )
+    }
+}
+
+/** Opens privacy controls directly, including from the first-run settings ingress. */
+fun NavController.navigateToPrivacySettings() {
+    navigateToSettingsCategory(SettingsCategoryRegistry.PRIVACY)
 }
 
 /** Opens the notifications destination. */
@@ -80,65 +113,64 @@ fun NavController.navigateToStaff(param: StaffScreenParam) {
     navigate(R.id.action_global_staffFragment, param.asBundle(), destinationOptions())
 }
 
-/** Opens a profile destination for [param]. */
+/** Pushes a distinct user visit, ignoring only the same consecutive lookup identity. */
 fun NavController.navigateToProfile(param: UserScreenParam) {
+    if (currentDestination?.id == R.id.profileFragment) {
+        val current = currentBackStackEntry?.arguments?.screenParam<UserScreenParam>()
+        val sameUser = if (param.userId > 0L) {
+            current?.userId == param.userId
+        } else {
+            current != null &&
+                current.userId <= 0L &&
+                !param.initialName.isNullOrBlank() &&
+                current.initialName == param.initialName
+        }
+        if (sameUser) return
+    }
+    // Different users must push; destination-level single-top would replace their caller.
     navigate(
         R.id.action_global_profileFragment,
         param.asBundle().apply {
             putLong(com.mxt.anitrend.util.KeyUtil.arg_id, param.userId)
             param.initialName?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_userName, it) }
         },
-        destinationOptions(),
     )
 }
 
-/** Opens a media destination for [param]. */
+/** Pushes a distinct media visit; presentation hints do not change stable identity. */
 fun NavController.navigateToMedia(param: MediaScreenParam) {
+    if (
+        param.mediaId > 0L &&
+        currentDestination?.id == R.id.mediaFragment &&
+        currentBackStackEntry?.arguments?.screenParam<MediaScreenParam>()?.mediaId == param.mediaId
+    ) {
+        return
+    }
     navigate(
         R.id.action_global_mediaFragment,
         param.asBundle().apply {
             putLong(com.mxt.anitrend.util.KeyUtil.arg_id, param.mediaId)
             param.mediaType?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_mediaType, it) }
         },
-        destinationOptions(),
     )
 }
 
 /**
- * Pushes the media list with an explicit route origin (NFR-002). The origin is
- * carried through the destination arguments and read by the host's
- * top-level/back policy; the legacy [MediaListFragment.ARG_UNIFIED_DESTINATION]
- * flag stays written for its menu-visibility consumer and is not the origin
- * contract.
- *
- * NFR-007 invariant: the [MediaListOrigin.ROOT] path must apply the freshly
- * selected [mediaType] on every drawer My Anime/My Manga navigation. Navigation
- * 2.9 `restoreState(true)` would otherwise resurrect the saved back stack entry
- * from the previous drawer media list, whose saved arguments carry the stale
- * media type (repro: My Anime -> Feed -> My Manga restores ANIME). The ROOT
- * path therefore uses [mediaListRootDestinationOptions], which keeps the root
- * popUpTo/drawer-state behavior but disables state restoration for this
- * destination, so the new arguments always win. All other root destinations
- * keep normal state restoration via [rootDestinationOptions].
- *
- * @param origin [MediaListOrigin.ROOT] only for drawer My Anime/My Manga;
- * every other producer pushes with the default [MediaListOrigin.PUSHED].
+ * Pushes the requested owner and media type with a PUSHED origin (NFR-002).
+ * Restoration is disabled because saved drawer entries carry different owner,
+ * type and origin arguments. The immediate caller remains on the active stack.
  */
 fun NavController.navigateToMediaList(
     param: UserScreenParam,
     mediaType: String? = null,
-    origin: MediaListOrigin = MediaListOrigin.PUSHED,
 ) {
     navigate(
         R.id.action_global_mediaListFragment,
-        param.asBundle().apply {
-            putLong(com.mxt.anitrend.util.KeyUtil.arg_id, param.userId)
-            param.initialName?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_userName, it) }
-            mediaType?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_mediaType, it) }
-            putString(MediaListFragment.ARG_MEDIA_LIST_ORIGIN, origin.name)
-            putBoolean(MediaListFragment.ARG_UNIFIED_DESTINATION, true)
-        },
-        if (origin == MediaListOrigin.ROOT) mediaListRootDestinationOptions() else destinationOptions(),
+        mediaListArguments(param, mediaType, MediaListOrigin.PUSHED),
+        NavOptions.Builder()
+            .setLaunchSingleTop(true)
+            .setRestoreState(false)
+            .build(),
     )
 }
 
@@ -151,7 +183,23 @@ fun NavController.navigateToRootMediaList(
     param: UserScreenParam,
     mediaType: String? = null,
 ) {
-    navigateToMediaList(param, mediaType, origin = MediaListOrigin.ROOT)
+    navigate(
+        R.id.action_global_mediaListFragment,
+        mediaListArguments(param, mediaType, MediaListOrigin.ROOT),
+        rootDestinationOptions(restoreState = false),
+    )
+}
+
+private fun mediaListArguments(
+    param: UserScreenParam,
+    mediaType: String?,
+    origin: MediaListOrigin,
+): Bundle = param.asBundle().apply {
+    putLong(com.mxt.anitrend.util.KeyUtil.arg_id, param.userId)
+    param.initialName?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_userName, it) }
+    mediaType?.let { putString(com.mxt.anitrend.util.KeyUtil.arg_mediaType, it) }
+    putString(MediaListFragment.ARG_MEDIA_LIST_ORIGIN, origin.name)
+    putBoolean(MediaListFragment.ARG_UNIFIED_DESTINATION, true)
 }
 
 /** Opens the favourites destination for [param]. */
@@ -275,23 +323,14 @@ private fun destinationOptions(): NavOptions = NavOptions.Builder()
     .setRestoreState(true)
     .build()
 
-private fun rootDestinationOptions(): NavOptions = NavOptions.Builder()
-    .setLaunchSingleTop(true)
-    .setRestoreState(true)
-    .setPopUpTo(R.id.animeFragment, false, true)
-    .build()
-
 /**
- * NFR-007: root (drawer) media-list navigation must not restore the saved back
- * stack entry, because that entry carries the previous drawer selection's
- * arguments. With `restoreState(false)` every My Anime/My Manga navigation
- * creates a fresh entry with the newly selected media type, while keeping the
- * root popUpTo (back to the graph root) and `saveState` (drawer state of other
- * root destinations is still preserved).
+ * Save each complete user root above the permanent initial Fragment. A real
+ * root's first pushed child must never become another root's restoration alias.
  */
-@Suppress("CommentOverPrivateFunction") // The NFR-007 state contract is materially useful here.
-private fun mediaListRootDestinationOptions(): NavOptions = NavOptions.Builder()
-    .setLaunchSingleTop(true)
-    .setRestoreState(false)
-    .setPopUpTo(R.id.animeFragment, false, true)
-    .build()
+@Suppress("CommentOverPrivateFunction") // The save scope protects independent drawer stacks.
+private fun rootDestinationOptions(restoreState: Boolean = true): NavOptions =
+    NavOptions.Builder()
+        .setLaunchSingleTop(true)
+        .setRestoreState(restoreState)
+        .setPopUpTo(R.id.navigationAnchorFragment, false, true)
+        .build()

@@ -1,8 +1,8 @@
 package com.mxt.anitrend.ui.media
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,23 +21,24 @@ internal fun GroupTitleRow(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val captionStyle = mediaCaptionTextStyle()
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val countStyle = MaterialTheme.typography.bodyMedium
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.lg_margin)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = title,
-            modifier = Modifier.align(Alignment.CenterStart),
-            style = captionStyle,
+            modifier = Modifier.weight(1f),
+            style = titleStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
         )
         if (count > 0) {
             Text(
                 text = count.toString(),
-                modifier = Modifier.align(Alignment.CenterEnd),
-                style = captionStyle,
+                style = countStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,

@@ -95,7 +95,7 @@ class ReviewViewModelRateTest {
         stubPage()
         viewModel.load(mediaId = 42L, type = null, page = 1)
         advanceUntilIdle()
-        assertEquals(0, (viewModel.state.value as ReviewViewModel.UiState.Success).content.pageData.single().rating)
+        assertEquals(0, requireNotNull(viewModel.state.value).content.pageData.single().rating)
 
         doReturn(Result.success(review(id = 42L, rating = 55, ratingAmount = 3, userRating = "UP_VOTE")))
             .`when`(browseRepository)
@@ -107,7 +107,14 @@ class ReviewViewModelRateTest {
                 revision = 1L,
             )
 
-        viewModel.rateReview(42L, ReviewRating.UP_VOTE)
+        assertEquals(
+            ReviewVoteActionResult.SUBMITTED,
+            viewModel.voteReview(
+                requireNotNull(viewModel.state.value).content.pageData.single(),
+                ReviewRating.UP_VOTE,
+                isAuthenticated = true,
+            ),
+        )
         advanceUntilIdle()
 
         assertEquals(1, outcomes.size)
@@ -116,7 +123,7 @@ class ReviewViewModelRateTest {
         val committed = reviewStore.state.value.reviewsById.getValue(42L).review
         assertEquals(55, committed.rating)
         assertEquals("UP_VOTE", committed.userRating)
-        assertEquals(55, (viewModel.state.value as ReviewViewModel.UiState.Success).content.pageData.single().rating)
+        assertEquals(55, requireNotNull(viewModel.state.value).content.pageData.single().rating)
     }
 
     @Test
@@ -129,7 +136,7 @@ class ReviewViewModelRateTest {
         stubPage()
         viewModel.load(mediaId = 42L, type = null, page = 1)
         advanceUntilIdle()
-        assertEquals(0, (viewModel.state.value as ReviewViewModel.UiState.Success).content.pageData.single().rating)
+        assertEquals(0, requireNotNull(viewModel.state.value).content.pageData.single().rating)
 
         // Confirmed live defect: the RateReview POST succeeds but the response contains
         // "user": null and "media": null. Production Gson writes those nulls into the
@@ -156,7 +163,14 @@ class ReviewViewModelRateTest {
                 revision = 1L,
             )
 
-        viewModel.rateReview(42L, ReviewRating.UP_VOTE)
+        assertEquals(
+            ReviewVoteActionResult.SUBMITTED,
+            viewModel.voteReview(
+                requireNotNull(viewModel.state.value).content.pageData.single(),
+                ReviewRating.UP_VOTE,
+                isAuthenticated = true,
+            ),
+        )
         advanceUntilIdle()
 
         assertEquals(1, outcomes.size)
@@ -170,7 +184,7 @@ class ReviewViewModelRateTest {
         assertNull(committed.user)
         assertEquals(100L, committed.media?.id)
         assertEquals("ANIME", committed.media?.type)
-        assertEquals(55, (viewModel.state.value as ReviewViewModel.UiState.Success).content.pageData.single().rating)
+        assertEquals(55, requireNotNull(viewModel.state.value).content.pageData.single().rating)
     }
 
     @Test
@@ -194,14 +208,22 @@ class ReviewViewModelRateTest {
                 revision = 1L,
             )
 
-        viewModel.rateReview(42L, ReviewRating.UP_VOTE)
+        assertEquals(
+            ReviewVoteActionResult.SUBMITTED,
+            viewModel.voteReview(
+                requireNotNull(viewModel.state.value).content.pageData.single(),
+                ReviewRating.UP_VOTE,
+                isAuthenticated = true,
+            ),
+        )
         advanceUntilIdle()
 
         assertEquals(1, outcomes.size)
         assertTrue(outcomes.single().result is MutationResult.Failure)
         assertEquals("rate failed", (outcomes.single().result as MutationResult.Failure).message)
+        assertTrue(viewModel.reviewVoteState.value.isEmpty())
         assertEquals(0, reviewStore.state.value.reviewsById.getValue(42L).review.rating)
-        assertEquals(0, (viewModel.state.value as ReviewViewModel.UiState.Success).content.pageData.single().rating)
+        assertEquals(0, requireNotNull(viewModel.state.value).content.pageData.single().rating)
     }
 
     @Test
@@ -225,7 +247,14 @@ class ReviewViewModelRateTest {
 
         // No outcome collector is active while the mutation runs (the fragment view is
         // not in STARTED): the buffered channel must retain the outcome.
-        viewModel.rateReview(42L, ReviewRating.UP_VOTE)
+        assertEquals(
+            ReviewVoteActionResult.SUBMITTED,
+            viewModel.voteReview(
+                requireNotNull(viewModel.state.value).content.pageData.single(),
+                ReviewRating.UP_VOTE,
+                isAuthenticated = true,
+            ),
+        )
         advanceUntilIdle()
 
         val outcomes = mutableListOf<ReviewRateOutcome>()

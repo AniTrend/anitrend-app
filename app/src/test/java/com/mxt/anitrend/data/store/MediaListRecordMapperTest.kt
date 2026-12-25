@@ -1,5 +1,6 @@
 package com.mxt.anitrend.data.store
 
+import com.mxt.anitrend.data.mapper.toMediaList
 import com.mxt.anitrend.data.mapper.toMediaListRecord
 import com.mxt.anitrend.model.entity.anilist.MediaList
 import com.mxt.anitrend.model.entity.anilist.meta.CustomList
@@ -8,6 +9,7 @@ import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
 import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.entity.base.MediaBase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaListRecordMapperTest {
@@ -36,6 +38,7 @@ class MediaListRecordMapperTest {
         assertEquals("Romaji", record.media?.titleRomaji)
         assertEquals("https://cover-extra-large", record.media?.coverImage)
         assertEquals(5L, record.revision)
+        assertEquals(42L, record.ownerUserId)
     }
 
     @Test
@@ -59,9 +62,24 @@ class MediaListRecordMapperTest {
         assertEquals(9.5, record.advancedScores["Story"] ?: 0.0, 0.0)
     }
 
+    @Test
+    fun `map MediaListRecord back to legacy MediaList retains its owner`() {
+        val mediaList = createMediaList().toMediaListRecord().toMediaList()
+
+        assertEquals(42L, mediaList.userId)
+    }
+
+    @Test
+    fun `map MediaList without a positive wire owner is rejected`() {
+        val mediaList = createMediaList().apply { userId = 0L }
+
+        assertTrue(runCatching { mediaList.toMediaListRecord() }.isFailure)
+    }
+
     private fun createMediaList(): MediaList = MediaList().also { mediaList ->
         mediaList.id = 12L
         mediaList.mediaId = 34L
+        mediaList.userId = 42L
         mediaList.status = "CURRENT"
         mediaList.score = 8.5f
         mediaList.scoreRaw = 85

@@ -17,24 +17,36 @@ import kotlinx.serialization.json.booleanOrNull
  * [MediaListCollectionPageResult] consumed by the media list store pipeline.
  *
  * The collection is flattened across all returned lists, preserving the legacy
- * `lists -> entries` flattening that fed the media list store's collection-loaded
- * change. Generated Int ids are converted to domain Longs, generated enums are
- * exposed as their serialized `name` (matching the legacy String-backed entity
- * lane), and the `Json` scalar payloads (`customLists` array, `advancedScores`
- * map) are parsed into the domain shapes the mutation commands consume. `scoreRaw`
- * is intentionally null: the collection operation does not request it, matching the
- * legacy collection lane.
+ * `lists -> entries` structure. Generated Int ids are converted to domain Longs,
+ * generated enums are exposed as their serialized `name` (matching the legacy
+ * String-backed entity fields), and JSON scalar payloads are parsed for mutation
+ * commands. Owner identity comes from the response user or actual entry IDs when
+ * the container user is absent; ownerless empty collections and inconsistent entry
+ * IDs are rejected instead of inferred from request hints. `scoreRaw` is intentionally
+ * null because the collection operation does not request it, matching the legacy lane.
  */
-fun MediaListCollectionData.MediaListCollection.toMediaListCollectionPageResult(): MediaListCollectionPageResult = MediaListCollectionPageResult(
-    entries = lists.orEmpty()
+fun MediaListCollectionData.MediaListCollection.toMediaListCollectionPageResult(): MediaListCollectionPageResult {
+    val entries = lists.orEmpty()
         .flatMap { list -> list?.entries.orEmpty() }
         .filterNotNull()
-        .map { it.toMediaListRecord() },
-)
+    val ownerUserId = user?.id?.toLong()
+        ?: entries.firstOrNull()?.userId?.toLong()
+        ?: throw IllegalStateException("Media list collection owner is unavailable")
+    check(ownerUserId > 0L) { "Media list collection owner ID must be positive" }
+    check(entries.all { it.userId.toLong() == ownerUserId }) {
+        "Media list collection entries have inconsistent owner IDs"
+    }
+    val ownerUserName = user?.name
+
+    return MediaListCollectionPageResult(
+        entries = entries.map { it.toMediaListRecord(ownerUserName = ownerUserName) },
+        ownerUserId = ownerUserId,
+        ownerUserName = ownerUserName,
+    )
+}
 
 fun MediaListCollectionData.MediaListCollectionListsEntries.toMediaListRecord(
     revision: Long = 0L,
-    ownerUserId: Long? = null,
     ownerUserName: String? = null,
 ): MediaListRecord = MediaListRecord(
     id = id.toLong(),
@@ -57,7 +69,7 @@ fun MediaListCollectionData.MediaListCollectionListsEntries.toMediaListRecord(
     updatedAt = updatedAt?.toLong() ?: 0L,
     media = media?.toMediaSummaryRecord(),
     revision = revision,
-    ownerUserId = ownerUserId,
+    ownerUserId = userId.toLong(),
     ownerUserName = ownerUserName,
 )
 

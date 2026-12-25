@@ -35,10 +35,11 @@ class IncrementMediaProgressInteractorTest {
         val command = createCommand()
         doReturn(
             User().apply {
+                id = 42L
                 mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
             },
         ).`when`(userRepository).cachedCurrentUser
-        doReturn(Result.success(MediaListFixtures.aMediaList(id = 7, mediaId = 303, progress = 6)))
+        doReturn(Result.success(MediaListFixtures.aMediaList(id = 7, mediaId = 303, progress = 6, userId = 42L)))
             .`when`(repository)
             .saveMediaListEntry(
                 id = 7,
@@ -86,6 +87,7 @@ class IncrementMediaProgressInteractorTest {
         val failure = IllegalStateException("increment failed")
         doReturn(
             User().apply {
+                id = 42L
                 mediaListOptions.scoreFormat = ScoreFormat.POINT_100.name
             },
         ).`when`(userRepository).cachedCurrentUser

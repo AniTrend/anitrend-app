@@ -265,6 +265,7 @@ private fun ReviewBrowseData.PagePageInfo.toPageInfo(): PageInfo = PageInfo(
 
 private fun MediaListBrowseData.PageMediaList.toMediaList(): MediaEntityList = MediaEntityList().apply {
     id = this@toMediaList.id.toLong()
+    userId = this@toMediaList.userId.toLong()
     mediaId = this@toMediaList.mediaId.toLong()
     status = this@toMediaList.status?.name
     score = this@toMediaList.score?.toFloat() ?: 0f
@@ -366,6 +367,7 @@ private fun MediaListBrowseData.PagePageInfo.toPageInfo(): PageInfo = PageInfo(
 
 private fun MediaListData.MediaList.toMediaList(): MediaEntityList = MediaEntityList().apply {
     id = this@toMediaList.id.toLong()
+    userId = this@toMediaList.userId.toLong()
     mediaId = this@toMediaList.mediaId.toLong()
     status = this@toMediaList.status?.name
     score = this@toMediaList.score?.toFloat() ?: 0f
@@ -511,6 +513,7 @@ private fun MediaWithListData.MediaNextAiringEpisode.toAiringSchedule(): AiringS
 
 private fun MediaWithListData.MediaMediaListEntry.toMediaList(): MediaEntityList = MediaEntityList().apply {
     id = this@toMediaList.id.toLong()
+    userId = this@toMediaList.userId.toLong()
     mediaId = this@toMediaList.mediaId.toLong()
     status = this@toMediaList.status?.name
     score = this@toMediaList.score?.toFloat() ?: 0f
@@ -553,6 +556,7 @@ private fun DeleteReviewData.DeleteReview.toDeleteState(): DeleteState = DeleteS
 
 private fun SaveMediaListEntryData.SaveMediaListEntry.toMediaList(): MediaEntityList = MediaEntityList().apply {
     id = this@toMediaList.id.toLong()
+    userId = this@toMediaList.userId.toLong()
     mediaId = this@toMediaList.mediaId.toLong()
     status = this@toMediaList.status?.name
     score = this@toMediaList.score?.toFloat() ?: 0f

@@ -1,17 +1,26 @@
 package com.mxt.anitrend.view.fragment.list
 
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.index.MediaAdapter
 import com.mxt.anitrend.base.custom.fragment.FragmentBaseList
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.extension.parcelable
 import com.mxt.anitrend.navigation.extension.NavigationArgs
 import com.mxt.anitrend.navigation.extension.navigateToMedia
@@ -20,12 +29,19 @@ import com.mxt.anitrend.model.entity.anilist.Genre
 import com.mxt.anitrend.model.entity.anilist.MediaTag
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.body.PageContainer
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.format.EnumLabels
+import com.mxt.anitrend.ui.media.ManualGridAppendGate
+import com.mxt.anitrend.ui.mediabrowse.MediaBrowseGrid
+import com.mxt.anitrend.ui.preferences.observeAdultContentChanges
+import com.mxt.anitrend.ui.state.EmptyState
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.collection.GenreTagUtil
 import com.mxt.anitrend.util.date.DateUtil
+import com.mxt.anitrend.util.graphql.GraphUtil
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.util.media.MediaBrowseUtil
 import com.mxt.anitrend.view.sheet.BottomSheetMediaFilter
@@ -72,13 +88,14 @@ internal fun resolveSingleFilterValue(
     }
 }
 
-/** Year-range variant of [resolveSingleFilterValue]; RESET restores the Settings getter default. */
+/** Year-range variant of [resolveSingleFilterValue]; RESET restores the host's active default. */
 internal fun resolveSingleFilterYear(
     action: String,
     selectedIndex: Int,
     years: List<Int>,
+    defaultYear: Int = DateUtil.getCurrentYear(1),
 ): Pair<Boolean, Int> = when (action) {
-    MediaFilterSheetResult.ACTION_RESET -> true to DateUtil.getCurrentYear(1)
+    MediaFilterSheetResult.ACTION_RESET -> true to defaultYear
     else -> {
         val year = years.getOrNull(selectedIndex)
         if (year != null) true to year else false to 0
@@ -106,8 +123,21 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     private var mediaBrowseUtil: MediaBrowseUtil? = null
 
     private val settings: Settings by inject()
-
+    private val databaseHelper: DatabaseHelper by inject()
     private val mediaBrowseViewModel: MediaBrowseViewModel by viewModel()
+    private val mediaBrowseItems =
+        mutableStateOf<List<MediaBase>>(emptyList(), referentialEqualityPolicy())
+    private val mediaBrowseRenderItems =
+        mutableStateOf<List<MediaBase>>(emptyList(), referentialEqualityPolicy())
+    private val mediaBrowseGridState = LazyGridState()
+    private var lastObservedBrowseGridIndex = mediaBrowseGridState.firstVisibleItemIndex
+    private var lastObservedBrowseGridScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
+    private val mediaAppendGate = ManualGridAppendGate()
+    private var isCompatType = false
+    private var activeBrowseRequestPage: Int? = null
+    private var requestStartItemCount = 0
+    private var browseRequestInFlight = false
+    private var searchProjectionNeedsUserScroll = false
 
     /** Distinguishes which filter an open sheet result belongs to. */
     protected enum class BrowseFilterKind { SORT, ORDER, GENRES, TAGS, TYPE, YEAR, STATUS }
@@ -117,6 +147,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     companion object {
         private const val STATE_PENDING_FILTER = "state_pending_filter"
+        private const val STATE_SEARCH_QUERY = "state_search_query"
         private const val STATE_PENDING_REQUEST_ID = "state_pending_request_id"
         private const val FILTER_SHEET_TAG = "media_filter_sheet"
 
@@ -131,6 +162,14 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_SEARCH_QUERY)?.let { query ->
+            searchProjectionNeedsUserScroll = query.isNotBlank()
+            applySearchQuery(query)
+        }
+        observeAdultContentChanges {
+            resetBrowseContent()
+            onRefresh()
+        }
         savedInstanceState?.getString(STATE_PENDING_FILTER)?.let { name ->
             pendingFilter = runCatching { BrowseFilterKind.valueOf(name) }.getOrNull()
         }
@@ -145,49 +184,40 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 applyFilterResult(result)
             }
         }
+        applyBrowseConfiguration(arguments)
+    }
+
+    protected fun applyBrowseConfiguration(configuration: Bundle?) {
         requestArgs =
-            Bundle(arguments ?: Bundle()).apply {
+            (configuration?.let { Bundle(it) } ?: Bundle()).apply {
                 if (!containsKey(KeyUtil.arg_page_limit)) {
                     putInt(KeyUtil.arg_page_limit, KeyUtil.PAGING_LIMIT)
                 }
             }
-        mediaBrowseUtil = arguments?.parcelable(KeyUtil.arg_media_util)
-
-        val browseUtil = mediaBrowseUtil ?: MediaBrowseUtil(true)
+        val browseUtil = configuration?.parcelable<MediaBrowseUtil>(KeyUtil.arg_media_util) ?: MediaBrowseUtil(true)
         mediaBrowseUtil = browseUtil
 
         isPager = true
         isFilterableEnabled = browseUtil.isFilterEnabled
-
-        val ctx = requireContext()
-        mAdapter = MediaAdapter(ctx, browseUtil.isCompactType)
-
-        mColumnSize =
-            if (browseUtil.isCompactType) {
-                R.integer.grid_giphy_x3
-            } else {
-                if (settings.mediaListStyle == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1) {
-                    R.integer.single_list_x1
-                } else {
-                    R.integer.grid_list_x2
-                }
-            }
+        isCompatType = browseUtil.isCompactType
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        attachBrowseComposeView()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 mediaBrowseViewModel.state.collect { state ->
                     when (state) {
-                        is MediaBrowseViewModel.UiState.Loading -> {
-                            // Loading is handled by swipeRefreshLayout in the base class
-                        }
-                        is MediaBrowseViewModel.UiState.Success -> {
-                            handleSuccess(state.content)
-                        }
+                        is MediaBrowseViewModel.UiState.Loading -> Unit
+                        is MediaBrowseViewModel.UiState.Success -> handleSuccess(state)
                         is MediaBrowseViewModel.UiState.Error -> {
+                            state.content?.let { content ->
+                                mediaBrowseItems.value = content.pageData
+                                mediaBrowseRenderItems.value = state.renderItems
+                            }
+                            onBrowseRequestFailed()
                             showError(state.message)
                         }
                     }
@@ -196,10 +226,122 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (mediaBrowseItems.value.isEmpty()) {
+            showLoading()
+            onRefresh()
+        } else {
+            updateUI()
+        }
+    }
+
+    override fun onDestroyView() {
+        swipeRefreshLayout.scrollBoundary = null
+        super.onDestroyView()
+    }
+
+    private fun attachBrowseComposeView() {
+        val scoreFormat = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
+        listComposeView.setContent {
+            LaunchedEffect(mediaBrowseGridState) {
+                lastObservedBrowseGridIndex = mediaBrowseGridState.firstVisibleItemIndex
+                lastObservedBrowseGridScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
+                snapshotFlow {
+                    Triple(
+                        mediaBrowseGridState.isScrollInProgress,
+                        mediaBrowseGridState.firstVisibleItemIndex,
+                        mediaBrowseGridState.firstVisibleItemScrollOffset,
+                    )
+                }.collect { (isScrolling, firstVisibleItemIndex, firstVisibleItemScrollOffset) ->
+                    val movedTowardEnd =
+                        firstVisibleItemIndex > lastObservedBrowseGridIndex ||
+                            (
+                                firstVisibleItemIndex == lastObservedBrowseGridIndex &&
+                                    firstVisibleItemScrollOffset > lastObservedBrowseGridScrollOffset
+                                )
+                    if (searchProjectionNeedsUserScroll && isScrolling && movedTowardEnd) {
+                        searchProjectionNeedsUserScroll = false
+                    }
+                    lastObservedBrowseGridIndex = firstVisibleItemIndex
+                    lastObservedBrowseGridScrollOffset = firstVisibleItemScrollOffset
+                }
+            }
+            val preferences = com.mxt.anitrend.ui.preferences.observedUiPreferences()
+            val columnsResource = when {
+                isCompatType -> R.integer.grid_giphy_x3
+                preferences.listViewStyle == KeyUtil.LIST_VIEW_STYLE_COMPACT_X1 -> R.integer.single_list_x1
+                else -> R.integer.grid_list_x2
+            }
+            AniTrendTheme(theme = preferences.theme) {
+                ListSurfaceContent {
+                    if (
+                        mediaBrowseItems.value.isNotEmpty() &&
+                        mediaBrowseRenderItems.value.isEmpty() &&
+                        mediaBrowseViewModel.searchQuery.value.isNotBlank()
+                    ) {
+                        EmptyState(
+                            title = stringResource(R.string.layout_empty_response),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        MediaBrowseGrid(
+                            items = mediaBrowseRenderItems.value,
+                            isCompatType = isCompatType,
+                            scoreFormat = scoreFormat,
+                            style = preferences.listViewStyle,
+                            columnsResource = columnsResource,
+                            listState = mediaBrowseGridState,
+                            onMediaClick = ::onBrowseMediaClick,
+                            onMediaLongClick = ::onBrowseMediaLongClick,
+                            onLoadMore = ::onGridLoadMore,
+                        )
+                    }
+                }
+            }
+        }
+        swipeRefreshLayout.scrollBoundary = { direction ->
+            when (direction) {
+                -1 -> mediaBrowseGridState.canScrollBackward
+                1 -> mediaBrowseGridState.canScrollForward
+                else -> false
+            }
+        }
+    }
+
+    private fun onBrowseMediaClick(media: MediaBase) {
+        navigateToMedia(MediaScreenParam(media.id, media.type))
+    }
+
+    private fun onBrowseMediaLongClick(media: MediaBase) {
+        if (settings.isAuthenticated) {
+            val host = activity ?: return
+            mediaActionUtil =
+                MediaActionUtil
+                    .Builder()
+                    .setId(media.id)
+                    .build(host)
+            mediaActionUtil.startSeriesAction()
+        } else {
+            context?.let {
+                Toast.makeText(it, R.string.info_login_req, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_FILTER, pendingFilter?.name)
         outState.putString(STATE_PENDING_REQUEST_ID, pendingFilterRequestId)
+        outState.putString(STATE_SEARCH_QUERY, mediaBrowseViewModel.searchQuery.value)
+    }
+    fun applySearchQuery(query: String?) {
+        val nextQuery = query.orEmpty()
+        val currentQuery = mediaBrowseViewModel.searchQuery.value
+        if (currentQuery != nextQuery && (currentQuery.isNotBlank() || nextQuery.isNotBlank())) {
+            searchProjectionNeedsUserScroll = true
+        }
+        mediaBrowseViewModel.applySearchQuery(query)
     }
 
     private fun applyFilterResult(result: MediaFilterSheetResult) {
@@ -270,8 +412,26 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             action,
             selectedIndex,
             DateUtil.getYearRanges(1950, 1),
+            resetBrowseSeasonYear(),
         )
-        if (changed) settings.saveSeasonYear(year)
+        if (changed && updateBrowseSeasonYear(year)) {
+            resetBrowseContent()
+            showLoading()
+            onRefresh()
+        }
+    }
+
+    protected open fun selectedBrowseSeasonYear(): Int = settings.seasonYear
+
+    protected open fun resetBrowseSeasonYear(): Int = DateUtil.getCurrentYear(1)
+
+    /**
+     * Updates the selected year. Return true when the host needs an explicit
+     * request refresh; preference-backed hosts refresh through their listener.
+     */
+    protected open fun updateBrowseSeasonYear(year: Int): Boolean {
+        settings.saveSeasonYear(year)
+        return false
     }
 
     private fun applyStatusFilter(action: String, selectedIndex: Int) {
@@ -325,7 +485,9 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                 showFilterSheet(
                     BrowseFilterKind.SORT,
                     R.string.app_filter_sort,
-                    CompatUtil.capitalizeWords(KeyUtil.MediaSortType),
+                    KeyUtil.MediaSortType.map { value ->
+                        ctx.getString(EnumLabels.sort(value) ?: EnumLabels.unknown)
+                    },
                     listOf(CompatUtil.getIndexOf(KeyUtil.MediaSortType, settings.mediaSort)),
                     multiSelect = false,
                 )
@@ -344,13 +506,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             R.id.action_genre -> {
                 val genres: List<Genre> = mediaBrowseViewModel.genreCollection
                 if (CompatUtil.isEmpty(genres)) {
-                    NotifyUtil
-                        .makeText(
-                            ctx,
-                            R.string.app_splash_loading,
-                            R.drawable.ic_warning_white_18dp,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(ctx, R.string.app_splash_loading, Toast.LENGTH_SHORT).show()
                 } else {
                     showFilterSheet(
                         BrowseFilterKind.GENRES,
@@ -365,13 +521,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             R.id.action_tag -> {
                 val tagList: List<MediaTag> = mediaBrowseViewModel.mediaTags
                 if (CompatUtil.isEmpty(tagList)) {
-                    NotifyUtil
-                        .makeText(
-                            ctx,
-                            R.string.app_splash_loading,
-                            R.drawable.ic_warning_white_18dp,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    Toast.makeText(ctx, R.string.app_splash_loading, Toast.LENGTH_SHORT).show()
                 } else {
                     showFilterSheet(
                         BrowseFilterKind.TAGS,
@@ -385,10 +535,17 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
             }
             R.id.action_type -> {
                 val isAnime = CompatUtil.equals(requestArgs.getString(KeyUtil.arg_mediaType), KeyUtil.ANIME)
+                val formatOptions = if (isAnime) ANIME_FORMAT_FILTER_OPTIONS else MANGA_FORMAT_FILTER_OPTIONS
                 showFilterSheet(
                     BrowseFilterKind.TYPE,
                     R.string.app_filter_show_type,
-                    CompatUtil.getStringList(ctx, if (isAnime) R.array.anime_formats else R.array.manga_formats),
+                    formatOptions.map { format ->
+                        if (format == null) {
+                            ctx.getString(R.string.media_status_all)
+                        } else {
+                            ctx.getString(EnumLabels.mediaFormat(format) ?: EnumLabels.unknown)
+                        }
+                    },
                     listOf(
                         CompatUtil.getIndexOf(
                             if (isAnime) ANIME_FORMAT_FILTER_OPTIONS else MANGA_FORMAT_FILTER_OPTIONS,
@@ -405,16 +562,23 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
                     BrowseFilterKind.YEAR,
                     R.string.app_filter_year,
                     yearRanges.map { it.toString() },
-                    listOf(CompatUtil.getIndexOf(yearRanges, settings.seasonYear)),
+                    listOf(CompatUtil.getIndexOf(yearRanges, selectedBrowseSeasonYear())),
                     multiSelect = false,
                 )
                 return true
             }
             R.id.action_status -> {
+                val isAnime = CompatUtil.equals(requestArgs.getString(KeyUtil.arg_mediaType), KeyUtil.ANIME)
                 showFilterSheet(
                     BrowseFilterKind.STATUS,
-                    R.string.anime,
-                    CompatUtil.getStringList(ctx, R.array.media_status),
+                    if (isAnime) R.string.anime else R.string.manga,
+                    MEDIA_STATUS_FILTER_OPTIONS.map { status ->
+                        if (status == null) {
+                            ctx.getString(R.string.media_status_all)
+                        } else {
+                            ctx.getString(EnumLabels.mediaStatus(status) ?: EnumLabels.unknown)
+                        }
+                    },
                     listOf(CompatUtil.getIndexOf(MEDIA_STATUS_FILTER_OPTIONS, settings.mediaStatus)),
                     multiSelect = false,
                 )
@@ -424,11 +588,121 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
         return super.onOptionsItemSelected(item)
     }
 
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (
+            key == getString(R.string.pref_key_list_view_style) ||
+            key == getString(R.string.pref_key_display_adult_content)
+        ) {
+            return
+        }
+        if (key != null && isFilterableEnabled && GraphUtil.isKeyFilter(key)) {
+            resetBrowseContent()
+            showLoading()
+            onRefresh()
+        } else {
+            super.onSharedPreferenceChanged(sharedPreferences, key)
+        }
+    }
+
     override fun updateUI() {
-        injectAdapter()
+        if (mediaBrowseItems.value.isEmpty()) {
+            showEmpty(getString(R.string.layout_empty_response))
+        } else {
+            showContent()
+        }
+        if (swipeRefreshLayout.isRefreshing()) {
+            swipeRefreshLayout.setRefreshing(false)
+        }
+        if (swipeRefreshLayout.isLoading()) {
+            swipeRefreshLayout.setLoading(false)
+        }
+    }
+
+    private fun onGridLoadMore() {
+        if (searchProjectionNeedsUserScroll) {
+            val firstVisibleItemIndex = mediaBrowseGridState.firstVisibleItemIndex
+            val firstVisibleItemScrollOffset = mediaBrowseGridState.firstVisibleItemScrollOffset
+            val movedTowardEnd =
+                firstVisibleItemIndex > lastObservedBrowseGridIndex ||
+                    (
+                        firstVisibleItemIndex == lastObservedBrowseGridIndex &&
+                            firstVisibleItemScrollOffset > lastObservedBrowseGridScrollOffset
+                        )
+            if (!mediaBrowseGridState.isScrollInProgress || !movedTowardEnd) return
+            searchProjectionNeedsUserScroll = false
+            lastObservedBrowseGridIndex = firstVisibleItemIndex
+            lastObservedBrowseGridScrollOffset = firstVisibleItemScrollOffset
+        }
+        if (browseRequestInFlight || !mediaAppendGate.canRequestNextPage) return
+        if (pageState.getPageInfo()?.hasNextPage() == false) return
+        pageState.currentPage += 1
+        pageState.currentOffset += KeyUtil.PAGING_LIMIT
+        swipeRefreshLayout.setLoading(true)
+        makeRequest()
+    }
+
+    protected fun onBrowseRequestStarted() {
+        browseRequestInFlight = true
+        activeBrowseRequestPage = pageState.currentPage
+        requestStartItemCount = mediaBrowseItems.value.size
+        mediaAppendGate.onRequestStarted()
+    }
+
+    protected fun onBrowseRequestFailed() {
+        if (activeBrowseRequestPage != null) {
+            mediaAppendGate.onRequestFailed()
+            browseRequestInFlight = false
+            activeBrowseRequestPage = null
+        }
+    }
+
+    protected fun resetBrowseContent() {
+        mediaBrowseViewModel.clearLoadedMedia()
+        mediaBrowseItems.value = emptyList()
+        mediaBrowseRenderItems.value = emptyList()
+        clearListContent()
+        mediaAppendGate.onRequestSucceeded(itemsInPage = 0)
+        browseRequestInFlight = false
+        activeBrowseRequestPage = null
+        requestStartItemCount = 0
+        pageState.setPageInfo(null)
+    }
+
+    protected fun appendBrowsePage(pageItems: List<MediaBase>) {
+        val page = activeBrowseRequestPage ?: pageState.currentPage
+        val currentItems = if (page <= 1) emptyList() else mediaBrowseItems.value
+        val knownIds = HashSet<Long>(currentItems.size + pageItems.size)
+        val nextItems = ArrayList<MediaBase>(currentItems.size + pageItems.size)
+        currentItems.forEach { item ->
+            knownIds.add(item.id)
+            nextItems.add(item)
+        }
+        var itemsInPage = 0
+        pageItems.forEach { item ->
+            if (knownIds.add(item.id)) {
+                nextItems.add(item)
+                itemsInPage += 1
+            }
+        }
+        if (page <= 1 || itemsInPage > 0) {
+            mediaBrowseItems.value = nextItems
+        }
+        completeBrowseRequest(itemsInPage)
+    }
+
+    private fun completeBrowseRequest(itemsInPage: Int) {
+        mediaAppendGate.onRequestSucceeded(itemsInPage)
+        browseRequestInFlight = false
+        activeBrowseRequestPage = null
+        requestStartItemCount = 0
+        if (itemsInPage == 0) {
+            setLimitReached()
+        }
+        updateUI()
     }
 
     override fun makeRequest() {
+        onBrowseRequestStarted()
         // All filter reads go through NavigationArgs so the exact containsKey /
         // null-versus-empty semantics are captured in production helpers and are
         // JVM-testable. The browse destination has no stable identity of its own;
@@ -495,7 +769,7 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
 
         mediaBrowseViewModel.load(
             type = type,
-            page = mScrollListener.currentPage,
+            page = pageState.currentPage,
             pageLimit = NavigationArgs.intWithDefault(requestArgs.containsKey(KeyUtil.arg_page_limit), requestArgs.getInt(KeyUtil.arg_page_limit), KeyUtil.PAGING_LIMIT),
             season = season,
             sort = sort,
@@ -512,58 +786,33 @@ open class MediaBrowseFragment : FragmentBaseList<MediaBase, PageContainer<Media
     /** No-op: StateFlow collector above handles the response. */
     override fun onChanged(value: PageContainer<MediaBase>?) = Unit
 
-    private fun handleSuccess(value: PageContainer<MediaBase>) {
-        if (value.hasPageInfo()) {
-            setPageInfo(value.pageInfo)
+    private fun handleSuccess(state: MediaBrowseViewModel.UiState.Success) {
+        val content = state.content
+        if (content.hasPageInfo()) {
+            pageState.setPageInfo(content.pageInfo)
         }
-        // The ViewModel always emits the complete accumulated deduplicated snapshot
-        // (page one, page two, and store recombination alike), so every success
-        // replaces the adapter contents. Appending would duplicate every item that
-        // was already rendered on a previous emission.
-        mAdapter.onItemsInserted(value.pageData)
-        updateUI()
-        if (mAdapter.itemCount < 1) {
-            onPostProcessed(null)
-        }
-    }
+        // Success contains the complete accumulated, deduplicated list, including
+        // store recombinations; never append a success emission to the visible rows.
+        mediaBrowseItems.value = content.pageData
+        mediaBrowseRenderItems.value = state.renderItems
 
-    override fun onItemClick(
-        target: View,
-        data: IndexedValue<MediaBase>,
-    ) {
-        when (target.id) {
-            R.id.container -> {
-                navigateToMedia(MediaScreenParam(data.value.id, data.value.type))
-            }
-        }
-    }
-
-    override fun onItemLongClick(
-        target: View,
-        data: IndexedValue<MediaBase>,
-    ) {
-        when (target.id) {
-            R.id.container -> {
-                if (settings.isAuthenticated) {
-                    val host = activity ?: return
-                    mediaActionUtil =
-                        MediaActionUtil
-                            .Builder()
-                            .setId(data.value.id)
-                            .build(host)
-                    mediaActionUtil.startSeriesAction()
+        val requestPage = activeBrowseRequestPage
+        if (requestPage != null && requestPage in state.loadedPages) {
+            val itemsInPage =
+                if (requestPage <= 1) {
+                    content.pageData.size
                 } else {
-                    context?.let {
-                        NotifyUtil
-                            .makeText(
-                                it,
-                                R.string.info_login_req,
-                                R.drawable.ic_group_add_grey_600_18dp,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                    }
+                    (content.pageData.size - requestStartItemCount).coerceAtLeast(0)
                 }
+            completeBrowseRequest(itemsInPage)
+        } else if (!browseRequestInFlight) {
+            if (content.pageData.isEmpty()) {
+                mediaAppendGate.onRequestSucceeded(itemsInPage = 0)
+                setLimitReached()
             }
+            updateUI()
+        } else if (requestPage == 1 && content.pageData.isNotEmpty()) {
+            showContent()
         }
     }
 }

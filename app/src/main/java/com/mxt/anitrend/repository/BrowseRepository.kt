@@ -95,6 +95,13 @@ class BrowseRepository(
             val response = browseService.getMediaListCollection(request)
             if (response.isSuccessful) {
                 val result = handleMediaListCollection(response.body() ?: throw IllegalStateException("Empty response body"))
+                if (userId != null && userId > 0L && userId != result.ownerUserId) {
+                    throw IllegalStateException("MediaListCollection response owner does not match requested owner")
+                }
+                val queryOwnerId = queryKey?.userId
+                if (queryOwnerId != null && queryOwnerId > 0L && queryOwnerId != result.ownerUserId) {
+                    throw IllegalStateException("MediaListCollection response owner does not match query owner")
+                }
                 val resolvedQueryKey = queryKey ?: MediaListQueryKey(
                     userId = userId,
                     userName = userName,
@@ -107,15 +114,11 @@ class BrowseRepository(
                     mediaListStore.apply(
                         MediaListStoreChange.CollectionLoaded(
                             queryKey = resolvedQueryKey,
+                            ownerUserId = result.ownerUserId,
                             token = readToken,
-                            entries = result.entries.map { entry ->
-                                entry.copy(
-                                    revision = readToken,
-                                    ownerUserId = resolvedQueryKey.userId,
-                                    ownerUserName = resolvedQueryKey.userName,
-                                )
-                            },
+                            entries = result.entries,
                             pageInfo = result.pageInfo,
+                            ownerUserName = result.ownerUserName,
                         ),
                     )
                 }
@@ -275,20 +278,24 @@ class BrowseRepository(
 
     suspend fun deleteMediaListEntry(
         id: Long,
+        ownerUserId: Long,
         mediaId: Long? = null,
         commitToStore: Boolean = true,
         revision: Long = 0L,
     ): Result<DeleteState> = withContext(ioDispatcher) {
         runCatching {
+            require(ownerUserId > 0L) { "MediaList deletion owner ID must be positive" }
             val request = DeleteMediaListEntry.request(id = id.toInt())
             val response = browseService.deleteMediaListEntry(request)
             if (response.isSuccessful) {
                 val result = handleDeleteMediaListEntry(response.body() ?: throw IllegalStateException("Empty response body"))
                 if (commitToStore && result.isDeleted) {
-                    val resolvedMediaId = mediaId ?: mediaListStore?.state?.value?.entriesById?.get(id)?.mediaId
+                    val currentEntry = mediaListStore?.state?.value?.entriesById?.get(id)
+                    val resolvedMediaId = mediaId ?: currentEntry?.takeIf { it.ownerUserId == ownerUserId }?.mediaId
                     mediaListStore?.apply(
                         MediaListStoreChange.EntryDeleted(
                             entryId = id,
+                            ownerUserId = ownerUserId,
                             mediaId = resolvedMediaId,
                             revision = revision,
                         ),

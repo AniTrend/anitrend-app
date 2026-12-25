@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Heading on the first onboarding page about discovering anime and manga. -->
+    <string name="title_onboarding_discover">اكتشف قصتك التالية</string>
+    <!-- Supporting copy on the first onboarding page about filtering anime and manga by what the user wants to watch or read. -->
+    <string name="message_onboarding_discover">استكشف الأنمي والمانغا، ثم ضيّق نطاق القائمة باستخدام عوامل تصفية تناسب ما تريد مشاهدته أو قراءته.</string>
+    <!-- Heading on the second onboarding page about keeping lists current with viewing and reading progress. -->
+    <string name="title_onboarding_track">أبقِ قوائمك مواكبة لتقدّمك</string>
+    <!-- Supporting copy on the second onboarding page; the quoted name is the existing release-schedule destination, not a list status. -->
+    <string name="message_onboarding_track">احفظ الأنمي والمانغا في قوائمك، وانتقل إلى قسم «أنيميات يتم بثها حاليًا»، وحدّث تقدّمك كلما شاهدت أو قرأت.</string>
+    <!-- Heading on the third onboarding page introducing AniList social activity. -->
+    <string name="title_onboarding_social">انضم إلى الحوار</string>
+    <!-- Supporting copy on the third onboarding page about AniList activity, comments, replies, and messages. -->
+    <string name="message_onboarding_social">تصفّح نشاط AniList، وشارك في التعليقات والردود، واستخدم الرسائل. اربط حسابك بـ AniList حين ترغب بذلك.</string>
+    <!-- Heading on the final onboarding page about choosing how to begin. -->
+    <string name="title_onboarding_start">ابدأ بالطريقة التي تناسبك</string>
+    <!-- Final onboarding copy; account-linked actions require AniList, while guest use is optional and the account can be connected later. -->
+    <string name="message_onboarding_start">اربط AniList لاستخدام الإجراءات المرتبطة بالحساب، أو تابع كضيف. يمكنك الربط لاحقًا.</string>
+    <!-- Accessibility description of the decorative discovery infographic, not a content result. -->
+    <string name="description_onboarding_discover">تُظهر الرسمة إطار بحث، وخياري الأنمي والمانغا، ومستطيلين لملصقين.</string>
+    <!-- Accessibility description of the decorative progress infographic, not actual list data. -->
+    <string name="description_onboarding_track">تُظهر الرسمة بطاقة قائمة، وخيار «قيد العرض»، وأدوات التحكّم بالتقدّم.</string>
+    <!-- Accessibility description of the decorative social infographic, not actual posts. -->
+    <string name="description_onboarding_social">تُظهر الرسمة بطاقة نشاط وخطًا للرد.</string>
+    <!-- Accessibility description of the final decorative infographic; AniList is a brand and guest access remains optional. -->
+    <string name="description_onboarding_start">تُظهر الرسمة نقطة بداية تتفرع إلى خيارين: ربط AniList أو المتابعة كضيف.</string>
+    <!-- Onboarding page position; %1$d is the current one-based page and %2$d is the total page count. -->
+    <string name="label_onboarding_page" formatted="true">الصفحة %1$d من %2$d</string>
+    <!-- Button moving to the next onboarding page without completing onboarding. -->
+    <string name="action_onboarding_next">التالي</string>
+    <!-- Button moving to the previous onboarding page. -->
+    <string name="action_onboarding_previous">السابق</string>
+    <!-- Final-page action opening AniList authentication; AniList is a brand name and connection is optional. -->
+    <string name="action_onboarding_connect">اربط AniList</string>
+    <!-- Final-page completion action for users who choose not to sign in. -->
+    <string name="action_onboarding_guest">المتابعة كضيف</string>
+    <!-- Optional final-page action opening the app's actual privacy controls. -->
+    <string name="action_onboarding_privacy">خيارات الخصوصية</string>
+    <!-- Short guest label inside the decorative AniList connection infographic. -->
+    <string name="label_onboarding_guest">ضيف</string>
+    <!-- Accessible action in the full-screen media viewer that enlarges the image. -->
+    <string name="action_media_viewer_zoom_in">تكبير الصورة</string>
+    <!-- Accessible action in the full-screen media viewer that reduces image magnification. -->
+    <string name="action_media_viewer_zoom_out">تصغير الصورة</string>
+    <!-- Accessibility action in the full-screen media viewer that pans a zoomed image toward the left. -->
+    <string name="action_media_viewer_pan_left">تحريك الصورة إلى اليسار</string>
+    <!-- Accessibility action in the full-screen media viewer that pans a zoomed image toward the right. -->
+    <string name="action_media_viewer_pan_right">تحريك الصورة إلى اليمين</string>
+    <!-- Accessibility action in the full-screen media viewer that pans a zoomed image upward. -->
+    <string name="action_media_viewer_pan_up">تحريك الصورة إلى الأعلى</string>
+    <!-- Accessibility action in the full-screen media viewer that pans a zoomed image downward. -->
+    <string name="action_media_viewer_pan_down">تحريك الصورة إلى الأسفل</string>
+    <!-- Title of the confirmation dialog shown when leaving anime or manga list editing with unsaved changes. -->
+    <string name="title_media_list_manage_discard">تجاهل التغييرات؟</string>
+    <!-- Confirmation message warning that unsaved changes to the current anime or manga list entry will be lost. -->
+    <string name="message_media_list_manage_discard">لديك تغييرات غير محفوظة في عنصر القائمة هذا. هل تريد تجاهلها وإغلاقه؟</string>
+    <!-- Confirmation action that discards unsaved anime or manga list entry changes. -->
+    <string name="action_media_list_manage_discard">تجاهل</string>
+    <!-- Negative action that closes the confirmation and returns to editing the anime or manga list entry. -->
+    <string name="action_media_list_manage_keep_editing">متابعة التعديل</string>
+    <!-- Label for the writable tab in the Markdown composer. -->
+    <string name="action_composer_write">كتابة</string>
+    <!-- Accessible Markdown composer action that wraps selected text in bold formatting. -->
+    <string name="action_composer_format_bold">عريض</string>
+    <!-- Accessible Markdown composer action that wraps selected text in italic formatting. -->
+    <string name="action_composer_format_italic">مائل</string>
+    <!-- Menu action in the Markdown composer that applies strikethrough formatting to selected text. -->
+    <string name="action_composer_format_strike">يتوسطه خط</string>
+    <!-- Menu action in the Markdown composer that inserts a numbered-list Markdown prefix. -->
+    <string name="action_composer_format_numbered_list">قائمة مرقّمة</string>
+    <!-- Menu action in the Markdown composer that inserts a bulleted-list Markdown prefix. -->
+    <string name="action_composer_format_bullet_list">قائمة نقطية</string>
+    <!-- Menu action in the Markdown composer that inserts a Markdown heading prefix, not a screen title. -->
+    <string name="action_composer_format_heading">عنوان</string>
+    <!-- Menu action in the Markdown composer that wraps selected text in centered Markdown formatting. -->
+    <string name="action_composer_format_center">محاذاة إلى الوسط</string>
+    <!-- Menu action in the Markdown composer that inserts a Markdown quote prefix. -->
+    <string name="action_composer_format_quote">اقتباس</string>
+    <!-- Menu action in the Markdown composer that wraps selected text in Markdown code formatting. -->
+    <string name="action_composer_format_code">تنسيق برمجي</string>
+    <!-- Accessible action that expands the Markdown editor to provide more writing space. -->
+    <string name="description_composer_expand">توسيع المحرر</string>
+    <!-- Heading shown when composing a new reply in the comments composer. -->
+    <string name="title_composer_reply">رد</string>
+    <!-- Heading shown while editing an existing reply in the comments composer. -->
+    <string name="title_composer_edit_reply">تعديل الرد</string>
+    <!-- Heading shown when composing a new message. -->
+    <string name="title_composer_message">رسالة جديدة</string>
+    <!-- Heading shown while editing an existing message. -->
+    <string name="title_composer_edit_message">تعديل الرسالة</string>
+    <!-- Title of the confirmation shown before discarding a changed, nonempty composer draft. -->
+    <string name="title_composer_discard">تجاهل المسودة؟</string>
+    <!-- Confirmation message warning that unsaved changes in a composer draft will be lost when it closes. -->
+    <string name="message_composer_discard">تحتوي مسودتك على تغييرات غير محفوظة. هل تريد تجاهلها وإغلاقها؟</string>
+    <!-- Confirmation action that discards the changed composer draft. -->
+    <string name="action_composer_discard">تجاهل</string>
+    <!-- Negative action that keeps the composer draft open for further editing. -->
+    <string name="action_composer_keep_editing">متابعة التحرير</string>
+    <!-- Studio identity label for a company classified as producing animation. -->
+    <string name="label_studio_animation">استوديو رسوم متحركة</string>
+    <!-- Studio identity label for a known non-animation company, not an unknown classification. -->
+    <string name="label_studio_other_company">شركة أخرى</string>
+</resources>

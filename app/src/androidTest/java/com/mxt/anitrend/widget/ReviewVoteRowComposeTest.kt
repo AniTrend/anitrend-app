@@ -4,19 +4,19 @@ package com.mxt.anitrend.widget
 
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
 import com.mxt.anitrend.graphql.generated.ReviewRating
@@ -64,8 +64,8 @@ class ReviewVoteRowComposeTest {
                 .assertIsDisplayed()
                 .assertIsNotSelected()
                 .assertHasClickAction()
-            onNodeWithText(" 80 ").assertIsDisplayed()
-            onNodeWithText(" 20 ").assertIsDisplayed()
+            onNodeWithText("80", substring = true).assertIsDisplayed()
+            onNodeWithText("20", substring = true).assertIsDisplayed()
 
             onNodeWithContentDescription(downVoteDescription).performClick()
             runOnIdle {
@@ -77,31 +77,8 @@ class ReviewVoteRowComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun zeroVoteCountsRemainVisibleWithTheLegacySpacing() {
+    fun pendingVoteExposesAccessibleBusyStateAndDisablesVoting() {
         runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            val hostActivity = requireNotNull(activity)
-            runOnUiThread {
-                installVoteRow(
-                    activity = hostActivity,
-                    state = ReviewVoteRowState(upVoteCount = 0, downVoteCount = 0),
-                    onUpVoteClick = {},
-                    onDownVoteClick = {},
-                )
-            }
-            waitForIdle()
-
-            onAllNodesWithText(" 0 ").assertCountEquals(2)
-        }
-    }
-
-    @Test
-    @OptIn(ExperimentalTestApi::class)
-    fun pendingVoteExposesAccessibleCompactProgressIndicator() {
-        val upClicks = AtomicInteger()
-        val downClicks = AtomicInteger()
-
-        runAndroidComposeUiTest<ProgressLayoutTestActivity> {
-            mainClock.autoAdvance = false
             val hostActivity = requireNotNull(activity)
             runOnUiThread {
                 installVoteRow(
@@ -113,24 +90,25 @@ class ReviewVoteRowComposeTest {
                         userRating = null,
                         upVoteLoading = true,
                     ),
-                    onUpVoteClick = { upClicks.incrementAndGet() },
-                    onDownVoteClick = { downClicks.incrementAndGet() },
+                    onUpVoteClick = {},
+                    onDownVoteClick = {},
                 )
             }
             waitForIdle()
 
             val upVoteDescription = hostActivity.getString(R.string.description_review_vote_up)
             val busyDescription = hostActivity.getString(R.string.busy_please_wait)
-            onNodeWithContentDescription(upVoteDescription).assertHasClickAction()
-            onNodeWithContentDescription(busyDescription, useUnmergedTree = true)
+            onNodeWithContentDescription(upVoteDescription)
                 .assertIsDisplayed()
-                .assertHeightIsEqualTo(18.dp)
-            onNodeWithText(" 20 ").assertIsDisplayed()
-            onNodeWithContentDescription(upVoteDescription).performClick()
-            runOnIdle {
-                assertEquals(1, upClicks.get())
-                assertEquals(0, downClicks.get())
-            }
+                .assertHasClickAction()
+                .assertIsNotEnabled()
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        busyDescription,
+                    ),
+                )
+            onNodeWithText("20", substring = true).assertIsDisplayed()
         }
     }
 

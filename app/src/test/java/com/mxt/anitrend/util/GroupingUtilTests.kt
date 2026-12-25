@@ -15,6 +15,8 @@ import org.hamcrest.Matchers
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.hasSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -280,7 +282,6 @@ class GroupingUtilTests {
 
         media.forEachIndexed { index, item ->
             verify(item).subGroupTitle = characterRoles[index]
-            verify(item).contentType = KeyUtil.RECYCLER_TYPE_HEADER
         }
     }
 
@@ -393,6 +394,29 @@ class GroupingUtilTests {
     }
 
     @Test
+    fun groupStaffByRolePreservesServiceRoleCapitalizationAndMembership() {
+        val translator = mock(StaffBase::class.java)
+        val director = mock(StaffBase::class.java)
+        val edges = listOf(
+            mock(StaffEdge::class.java).apply {
+                `when`(role).thenReturn("Translator (Portuguese)")
+                `when`(node).thenReturn(translator)
+            },
+            mock(StaffEdge::class.java).apply {
+                `when`(role).thenReturn("ADR Director (English)")
+                `when`(node).thenReturn(director)
+            },
+        )
+
+        val results = GroupingUtil.groupStaffByRole(edges, null)
+
+        assertEquals("Translator (Portuguese)", (results[0] as RecyclerHeaderItem).getTitle())
+        assertSame(translator, results[1])
+        assertEquals("ADR Director (English)", (results[2] as RecyclerHeaderItem).getTitle())
+        assertSame(director, results[3])
+    }
+
+    @Test
     fun groupMediaByStaffRole_ifTheMediaEdgeListIsEmpty_shouldReturnAnEmptyList() {
         assertThat(GroupingUtil.groupMediaByStaffRole(emptyList(), null), empty())
     }
@@ -435,6 +459,145 @@ class GroupingUtilTests {
 
         assertThat(results, hasSize(required.size))
         assertThat(results, containsItemsOf(required))
+    }
+
+    @Test
+    fun groupMediaByStaffRolePreservesServiceRoleCapitalizationAndMembership() {
+        val media = mock(MediaBase::class.java)
+        val edge = mock(MediaEdge::class.java).apply {
+            `when`(staffRole).thenReturn("Translator (Portuguese)")
+            `when`(node).thenReturn(media)
+        }
+
+        val results = GroupingUtil.groupMediaByStaffRole(listOf(edge), null)
+
+        assertEquals("Translator (Portuguese)", (results[0] as RecyclerHeaderItem).getTitle())
+        assertSame(media, results[1])
+    }
+
+    @Test
+    fun groupCharactersByRoleStillFormatsEnumHeadings() {
+        val character = mock(CharacterBase::class.java)
+        val edge = mock(CharacterEdge::class.java).apply {
+            `when`(role).thenReturn(KeyUtil.MAIN)
+            `when`(node).thenReturn(character)
+        }
+
+        val results = GroupingUtil.groupCharactersByRole(listOf(edge), null)
+
+        assertEquals("Main", (results[0] as RecyclerHeaderItem).getTitle().trim())
+        assertSame(character, results[1])
+    }
+
+    @Test
+    fun groupCharactersByRole_keepsInterleavedRolesTogetherInFirstEncounterOrder() {
+        val firstSupporting = mock(CharacterBase::class.java)
+        val main = mock(CharacterBase::class.java)
+        val laterSupporting = mock(CharacterBase::class.java)
+        val edges =
+            listOf(
+                mock(CharacterEdge::class.java).apply {
+                    `when`(role).thenReturn(KeyUtil.SUPPORTING)
+                    `when`(node).thenReturn(firstSupporting)
+                },
+                mock(CharacterEdge::class.java).apply {
+                    `when`(role).thenReturn(KeyUtil.MAIN)
+                    `when`(node).thenReturn(main)
+                },
+                mock(CharacterEdge::class.java).apply {
+                    `when`(role).thenReturn(KeyUtil.SUPPORTING)
+                    `when`(node).thenReturn(laterSupporting)
+                },
+            )
+
+        val results = GroupingUtil.groupCharactersByRole(edges, null)
+
+        assertThat(
+            results,
+            contains<RecyclerItem>(
+                RecyclerHeaderItem(KeyUtil.SUPPORTING, 2),
+                firstSupporting,
+                laterSupporting,
+                RecyclerHeaderItem(KeyUtil.MAIN, 1),
+                main,
+            ),
+        )
+        assertEquals(2, (results[0] as RecyclerHeaderItem).size)
+        assertEquals(1, (results[3] as RecyclerHeaderItem).size)
+    }
+
+    @Test
+    fun groupStaffByRole_keepsInterleavedRolesTogetherInFirstEncounterOrder() {
+        val firstStoryboard = mock(StaffBase::class.java)
+        val director = mock(StaffBase::class.java)
+        val laterStoryboard = mock(StaffBase::class.java)
+        val edges =
+            listOf(
+                mock(StaffEdge::class.java).apply {
+                    `when`(role).thenReturn("Storyboard")
+                    `when`(node).thenReturn(firstStoryboard)
+                },
+                mock(StaffEdge::class.java).apply {
+                    `when`(role).thenReturn("Director")
+                    `when`(node).thenReturn(director)
+                },
+                mock(StaffEdge::class.java).apply {
+                    `when`(role).thenReturn("Storyboard")
+                    `when`(node).thenReturn(laterStoryboard)
+                },
+            )
+
+        val results = GroupingUtil.groupStaffByRole(edges, null)
+
+        assertThat(
+            results,
+            contains<RecyclerItem>(
+                RecyclerHeaderItem("Storyboard", 2),
+                firstStoryboard,
+                laterStoryboard,
+                RecyclerHeaderItem("Director", 1),
+                director,
+            ),
+        )
+        assertEquals(2, (results[0] as RecyclerHeaderItem).size)
+        assertEquals(1, (results[3] as RecyclerHeaderItem).size)
+    }
+
+    @Test
+    fun groupMediaByStaffRole_keepsInterleavedRolesTogetherInFirstEncounterOrder() {
+        val firstOriginal = mock(MediaBase::class.java)
+        val animation = mock(MediaBase::class.java)
+        val laterOriginal = mock(MediaBase::class.java)
+        val edges =
+            listOf(
+                mock(MediaEdge::class.java).apply {
+                    `when`(staffRole).thenReturn("Original Creator")
+                    `when`(node).thenReturn(firstOriginal)
+                },
+                mock(MediaEdge::class.java).apply {
+                    `when`(staffRole).thenReturn("Animation")
+                    `when`(node).thenReturn(animation)
+                },
+                mock(MediaEdge::class.java).apply {
+                    `when`(staffRole).thenReturn("Original Creator")
+                    `when`(node).thenReturn(laterOriginal)
+                },
+            )
+
+        val results = GroupingUtil.groupMediaByStaffRole(edges, null)
+
+        assertThat(
+            results,
+            contains<RecyclerItem>(
+                RecyclerHeaderItem("Original Creator", 2),
+                firstOriginal,
+                laterOriginal,
+                RecyclerHeaderItem("Animation", 1),
+                animation,
+            ),
+        )
+        assertEquals(2, (results[0] as RecyclerHeaderItem).size)
+        assertEquals(1, (results[3] as RecyclerHeaderItem).size)
     }
 
     private fun <T : RecyclerItem> getRecyclerItemsMapperForMap(map: Map<String, List<T>>): (String) -> List<RecyclerItem> = getRecyclerItemsMapperForMap(map) { true }
