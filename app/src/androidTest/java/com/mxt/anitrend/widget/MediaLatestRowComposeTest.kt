@@ -1,0 +1,341 @@
+@file:Suppress("UndocumentedPublicClass", "UndocumentedPublicFunction")
+
+package com.mxt.anitrend.widget
+
+import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mxt.anitrend.R
+import com.mxt.anitrend.model.entity.anilist.MediaList
+import com.mxt.anitrend.model.entity.anilist.meta.AiringSchedule
+import com.mxt.anitrend.model.entity.anilist.meta.FuzzyDate
+import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
+import com.mxt.anitrend.model.entity.base.MediaBase
+import com.mxt.anitrend.ui.TestSessionUtil
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.media.LatestMediaList
+import com.mxt.anitrend.ui.media.MediaItems
+import com.mxt.anitrend.util.KeyUtil
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.time.Duration.Companion.minutes
+
+private const val LATEST_MEDIA_ROW_TAG = "latest-media-row"
+private const val LATEST_MEDIA_IMAGE_TAG = "latest-media-image"
+
+@RunWith(AndroidJUnit4::class)
+class MediaLatestRowComposeTest {
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun animeRowRendersAiringMetadataAndActionSemantics() {
+        TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
+        var host: LatestMediaHost? = null
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+            val hostActivity = requireNotNull(activity)
+            val media = mediaFixture(hostActivity, isAnime = true)
+            runOnUiThread {
+                host = installLatestMediaHost(hostActivity, media)
+            }
+            requireNotNull(host)
+            waitUntil("local latest anime image loads", 60_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                val imageNodes = images.fetchSemanticsNodes()
+                imageNodes.size == 1 && images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
+            }
+            waitForIdle()
+
+            val row = onNodeWithTag(LATEST_MEDIA_ROW_TAG, useUnmergedTree = true)
+            row.assertIsDisplayed()
+                .assertHasClickAction()
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+            onNodeWithText("Bocchi the Rock!").assertIsDisplayed()
+            onNodeWithText("EP 8:", substring = true).assertIsDisplayed()
+            onNodeWithText("2024 - 12 Episodes").assertIsDisplayed()
+            onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                "the anime cover should display local image pixels",
+                onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                    .captureToImage()
+                    .asAndroidBitmap()
+                    .hasImageContentPixels(),
+            )
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_releasing),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun mangaRowRendersReleaseMetadataAndStatusSemantics() {
+        TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
+        var host: LatestMediaHost? = null
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+            val hostActivity = requireNotNull(activity)
+            val media = mediaFixture(hostActivity, isAnime = false)
+            runOnUiThread {
+                host = installLatestMediaHost(hostActivity, media)
+            }
+            requireNotNull(host)
+            waitUntil("local latest manga image loads", 60_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                val imageNodes = images.fetchSemanticsNodes()
+                imageNodes.size == 1 && images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
+            }
+            waitForIdle()
+
+            onNodeWithTag(LATEST_MEDIA_ROW_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+            onNodeWithText("Dandadan").assertIsDisplayed()
+            onNodeWithText(hostActivity.getString(R.string.label_latest_release)).assertIsDisplayed()
+            onNodeWithText("2020 - 105 Chapters").assertIsDisplayed()
+            onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                "the manga cover should display local image pixels",
+                onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                    .captureToImage()
+                    .asAndroidBitmap()
+                    .hasImageContentPixels(),
+            )
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_finished),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun animeRowUpdatesDisplayedFieldsForSameIdSnapshot() {
+        TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
+        var host: LatestMediaHost? = null
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+            val hostActivity = requireNotNull(activity)
+            val model = mediaFixture(hostActivity, isAnime = true)
+            val imageUrl = requireNotNull(model.coverImage?.large)
+            runOnUiThread {
+                host = installLatestMediaHost(hostActivity, model)
+            }
+            val latestHost = requireNotNull(host)
+            waitUntil("local latest anime image loads", 60_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                val imageNodes = images.fetchSemanticsNodes()
+                imageNodes.size == 1 && images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
+            }
+            waitForIdle()
+            onNodeWithTag(LATEST_MEDIA_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+            val updatedSnapshot = updatedAnimeSnapshot(hostActivity, coverImage = null)
+            runOnUiThread { latestHost.items.value = listOf(updatedSnapshot) }
+
+            waitUntil("same-ID anime row shows its updated values", 5_000L) {
+                onAllNodesWithText("Bocchi Updated").fetchSemanticsNodes().isNotEmpty() &&
+                    onAllNodesWithText("Finished", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                    onAllNodesWithText("2025 - 12 Episodes").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("Bocchi Updated").assertIsDisplayed()
+            onNodeWithText("Finished", substring = true).assertIsDisplayed()
+            onNodeWithText("2025 - 12 Episodes").assertIsDisplayed()
+
+            onNodeWithContentDescription(
+                hostActivity.getString(R.string.media_status_finished),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            waitUntil("anime cover clears when the model becomes null", 5_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                images.fetchSemanticsNodes().size == 1 &&
+                    images[0].captureToImage().asAndroidBitmap().hasUniformImageSurface()
+            }
+            assertTrue(
+                "a null cover must leave the image slot empty",
+                onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                    .captureToImage()
+                    .asAndroidBitmap()
+                    .hasUniformImageSurface(),
+            )
+
+            val reboundSnapshot = updatedAnimeSnapshot(
+                hostActivity,
+                coverImage = ImageBase(extraLarge = null, large = imageUrl, medium = null),
+            )
+            runOnUiThread { latestHost.items.value = listOf(reboundSnapshot) }
+            waitUntil("rebound anime cover shows local image pixels", 60_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                images.fetchSemanticsNodes().size == 1 &&
+                    images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
+            }
+            assertTrue(
+                "the rebound anime cover should display local image pixels",
+                onNodeWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                    .captureToImage()
+                    .asAndroidBitmap()
+                    .hasImageContentPixels(),
+            )
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun removingMediaRowDropsCoverContent() {
+        TestSessionUtil.setAuthenticated(InstrumentationRegistry.getInstrumentation().targetContext, authenticated = false)
+        var host: LatestMediaHost? = null
+
+        runAndroidComposeUiTest<ProgressLayoutTestActivity>(testTimeout = 3.minutes) {
+            val hostActivity = requireNotNull(activity)
+            val media = mediaFixture(hostActivity, isAnime = true)
+            runOnUiThread {
+                host = installLatestMediaHost(hostActivity, media)
+            }
+            val latestHost = requireNotNull(host)
+            waitUntil("local latest media image loads", 60_000L) {
+                val images = onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                val imageNodes = images.fetchSemanticsNodes()
+                imageNodes.size == 1 && images[0].captureToImage().asAndroidBitmap().hasImageContentPixels()
+            }
+            waitForIdle()
+
+            runOnUiThread { latestHost.items.value = emptyList() }
+
+            waitUntil("latest media row detaches after removal", 5_000L) {
+                onAllNodesWithTag(LATEST_MEDIA_ROW_TAG, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            }
+            waitUntil("removed latest media image semantics disappear", 5_000L) {
+                onAllNodesWithTag(LATEST_MEDIA_IMAGE_TAG, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            }
+        }
+    }
+
+    private fun mediaFixture(
+        activity: ProgressLayoutTestActivity,
+        isAnime: Boolean,
+    ): MediaBase {
+        val imageUrl = "android.resource://${activity.packageName}/${R.drawable.reg_bg}"
+        return MediaBase().apply {
+            id = if (isAnime) 501L else 502L
+            type = if (isAnime) KeyUtil.ANIME else KeyUtil.MANGA
+            title = MediaTitle(null, null, null, if (isAnime) "Bocchi the Rock!" else "Dandadan")
+            format = if (isAnime) KeyUtil.TV else KeyUtil.MANGA
+            status = if (isAnime) KeyUtil.RELEASING else KeyUtil.FINISHED
+            startDate = FuzzyDate(day = 1, month = 4, year = if (isAnime) 2024 else 2020)
+            averageScore = if (isAnime) 87 else 92
+            coverImage = ImageBase(extraLarge = null, large = imageUrl, medium = null)
+            episodes = if (isAnime) 12 else 0
+            chapters = if (isAnime) 0 else 105
+            nextAiringEpisode = if (isAnime) AiringSchedule(timeUntilAiring = 4L * 24 * 60 * 60, episode = 8) else null
+            isFavourite = isAnime
+            mediaListEntry = if (isAnime) MediaList().apply { status = KeyUtil.CURRENT } else null
+        }
+    }
+
+    private fun updatedAnimeSnapshot(
+        activity: ProgressLayoutTestActivity,
+        coverImage: ImageBase?,
+    ): MediaBase = mediaFixture(activity, isAnime = true).apply {
+        title = MediaTitle(null, null, null, "Bocchi Updated")
+        status = KeyUtil.FINISHED
+        nextAiringEpisode = null
+        startDate = FuzzyDate(day = 1, month = 4, year = 2025)
+        this.coverImage = coverImage
+    }
+
+    private fun installLatestMediaHost(
+        activity: ProgressLayoutTestActivity,
+        media: MediaBase,
+    ): LatestMediaHost {
+        val items = mutableStateOf(listOf(media), referentialEqualityPolicy())
+        activity.setContentView(
+            ComposeView(activity).apply {
+                id = View.generateViewId()
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    AniTrendTheme {
+                        LatestMediaList(
+                            items = MediaItems(items.value),
+                            scoreFormat = null,
+                            modifier = Modifier.fillMaxSize(),
+                            onMediaClick = {},
+                            onMediaLongClick = {},
+                            onLoadMore = {},
+                        )
+                    }
+                }
+            },
+        )
+        return LatestMediaHost(items)
+    }
+
+    private class LatestMediaHost(
+        val items: MutableState<List<MediaBase>>,
+    )
+}
+
+private fun Bitmap.hasImageContentPixels(): Boolean {
+    val colors = mutableSetOf<Int>()
+    val startX = width / 5
+    val endX = width - startX
+    val startY = height / 5
+    val endY = height - startY
+    val stepX = maxOf(1, width / 12)
+    val stepY = maxOf(1, height / 12)
+
+    for (y in startY until endY step stepY) {
+        for (x in startX until endX step stepX) {
+            val color = getPixel(x, y)
+            if (android.graphics.Color.alpha(color) > 240) {
+                colors += color
+                if (colors.size >= 8) return true
+            }
+        }
+    }
+    return false
+}
+
+private fun Bitmap.hasUniformImageSurface(): Boolean {
+    val centerColor = getPixel(width / 2, height / 2)
+    val startX = width / 5
+    val endX = width - startX
+    val startY = height / 5
+    val endY = height - startY
+    val stepX = maxOf(1, width / 40)
+    val stepY = maxOf(1, height / 40)
+
+    for (y in startY until endY step stepY) {
+        for (x in startX until endX step stepX) {
+            if (getPixel(x, y) != centerColor) return false
+        }
+    }
+    return true
+}

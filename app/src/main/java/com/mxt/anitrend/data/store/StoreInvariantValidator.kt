@@ -35,13 +35,41 @@ object StoreInvariantValidator {
     }
 
     fun validateMediaListState(state: MediaListStoreState) {
-        state.entryIdByMediaId.forEach { (mediaId, entryId) ->
-            check(state.entriesById.containsKey(entryId)) {
-                "Media list store media mapping references missing entryId=$entryId for mediaId=$mediaId"
+        state.entriesById.forEach { (entryId, entry) ->
+            check(entryId > 0L && entry.id == entryId) {
+                "Media list store contains invalid entry id=$entryId"
+            }
+            check(entry.mediaId > 0L && entry.ownerUserId > 0L) {
+                "Media list store contains invalid media-list identity for entry id=$entryId"
+            }
+            val owner = state.owners[entry.ownerUserId]
+            check(owner != null && owner.entriesByMediaId[entry.mediaId] === entry) {
+                "Media list store owner media index does not reference canonical entry id=$entryId"
+            }
+        }
+
+        state.owners.forEach { (ownerUserId, owner) ->
+            check(ownerUserId > 0L) { "Media list store contains invalid owner id=$ownerUserId" }
+            owner.entriesByMediaId.forEach { (mediaId, entry) ->
+                check(mediaId > 0L && entry.ownerUserId == ownerUserId && entry.mediaId == mediaId) {
+                    "Media list store owner index contains mismatched entry id=${entry.id} for owner=$ownerUserId"
+                }
+                check(state.entriesById[entry.id] === entry) {
+                    "Media list store owner index references noncanonical entry id=${entry.id}"
+                }
+            }
+            check(owner.deletionRevisionsByEntryId.keys.all { it > 0L }) {
+                "Media list store owner entry deletion index contains invalid entry id for owner=$ownerUserId"
+            }
+            check(owner.deletionRevisionsByMediaId.keys.all { it > 0L }) {
+                "Media list store owner media deletion index contains invalid media id for owner=$ownerUserId"
             }
         }
 
         state.queries.forEach { (queryKey, snapshot) ->
+            check(snapshot.ownerUserId > 0L && (queryKey.userId == null || queryKey.userId == snapshot.ownerUserId)) {
+                "Media list store query has mismatched owner identity for $queryKey"
+            }
             check(snapshot.orderedEntryIds.size == snapshot.orderedEntryIds.distinct().size) {
                 "Media list store query contains duplicate entry ids for $queryKey"
             }
@@ -49,6 +77,9 @@ object StoreInvariantValidator {
                 val entry = state.entriesById[entryId]
                 check(entry != null) {
                     "Media list store query references missing entry id=$entryId for $queryKey"
+                }
+                check(entry.ownerUserId == snapshot.ownerUserId) {
+                    "Media list store query contains foreign owner entry id=$entryId for $queryKey"
                 }
                 check(queryKey.mediaType == null || entry.media?.type == queryKey.mediaType.name) {
                     "Media list store query contains mismatched media type entry id=$entryId for $queryKey"

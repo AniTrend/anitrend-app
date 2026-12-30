@@ -6,7 +6,7 @@
         Theme base styles.
         API-specific attrs (window transitions, status/nav bar colors) live in
         values-v23/ overrides that extend these base styles.
-        minSdk = 23 so the v23 overrides always apply.
+        minSdk = 24 so the v23 overrides always apply.
     -->
 
     <!-- Light theme shared attributes (no API-specific items) -->
@@ -70,6 +70,10 @@
         <!-- Legacy compat attrs (for AppCompat widgets and external libs) -->
         <item name="colorPrimaryDark">@color/m3_light_primaryContainer</item>
         <item name="colorAccent">@color/m3_light_primary</item>
+        <item name="colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="android:colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="android:colorControlActivated">?attr/colorPrimary</item>
 
         <!-- Custom theme attributes mapped to M3 color roles -->
         <item name="cardColor">@color/m3_light_surfaceContainerHighest</item>
@@ -77,8 +81,6 @@
         <item name="titleColor">@color/m3_light_onSurface</item>
         <item name="subtitleColor">@color/m3_light_onSurfaceVariant</item>
         <item name="contentColor">@color/m3_light_onSurfaceVariant</item>
-        <item name="composerViolet">@color/composer_violet_light</item>
-        <item name="composerOnViolet">@color/composer_on_violet_light</item>
 
         <item name="backDrawable">@drawable/ic_msv_arrow_back</item>
         <item name="suggestionDrawable">@drawable/ic_msv_suggestion</item>
@@ -150,6 +152,10 @@
         <!-- Legacy compat attrs -->
         <item name="colorPrimaryDark">@color/m3_dark_primaryContainer</item>
         <item name="colorAccent">@color/m3_dark_primary</item>
+        <item name="colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="android:colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="android:colorControlActivated">?attr/colorPrimary</item>
 
         <!-- Custom theme attributes mapped to M3 color roles -->
         <item name="cardColor">@color/m3_dark_surfaceContainerHighest</item>
@@ -157,8 +163,6 @@
         <item name="titleColor">@color/m3_dark_onSurface</item>
         <item name="subtitleColor">@color/m3_dark_onSurfaceVariant</item>
         <item name="contentColor">@color/m3_dark_onSurfaceVariant</item>
-        <item name="composerViolet">@color/composer_violet_dark</item>
-        <item name="composerOnViolet">@color/composer_on_violet_dark</item>
 
         <item name="backDrawable">@drawable/ic_msv_arrow_back</item>
         <item name="suggestionDrawable">@drawable/ic_msv_suggestion</item>
@@ -170,11 +174,31 @@
     </style>
 
 
-    <!-- App bar and popup overlays (migrated to M3) -->
+    <!-- App bar overlays retain the selected Activity's light, dark, or black roles. -->
     <style name="AppThemeLight.AppBarOverlay" parent="ThemeOverlay.Material3.Light" />
-    <style name="AppThemeLight.PopupOverlay" parent="ThemeOverlay.Material3" />
     <style name="AppThemeDark.AppBarOverlay" parent="ThemeOverlay.Material3.Dark" />
-    <style name="AppThemeDark.PopupOverlay" parent="ThemeOverlay.Material3" />
+
+    <style name="AniTrendToolbarPopupOverlay" parent="ThemeOverlay.Material3">
+        <item name="android:popupMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+        <item name="android:colorBackgroundFloating">?attr/colorSurfaceContainerHigh</item>
+        <item name="android:textColorPrimary">?attr/colorOnSurface</item>
+        <item name="android:textColorSecondary">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="AniTrendToolbarPopupLight" parent="AppThemeLightBase">
+        <item name="android:popupMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+    </style>
+
+    <style name="AniTrendToolbarPopupDark" parent="AppThemeDarkBase">
+        <item name="android:popupMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+    </style>
+
+    <style name="AniTrendToolbarPopupBlack" parent="AppThemeBlack">
+        <item name="android:popupMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/AniTrendToolbarPopupMenu</item>
+    </style>
 
     <!-- AMOLED Black theme (API-independent, already dark) -->
     <style name="AppThemeBlack" parent="Theme.Material3.Dark.NoActionBar">
@@ -237,6 +261,10 @@
         <!-- Legacy compat attrs -->
         <item name="colorPrimaryDark">@color/m3_black_surface</item>
         <item name="colorAccent">@color/m3_dark_primary</item>
+        <item name="colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="android:colorControlNormal">@color/toolbar_action_tint</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="android:colorControlActivated">?attr/colorPrimary</item>
 
         <!-- Custom theme attributes mapped to M3 color roles -->
         <item name="cardColor">@color/m3_black_surfaceContainerHighest</item>
@@ -244,8 +272,6 @@
         <item name="titleColor">@color/m3_dark_onSurface</item>
         <item name="subtitleColor">@color/m3_dark_onSurfaceVariant</item>
         <item name="contentColor">@color/m3_dark_onSurfaceVariant</item>
-        <item name="composerViolet">@color/composer_violet_dark</item>
-        <item name="composerOnViolet">@color/composer_on_violet_dark</item>
 
         <item name="backDrawable">@drawable/ic_msv_arrow_back</item>
         <item name="suggestionDrawable">@drawable/ic_msv_suggestion</item>
@@ -261,18 +287,14 @@
         <item name="actionOverflowMenuStyle">@style/DarkOverflowMenu</item>
     </style>
 
-    <style name="DarkOverflowMenu" parent="Widget.Material3.PopupMenu.Overflow">
-        <item name="android:popupBackground">@color/m3_black_surface</item>
+    <style name="AniTrendToolbarPopupMenu" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="android:popupBackground">?attr/colorSurfaceContainerHigh</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
-    <!-- Popup menu styles (Material3 parent) -->
-    <style name="PopupThemeLight" parent="Widget.Material3.PopupMenu.Overflow">
-        <item name="android:popupBackground">?attr/colorSurfaceDim</item>
-    </style>
-
-    <style name="PopupThemeDark" parent="Widget.Material3.PopupMenu.Overflow">
-        <item name="android:popupBackground">?attr/colorSurfaceDim</item>
-    </style>
+    <style name="DarkOverflowMenu" parent="AniTrendToolbarPopupMenu" />
+    <style name="PopupThemeLight" parent="AniTrendToolbarPopupMenu" />
+    <style name="PopupThemeDark" parent="AniTrendToolbarPopupMenu" />
 
     <!-- Toolbar child themes -->
     <style name="LightToolbarTheme" parent="AppThemeLight">
@@ -292,12 +314,6 @@
         <item name="actionMenuTextColor">?attr/titleColor</item>
         <item name="android:textColorSecondary">?attr/subtitleColor</item>
     </style>
-
-    <!-- Rating bar styles (migrated to M3) -->
-    <style name="SmallRating" parent="Theme.Material3.Light">
-        <item name="ratingBarStyle">?android:attr/ratingBarStyleSmall</item>
-    </style>
-
 
     <!-- Translucent window themes (API-independent base attrs) -->
     <style name="AppThemeDark.TranslucentBase">
@@ -328,22 +344,6 @@
         <item name="indicatorSize">@dimen/widget_spinner_compact_size</item>
     </style>
 
-    <style name="ThemeOverlay.AniTrend.ProgressLayout.Material3" parent="Theme.Material3.Light.NoActionBar">
-        <!-- Custom attrs explicitly defined so they resolve in this overlay context -->
-        <item name="colorAccent">@color/m3_light_primary</item>
-        <item name="cardColor">@color/m3_light_surfaceContainerHighest</item>
-        <item name="titleColor">@color/m3_light_onSurface</item>
-        <item name="subtitleColor">@color/m3_light_onSurfaceVariant</item>
-
-        <item name="colorPrimary">?attr/colorAccent</item>
-        <item name="colorSecondary">?attr/colorAccent</item>
-        <item name="colorSurface">?attr/cardColor</item>
-        <item name="colorSurfaceContainerHighest">?attr/cardColor</item>
-        <item name="colorOnSurface">?attr/titleColor</item>
-        <item name="colorOnSurfaceVariant">?attr/subtitleColor</item>
-        <item name="colorSecondaryContainer">?attr/cardColor</item>
-        <item name="colorOnSecondaryContainer">?attr/titleColor</item>
-    </style>
 
     <style name="ImagePreviewToolbar" parent="AppThemeBlack">
         <item name="android:textColorPrimary">?colorOnSurface</item>
@@ -376,21 +376,5 @@
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
-    <style name="Widget.AniTrend.ManageSheet.CustomListChip" parent="Widget.Material3.Chip.Filter">
-        <item name="android:textColor">@color/manage_sheet_chip_text</item>
-        <item name="checkedIcon">@drawable/ic_check_circle_white_24dp</item>
-        <item name="checkedIconEnabled">true</item>
-        <item name="checkedIconTint">?attr/colorOnSecondaryContainer</item>
-        <item name="chipBackgroundColor">@color/manage_sheet_chip_background</item>
-        <item name="chipCornerRadius">18dp</item>
-        <item name="chipEndPadding">12dp</item>
-        <item name="chipMinHeight">40dp</item>
-        <item name="chipStartPadding">12dp</item>
-        <item name="chipStrokeColor">@color/manage_sheet_chip_stroke</item>
-        <item name="chipStrokeWidth">1dp</item>
-        <item name="ensureMinTouchTargetSize">true</item>
-        <item name="rippleColor">?attr/colorSecondaryContainer</item>
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Material3.Corner.Full</item>
-    </style>
 
 </resources>

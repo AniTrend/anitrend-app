@@ -14,4 +14,6 @@ data class StudioRecord(
     val name: String,
     val siteUrl: String?,
     val isFavourite: Boolean,
+    /** Null when a non-detail projection does not request the classification. */
+    val isAnimationStudio: Boolean? = null,
 )

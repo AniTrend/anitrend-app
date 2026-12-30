@@ -18,4 +18,5 @@ fun StudioBaseData.Studio.toStudioRecord(): StudioRecord = StudioRecord(
     name = name,
     siteUrl = siteUrl,
     isFavourite = isFavourite,
+    isAnimationStudio = isAnimationStudio,
 )

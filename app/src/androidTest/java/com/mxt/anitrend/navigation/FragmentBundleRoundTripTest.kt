@@ -19,7 +19,6 @@ import com.mxt.anitrend.navigation.model.ReviewScreenParam
 import com.mxt.anitrend.navigation.model.SettingsCategoryScreenParam
 import com.mxt.anitrend.navigation.model.StudioScreenParam
 import com.mxt.anitrend.navigation.model.StaffScreenParam
-import com.mxt.anitrend.navigation.model.TrailerScreenParam
 import com.mxt.anitrend.navigation.model.UserListScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
 import com.mxt.anitrend.util.KeyUtil
@@ -29,7 +28,6 @@ import com.mxt.anitrend.view.fragment.detail.StudioFragment
 import com.mxt.anitrend.view.fragment.detail.StaffFragment
 import com.mxt.anitrend.view.fragment.detail.ProfileFragment
 import com.mxt.anitrend.view.fragment.settings.SettingsCategoryLegacyFragment
-import com.mxt.anitrend.view.fragment.youtube.YouTubeEmbedFragment
 import com.mxt.anitrend.view.sheet.BottomReviewReader
 import com.mxt.anitrend.view.sheet.BottomSheetListUsers
 import org.junit.Assert.assertEquals
@@ -74,12 +72,6 @@ class FragmentBundleRoundTripTest {
     fun userParamBundleRoundTripsThroughProfileParser() {
         val param = UserScreenParam(userId = 51L, initialName = "Raki")
         assertEquals(param, ProfileFragment.fromBundle(param.asBundle()))
-    }
-
-    @Test
-    fun trailerParamBundleRoundTripsThroughYoutubeEmbedParser() {
-        val param = TrailerScreenParam(trailerId = "abc", site = "youtube")
-        assertEquals(param, YouTubeEmbedFragment.fromBundle(param.asBundle()))
     }
 
     @Test

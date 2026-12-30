@@ -1,6 +1,7 @@
 fragment MediaListCoreFragment on MediaList {
   id
   mediaId
+  userId
   status
   score(format: $scoreFormat)
   progress

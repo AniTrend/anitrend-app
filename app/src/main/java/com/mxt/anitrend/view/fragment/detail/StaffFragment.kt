@@ -8,35 +8,46 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.tabs.TabLayout
 import com.mxt.anitrend.R
-import com.mxt.anitrend.adapter.recycler.detail.StaffCharacterRolesAdapter
-import com.mxt.anitrend.adapter.recycler.detail.StaffMediaAdapter
+import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.base.custom.view.widget.FavouriteToolbarWidget
 import com.mxt.anitrend.base.custom.view.widget.FavouriteWidgetRenderState
+import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.databinding.FragmentStaffBinding
+import com.mxt.anitrend.ui.detail.projectGroupedMediaSeriesRows
+import com.mxt.anitrend.ui.detail.projectStaffCharacterRoleRows
 import com.mxt.anitrend.extension.serializable
 import com.mxt.anitrend.model.entity.base.CharacterStaffBase
+import com.mxt.anitrend.model.entity.anilist.edge.MediaEdge
 import com.mxt.anitrend.model.entity.base.MediaBase
+import com.mxt.anitrend.model.entity.group.RecyclerItem
 import com.mxt.anitrend.navigation.extension.navigateToCharacter
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.model.MediaScreenParam
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.CharacterScreenParam
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.navigation.model.StaffScreenParam
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.DialogUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.collection.GroupingUtil
 import com.mxt.anitrend.util.media.MediaActionUtil
-import com.mxt.anitrend.util.selectedIndex
+import com.mxt.anitrend.view.SingleChoiceFilterChips
 import com.mxt.anitrend.viewmodel.MediaAnimeRoleViewModel
 import com.mxt.anitrend.viewmodel.MediaFormatViewModel
 import com.mxt.anitrend.viewmodel.MediaStaffRoleViewModel
@@ -66,6 +77,7 @@ class StaffFragment : Fragment() {
     companion object {
         private const val KEY_SECTION = "staff.section"
         private const val KEY_ON_LIST = "staff.on_list"
+        private const val KEY_SECTION_VIEWPORTS = "staff.section_viewports"
 
         /** Reads the staff identity from typed or legacy arguments. */
         fun fromBundle(bundle: Bundle?): StaffScreenParam? = resolve(
@@ -86,11 +98,14 @@ class StaffFragment : Fragment() {
     private var staffId = 0L
     private var onList: Boolean? = null
     private var model: com.mxt.anitrend.domain.model.StaffRecord? = null
-    private var selectedSection = Section.OVERVIEW
+    private var selectedSection by mutableStateOf(Section.OVERVIEW)
+
+    private var retainedSectionState: Bundle? = null
     private var mediaActionUtil: MediaActionUtil? = null
     private var favouriteWidget: FavouriteToolbarWidget? = null
 
     private val settings: Settings by inject()
+    private val databaseHelper: DatabaseHelper by inject()
     private val staffViewModel: StaffViewModel by viewModel()
     private val overviewViewModel: StaffOverviewViewModel by viewModel()
     private val animeRolesViewModel: MediaAnimeRoleViewModel by viewModel()
@@ -109,13 +124,15 @@ class StaffFragment : Fragment() {
         selectedSection = savedInstanceState?.getString(KEY_SECTION)
             ?.let { runCatching { Section.valueOf(it) }.getOrNull() }
             ?: Section.OVERVIEW
-        onList = savedInstanceState?.getString(KEY_ON_LIST)?.let { value ->
-            when (value) {
-                "true" -> true
-                "false" -> false
-                else -> null
-            }
-        } ?: onList
+        if (savedInstanceState?.containsKey(KEY_ON_LIST) == true) {
+            onList =
+                when (savedInstanceState.getString(KEY_ON_LIST)) {
+                    "true" -> true
+                    "false" -> false
+                    else -> null
+                }
+        }
+        retainedSectionState = savedInstanceState?.getBundle(KEY_SECTION_VIEWPORTS)
         setHasOptionsMenu(true)
     }
 
@@ -125,7 +142,13 @@ class StaffFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         _binding = FragmentStaffBinding.inflate(inflater, container, false)
-        overviewSection = StaffOverviewSection(::retryOverview)
+        overviewSection = StaffOverviewSection(
+            onRetry = ::retryOverview,
+            markwon = createRouteMarkwon(requireActivity()),
+            onImagePreview = { image, error ->
+                CompatUtil.imagePreview(binding.root, image, error)
+            },
+        )
         animeRolesSection = createAnimeRolesSection()
         mediaRolesSection = createMediaRolesSection()
         staffRolesSection = createStaffRolesSection()
@@ -135,34 +158,36 @@ class StaffFragment : Fragment() {
         addSectionView(mediaRolesSection.createView(inflater, binding.staffSectionContainer))
         addSectionView(staffRolesSection.createView(inflater, binding.staffSectionContainer))
 
-        binding.staffSectionTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                selectSection(Section.entries[tab.position])
+        binding.staffSectionChips.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    val titles = stringArrayResource(R.array.staff_page_titles)
+                    SingleChoiceFilterChips(
+                        options = Section.entries,
+                        selected = selectedSection,
+                        label = { titles[it.ordinal] },
+                        onSelected = ::selectSection,
+                    )
+                }
             }
-
-            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-            override fun onTabReselected(tab: TabLayout.Tab) {
-                selectSection(Section.entries[tab.position])
-            }
-        })
+        }
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        resources.getStringArray(R.array.staff_page_titles).forEach { title ->
-            binding.staffSectionTabs.addTab(binding.staffSectionTabs.newTab().setText(title))
-        }
-        binding.staffSectionTabs.getTabAt(selectedSection.ordinal)?.select()
+
         observeStaff()
         observeOverview()
         observeAnimeRoles()
         observeMediaRoles()
         observeStaffRoles()
-        animeRolesSection.restoreState(savedInstanceState, "staff.anime_roles")
-        mediaRolesSection.restoreState(savedInstanceState, "staff.media_roles")
-        staffRolesSection.restoreState(savedInstanceState, "staff.staff_roles")
+        val restoredState = retainedSectionState
+        animeRolesSection.restoreState(restoredState, "staff.anime_roles")
+        mediaRolesSection.restoreState(restoredState, "staff.media_roles")
+        staffRolesSection.restoreState(restoredState, "staff.staff_roles")
+        retainedSectionState = null
         selectSection(selectedSection)
     }
 
@@ -173,9 +198,8 @@ class StaffFragment : Fragment() {
                     staffViewModel.state.collect { state ->
                         if (state is StaffViewModel.UiState.Success) {
                             model = state.staff
-                            (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = state.staff.name
                         } else if (state is StaffViewModel.UiState.Error) {
-                            NotifyUtil.makeText(requireContext(), state.message, android.widget.Toast.LENGTH_SHORT).show()
+                            Toast.makeText(requireContext(), state.message, android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -213,16 +237,22 @@ class StaffFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 animeRolesViewModel.state.collect { state ->
+                    val current = animeRolesViewModel.currentSectionState(animeRolesQuery())
+                    if (
+                        selectedSection != Section.ANIME_ROLES ||
+                        current?.emissionIdentity !== state
+                    ) {
+                        return@collect
+                    }
                     when (state) {
                         is MediaAnimeRoleViewModel.UiState.Loading -> animeRolesSection.renderLoading()
-                        is MediaAnimeRoleViewModel.UiState.Success -> {
-                            val page = state.content.connection
-                            animeRolesSection.render(
-                                if (page.isEmpty) emptyList() else GroupingUtil.groupCharactersByYear(page.edges, null),
-                                page.pageInfo,
-                                page.isEmpty,
+                        is MediaAnimeRoleViewModel.UiState.Success ->
+                            animeRolesSection.renderSnapshot(
+                                projectAnimeRoleRows(state.content.connection?.edges.orEmpty()),
+                                current.pageInfo,
+                                state.isEmpty,
+                                state,
                             )
-                        }
                         is MediaAnimeRoleViewModel.UiState.Error -> animeRolesSection.renderError(state.message)
                     }
                 }
@@ -234,12 +264,23 @@ class StaffFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 mediaRolesViewModel.state.collect { state ->
-                    if (selectedSection == Section.MEDIA_ROLES) {
-                        when (state) {
-                            is MediaFormatViewModel.UiState.Loading -> mediaRolesSection.renderLoading()
-                            is MediaFormatViewModel.UiState.Success -> mediaRolesSection.render(state.items, state.pageInfo, state.isEmpty)
-                            is MediaFormatViewModel.UiState.Error -> mediaRolesSection.renderError(state.message)
-                        }
+                    val currentQueryState = mediaRolesViewModel.currentSectionState(mediaRolesQuery())
+                    if (
+                        selectedSection != Section.MEDIA_ROLES ||
+                        currentQueryState?.emissionIdentity !== state
+                    ) {
+                        return@collect
+                    }
+                    when (state) {
+                        is MediaFormatViewModel.UiState.Loading -> mediaRolesSection.renderLoading()
+                        is MediaFormatViewModel.UiState.Success ->
+                            mediaRolesSection.renderSnapshot(
+                                projectMediaRows(state.items),
+                                state.pageInfo,
+                                state.isEmpty,
+                                state,
+                            )
+                        is MediaFormatViewModel.UiState.Error -> mediaRolesSection.renderError(state.message)
                     }
                 }
             }
@@ -250,16 +291,22 @@ class StaffFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 staffRolesViewModel.state.collect { state ->
+                    val current = staffRolesViewModel.currentSectionState(staffRolesQuery())
+                    if (
+                        selectedSection != Section.STAFF_ROLES ||
+                        current?.emissionIdentity !== state
+                    ) {
+                        return@collect
+                    }
                     when (state) {
                         is MediaStaffRoleViewModel.UiState.Loading -> staffRolesSection.renderLoading()
-                        is MediaStaffRoleViewModel.UiState.Success -> {
-                            val page = state.content.connection
-                            staffRolesSection.render(
-                                if (page.isEmpty) emptyList() else GroupingUtil.groupMediaByStaffRole(page.edges, null),
-                                page.pageInfo,
-                                page.isEmpty,
+                        is MediaStaffRoleViewModel.UiState.Success ->
+                            staffRolesSection.renderSnapshot(
+                                projectStaffRoleRows(state.content.connection?.edges.orEmpty()),
+                                current.pageInfo,
+                                state.isEmpty,
+                                state,
                             )
-                        }
                         is MediaStaffRoleViewModel.UiState.Error -> staffRolesSection.renderError(state.message)
                     }
                 }
@@ -276,9 +323,9 @@ class StaffFragment : Fragment() {
         }
         when (section) {
             Section.OVERVIEW -> overviewViewModel.load(staffId)
-            Section.ANIME_ROLES -> animeRolesSection.select()
-            Section.MEDIA_ROLES -> mediaRolesSection.select()
-            Section.STAFF_ROLES -> staffRolesSection.select()
+            Section.ANIME_ROLES -> activateAnimeRolesSection()
+            Section.MEDIA_ROLES -> activateMediaRolesSection()
+            Section.STAFF_ROLES -> activateStaffRolesSection()
         }
     }
 
@@ -286,30 +333,107 @@ class StaffFragment : Fragment() {
         binding.staffSectionContainer.addView(view)
     }
 
-    private fun createAnimeRolesSection(): DetailListSection = DetailListSection(
+    private fun currentScoreFormat(): String? = if (settings.isAuthenticated) databaseHelper.currentUser?.mediaListOptions?.scoreFormat else null
+
+    private fun mediaRolesQuery() = MediaFormatViewModel.Query(
+        owner = MediaFormatViewModel.Owner.Staff(staffId, onList),
+        mediaType = MediaType.MANGA,
+    )
+
+    private fun animeRolesQuery() = MediaAnimeRoleViewModel.Query(staffId, onList)
+
+    private fun staffRolesQuery() = MediaStaffRoleViewModel.Query(staffId, onList)
+
+    private fun projectAnimeRoleRows(edges: List<MediaEdge>) = projectStaffCharacterRoleRows(
+        GroupingUtil.groupCharactersByYear(edges, null),
+        ::openCharacter,
+    )
+
+    private fun projectStaffRoleRows(edges: List<MediaEdge>) = projectGroupedMediaSeriesRows(
         context = requireContext(),
-        adapter = StaffCharacterRolesAdapter(::openCharacter),
-        onLoadPage = { page -> animeRolesViewModel.load(staffId, onList, page) },
+        scoreFormat = currentScoreFormat(),
+        items = GroupingUtil.groupMediaByStaffRole(edges, null),
+        onMediaClick = ::openMedia,
+        onMediaLongClick = { _, media -> longPressMedia(media) },
+    )
+
+    private fun activateAnimeRolesSection() {
+        val query = animeRolesQuery()
+        val state = animeRolesViewModel.currentSectionState(query)
+        if (state == null) {
+            animeRolesSection.resetForQuery()
+        } else {
+            animeRolesSection.bindQueryState(
+                items = projectAnimeRoleRows(state.content?.connection?.edges.orEmpty()),
+                pageInfo = state.pageInfo,
+                currentPage = state.currentPage,
+                hasLoaded = state.hasLoaded,
+                isLoading = state.isLoading,
+                errorMessage = state.errorMessage,
+                canRequestNextPage = state.canRequestNextPage,
+                emissionIdentity = state.emissionIdentity,
+            )
+        }
+        animeRolesSection.select()
+    }
+
+    private fun activateStaffRolesSection() {
+        val query = staffRolesQuery()
+        val state = staffRolesViewModel.currentSectionState(query)
+        if (state == null) {
+            staffRolesSection.resetForQuery()
+        } else {
+            staffRolesSection.bindQueryState(
+                items = projectStaffRoleRows(state.content?.connection?.edges.orEmpty()),
+                pageInfo = state.pageInfo,
+                currentPage = state.currentPage,
+                hasLoaded = state.hasLoaded,
+                isLoading = state.isLoading,
+                errorMessage = state.errorMessage,
+                canRequestNextPage = state.canRequestNextPage,
+                emissionIdentity = state.emissionIdentity,
+            )
+        }
+        staffRolesSection.select()
+    }
+
+    private fun activateMediaRolesSection() {
+        val state = mediaRolesViewModel.currentSectionState(mediaRolesQuery())
+        if (state == null) {
+            mediaRolesSection.resetForQuery()
+        } else {
+            mediaRolesSection.bindQueryState(
+                items = projectMediaRows(state.content.orEmpty()),
+                pageInfo = state.pageInfo,
+                currentPage = state.currentPage,
+                hasLoaded = state.hasLoaded,
+                isLoading = state.isLoading,
+                errorMessage = state.errorMessage,
+                canRequestNextPage = state.canRequestNextPage,
+                emissionIdentity = state.emissionIdentity,
+            )
+        }
+        mediaRolesSection.select()
+    }
+
+    private fun projectMediaRows(items: List<RecyclerItem>) = projectGroupedMediaSeriesRows(
+        context = requireContext(),
+        scoreFormat = currentScoreFormat(),
+        items = items,
+        onMediaClick = ::openMedia,
+        onMediaLongClick = { _, media -> longPressMedia(media) },
+    )
+
+    private fun createAnimeRolesSection(): DetailListSection = DetailListSection(
+        onLoadPage = { page -> animeRolesViewModel.load(animeRolesQuery(), page) },
     )
 
     private fun createMediaRolesSection(): DetailListSection = DetailListSection(
-        context = requireContext(),
-        adapter = StaffMediaAdapter(::openMedia, ::longPressMedia),
-        onLoadPage = { page ->
-            mediaRolesViewModel.load(
-                id = staffId,
-                onList = onList,
-                mediaType = KeyUtil.MANGA,
-                page = page,
-                requestType = KeyUtil.STAFF_MEDIA_REQ,
-            )
-        },
+        onLoadPage = { page -> mediaRolesViewModel.load(mediaRolesQuery(), page) },
     )
 
     private fun createStaffRolesSection(): DetailListSection = DetailListSection(
-        context = requireContext(),
-        adapter = StaffMediaAdapter(::openMedia, ::longPressMedia),
-        onLoadPage = { page -> staffRolesViewModel.load(staffId, onList, page) },
+        onLoadPage = { page -> staffRolesViewModel.load(staffRolesQuery(), page) },
     )
 
     private fun openCharacter(target: View, item: CharacterStaffBase) {
@@ -322,7 +446,7 @@ class StaffFragment : Fragment() {
 
     private fun longPressMedia(media: MediaBase) {
         if (!settings.isAuthenticated) {
-            NotifyUtil.makeText(requireContext(), R.string.info_login_req, android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.info_login_req, android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         mediaActionUtil = MediaActionUtil.Builder().setId(media.id).build(requireActivity())
@@ -346,6 +470,7 @@ class StaffFragment : Fragment() {
         onMyList.isVisible = settings.isAuthenticated
         if (favourite.isVisible) {
             favouriteWidget = favourite.actionView as? FavouriteToolbarWidget
+            favouriteWidget?.setTheme(settings.theme)
             favouriteWidget?.setOnToggleAction { staffViewModel.toggleFavouriteStaff(staffId) }
             favouriteWidget?.render(
                 FavouriteWidgetRenderState.fromFlag(
@@ -376,40 +501,58 @@ class StaffFragment : Fragment() {
                     true -> 2
                 }
                 DialogUtil.createSelection(
-                    requireContext(),
-                    R.string.app_filter_on_list,
-                    selectedIndex,
-                    CompatUtil.getStringList(requireContext(), R.array.on_list_values),
-                ) { dialog, _ ->
-                    onList = when (dialog.selectedIndex) {
-                        0 -> null
-                        1 -> false
-                        else -> true
-                    }
-                    refreshSelectedSection()
-                }
+                    context = requireActivity(),
+                    title = R.string.app_filter_on_list,
+                    selectedIndex = selectedIndex,
+                    selectableItems = CompatUtil.getStringList(requireActivity(), R.array.on_list_values),
+                    onPositive = { index ->
+                        val selectedOnList =
+                            when (index) {
+                                0 -> null
+                                1 -> false
+                                else -> true
+                            }
+                        val queryChanged = onList != selectedOnList
+                        onList = selectedOnList
+                        refreshSelectedSection(queryChanged)
+                    },
+                )
                 return true
             }
         }
         return super.onOptionsItemSelected(item)
     }
 
-    private fun refreshSelectedSection() {
+    private fun refreshSelectedSection(queryChanged: Boolean = false) {
+        if (queryChanged) {
+            animeRolesViewModel.invalidate()
+            staffRolesViewModel.invalidate()
+            animeRolesSection.resetForQuery()
+            mediaRolesSection.resetForQuery()
+            staffRolesSection.resetForQuery()
+        }
         when (selectedSection) {
             Section.OVERVIEW -> overviewViewModel.load(staffId)
-            Section.ANIME_ROLES -> animeRolesSection.refresh()
-            Section.MEDIA_ROLES -> mediaRolesSection.refresh()
-            Section.STAFF_ROLES -> staffRolesSection.refresh()
+            Section.ANIME_ROLES -> if (queryChanged) activateAnimeRolesSection() else animeRolesSection.refresh()
+            Section.MEDIA_ROLES -> if (queryChanged) activateMediaRolesSection() else mediaRolesSection.refresh()
+            Section.STAFF_ROLES -> if (queryChanged) activateStaffRolesSection() else staffRolesSection.refresh()
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_SECTION, selectedSection.name)
         outState.putString(KEY_ON_LIST, onList?.toString())
+        outState.putBundle(
+            KEY_SECTION_VIEWPORTS,
+            if (_binding != null) Bundle().also(::saveSectionViewports) else retainedSectionState,
+        )
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun saveSectionViewports(outState: Bundle) {
         animeRolesSection.saveState(outState, "staff.anime_roles")
         mediaRolesSection.saveState(outState, "staff.media_roles")
         staffRolesSection.saveState(outState, "staff.staff_roles")
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroyView() {
@@ -417,6 +560,7 @@ class StaffFragment : Fragment() {
         mediaActionUtil = null
         favouriteWidget?.setOnToggleAction(null)
         favouriteWidget = null
+        retainedSectionState = Bundle().also(::saveSectionViewports)
         overviewSection.destroyView()
         animeRolesSection.destroyView()
         mediaRolesSection.destroyView()

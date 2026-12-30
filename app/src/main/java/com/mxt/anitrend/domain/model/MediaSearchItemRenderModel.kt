@@ -4,10 +4,8 @@ package com.mxt.anitrend.domain.model
  * Narrow render projection of [MediaSearchItemUiModel] for the shared media
  * card helpers.
  *
- * Carries only the fields that the existing [com.mxt.anitrend.base.custom.view.text.SeriesYearTypeTextView]
- * and [com.mxt.anitrend.base.custom.view.text.RatingTextView] helpers need, so
- * the adapter does not have to rebuild a mutable legacy
- * [com.mxt.anitrend.model.entity.base.MediaBase] just to bind the same layout.
+ * Carries immutable caption, rating and artwork state without reconstructing
+ * a mutable legacy media entity.
  */
 data class MediaSearchItemRenderModel(
     val mediaStartDate: FuzzyDateRecord?,
@@ -21,7 +19,7 @@ data class MediaSearchItemRenderModel(
 
 /**
  * Projects this UI model into the narrow [MediaSearchItemRenderModel] consumed
- * by the shared series-card view helpers.
+ * by the shared Compose series cards.
  */
 fun MediaSearchItemUiModel.toRenderModel(): MediaSearchItemRenderModel = MediaSearchItemRenderModel(
     mediaStartDate = mediaStartDate,

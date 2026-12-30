@@ -85,11 +85,24 @@ class Settings(
         }
 
     var mediaListStyle: Int = 0
-        get() = getString(resources.getString(R.string.pref_key_list_view_style), "0")?.toInt() ?: 0
+        get() {
+            val key = resources.getString(R.string.pref_key_list_view_style)
+            val storedValue = try {
+                getString(key, "0")?.toIntOrNull()
+            } catch (_: ClassCastException) {
+                try {
+                    getInt(key, 0)
+                } catch (_: ClassCastException) {
+                    null
+                }
+            }
+            return storedValue?.takeIf { it in 0..2 } ?: 0
+        }
         set(value) {
-            field = value
+            val canonicalValue = value.takeIf { it in 0..2 } ?: 0
+            field = canonicalValue
             edit {
-                putInt(resources.getString(R.string.pref_key_list_view_style), field)
+                putString(resources.getString(R.string.pref_key_list_view_style), canonicalValue.toString())
             }
         }
 
@@ -151,12 +164,19 @@ class Settings(
             }
         }
 
+    private val adultContentAllowed: Boolean
+        get() = resources.getBoolean(R.bool.display_adult_content_pref)
+
     var displayAdultContent: Boolean = false
-        get() = getBoolean(resources.getString(R.string.pref_key_display_adult_content), false)
+        get() = adultContentAllowed &&
+            getBoolean(resources.getString(R.string.pref_key_display_adult_content), false)
         set(value) {
             field = value
             edit {
-                putBoolean(resources.getString(R.string.pref_key_display_adult_content), field)
+                putBoolean(
+                    resources.getString(R.string.pref_key_display_adult_content),
+                    value && adultContentAllowed,
+                )
             }
         }
 

@@ -3,11 +3,7 @@ package com.mxt.anitrend.view.fragment.settings
 import com.mxt.anitrend.R
 import com.mxt.anitrend.util.KeyUtil
 
-/**
- * Stable identity of a settings category destination. Categories carry only
- * presentation resources and a stable string id; no mutable state or domain
- * entities are passed through navigation.
- */
+/** Stable identity and translated hub labels for a settings destination. */
 data class SettingsCategory(
     val id: String,
     val titleRes: Int,
@@ -16,83 +12,119 @@ data class SettingsCategory(
 )
 
 /**
- * Pure mapping between stable settings category ids and the legacy
- * preference sections they render.
- *
- * Kept free of Android context so navigation argument behavior and section
- * visibility rules are unit-testable.
+ * Canonical settings route identities and legacy-ingress normalization.
+ * Removed category ids normalize to null so callers return to the hub.
  */
 object SettingsCategoryRegistry {
 
-    const val ACCOUNT = "account"
-    const val CUSTOMIZE = "customize"
+    const val ANILIST = "anilist"
     const val APPEARANCE = "appearance"
-    const val CONTENT = "content"
     const val GENERAL = "general"
     const val NOTIFICATIONS = "notifications"
     const val DATA_SYNC = "data_sync"
     const val PRIVACY = "privacy"
-    const val ACCESSIBILITY = "accessibility"
+    const val ABOUT = "about"
 
-    /** Argument key carried by the category destination for identity-only navigation. */
+    /** Argument key retained for existing category deep links and saved state. */
     const val ARG_CATEGORY_ID = "categoryId"
 
+    private val canonicalCategoryIds = setOf(
+        ANILIST,
+        APPEARANCE,
+        GENERAL,
+        NOTIFICATIONS,
+        DATA_SYNC,
+        PRIVACY,
+        ABOUT,
+    )
+
+    /** Canonicalizes older category arguments without exposing removed destinations. */
+    fun normalizeCategoryId(categoryId: String?): String? = when (categoryId) {
+        "customize" -> APPEARANCE
+        "account" -> ANILIST
+        "content", "accessibility" -> null
+        else -> categoryId?.takeIf(canonicalCategoryIds::contains)
+    }
+
     /**
-     * The category hub entries in display order.
-     *
-     * The authenticated [ACCOUNT] category is listed first when
-     * [isAuthenticated] is true, and omitted entirely otherwise so it never
-     * appears for signed-out users. The privacy category is hidden when the
-     * Firebase build is not present, mirroring the legacy single-screen
-     * visibility rule. All other categories keep their existing order.
+     * Hub destinations are listed in task order. Firebase privacy controls are
+     * omitted when Firebase is not initialized. AniList is available to signed-in
+     * users and to GitHub guests who can edit the one device-local adult setting.
      */
-    fun categories(isFirebaseVisible: Boolean, isAuthenticated: Boolean = false): List<SettingsCategory> = buildList {
-        if (isAuthenticated) {
+    fun categories(
+        isFirebaseVisible: Boolean,
+        isAuthenticated: Boolean = false,
+        isAdultContentAllowed: Boolean = false,
+    ): List<SettingsCategory> = buildList {
+        if (isAuthenticated || isAdultContentAllowed) {
             add(
                 SettingsCategory(
-                    id = ACCOUNT,
-                    titleRes = R.string.pref_header_account,
-                    summaryRes = R.string.pref_header_account_summary,
+                    id = ANILIST,
+                    titleRes = R.string.label_onboarding_anilist,
+                    summaryRes = R.string.pref_header_anilist_summary,
                 ),
             )
         }
-        addAll(
-            listOf(
-                SettingsCategory(CUSTOMIZE, R.string.pref_header_customize, R.string.pref_header_customize_summary),
-                SettingsCategory(APPEARANCE, R.string.pref_header_appearance, R.string.pref_header_appearance_summary),
-                SettingsCategory(CONTENT, R.string.pref_header_content, R.string.pref_header_content_summary),
-                SettingsCategory(GENERAL, R.string.pref_header_general, R.string.pref_header_general_summary),
-                SettingsCategory(NOTIFICATIONS, R.string.pref_header_notifications, R.string.pref_header_notifications_summary),
-                SettingsCategory(DATA_SYNC, R.string.pref_header_data_sync, R.string.pref_header_data_sync_summary),
-                SettingsCategory(PRIVACY, R.string.pref_header_privacy, R.string.pref_header_privacy_summary, visible = isFirebaseVisible),
-                SettingsCategory(ACCESSIBILITY, R.string.pref_header_accessibility, R.string.pref_header_accessibility_summary),
+        add(
+            SettingsCategory(
+                id = APPEARANCE,
+                titleRes = R.string.pref_header_appearance,
+                summaryRes = R.string.pref_header_appearance_summary,
             ),
         )
-    }.filter { it.visible }
+        add(
+            SettingsCategory(
+                id = GENERAL,
+                titleRes = R.string.pref_header_general,
+                summaryRes = R.string.pref_header_general_summary,
+            ),
+        )
+        add(
+            SettingsCategory(
+                id = NOTIFICATIONS,
+                titleRes = R.string.pref_header_notifications,
+                summaryRes = R.string.pref_header_notifications_summary,
+            ),
+        )
+        add(
+            SettingsCategory(
+                id = DATA_SYNC,
+                titleRes = R.string.pref_header_data_sync,
+                summaryRes = R.string.pref_header_data_sync_summary,
+            ),
+        )
+        add(
+            SettingsCategory(
+                id = PRIVACY,
+                titleRes = R.string.pref_header_privacy,
+                summaryRes = R.string.pref_header_privacy_summary,
+                visible = isFirebaseVisible,
+            ),
+        )
+        add(
+            SettingsCategory(
+                id = ABOUT,
+                titleRes = R.string.menu_title_about,
+                summaryRes = R.string.text_about_general_information,
+            ),
+        )
+    }.filter(SettingsCategory::visible)
 
-    /** Whether [categoryId] is a known category, i.e. a valid navigation argument. */
-    fun isKnown(categoryId: String?): Boolean = categories(isFirebaseVisible = true, isAuthenticated = true).any { it.id == categoryId }
-
-    /**
-     * Resolves the settings section rendered for [categoryId], honoring the
-     * same resource-gated visibility rules as the legacy single-screen
-     * settings. Returns null for unknown ids so callers can fall back safely.
-     */
+    /** Resolves only categories rendered by the generic preference screen. */
     fun sectionFor(
         categoryId: String?,
         isFirebaseVisible: Boolean,
         isUpdateChannelVisible: Boolean,
-        isAdultContentVisible: Boolean,
     ): SettingsSection? = SettingsSections.build(
         isFirebaseVisible = isFirebaseVisible,
         isUpdateChannelVisible = isUpdateChannelVisible,
-        isAdultContentVisible = isAdultContentVisible,
     ).firstOrNull { it.id == categoryId }
 }
 
-/** The settings row models rendered inside a section. */
+/** The preference rows rendered inside a settings section. */
 sealed class SettingsRow(val visible: Boolean) {
-    /** A selectable preference row with string entries and values. */
+
+    /** A selectable preference with string-backed values. */
     data class Choice(
         val keyRes: Int,
         val titleRes: Int,
@@ -104,7 +136,7 @@ sealed class SettingsRow(val visible: Boolean) {
         val rowVisible: Boolean = true,
     ) : SettingsRow(rowVisible)
 
-    /** A boolean preference row with optional state-specific summaries. */
+    /** A boolean preference with optional state-specific summaries. */
     data class Toggle(
         val keyRes: Int,
         val titleRes: Int,
@@ -115,23 +147,15 @@ sealed class SettingsRow(val visible: Boolean) {
         val enabled: Boolean = true,
         val rowVisible: Boolean = true,
     ) : SettingsRow(rowVisible) {
-        /** Returns the summary resource appropriate for the current switch state. */
         fun summaryRes(checked: Boolean): Int? = when {
             checked && summaryOnRes != null -> summaryOnRes
             !checked && summaryOffRes != null -> summaryOffRes
             else -> summaryRes
         }
     }
-
-    /** A non-interactive informational row. */
-    data class Info(
-        val titleRes: Int,
-        val summaryRes: Int,
-        val rowVisible: Boolean = true,
-    ) : SettingsRow(rowVisible)
 }
 
-/** A rendered settings section keyed by its stable category id. */
+/** A rendered preference section keyed by its canonical category id. */
 data class SettingsSection(
     val id: String,
     val titleRes: Int,
@@ -140,32 +164,24 @@ data class SettingsSection(
     val visible: Boolean = true,
 )
 
-/**
- * Builds the legacy settings sections backed by the existing shared
- * preference store. Pure resource-id assembly, no Android context required.
- */
+/** Pure resource-id assembly for settings backed by the existing preferences. */
 object SettingsSections {
 
-    /** Builds all visible legacy-compatible settings sections. */
     fun build(
         isFirebaseVisible: Boolean,
         isUpdateChannelVisible: Boolean,
-        isAdultContentVisible: Boolean,
     ): List<SettingsSection> = listOf(
-        customizeSection(),
         appearanceSection(),
-        contentSection(),
-        generalSection(isUpdateChannelVisible, isAdultContentVisible),
+        generalSection(isUpdateChannelVisible),
         notificationsSection(),
         dataSyncSection(),
         privacySection(isFirebaseVisible),
-        accessibilitySection(),
-    ).filter { it.visible }
+    ).filter(SettingsSection::visible)
 
-    private fun customizeSection() = SettingsSection(
-        id = SettingsCategoryRegistry.CUSTOMIZE,
-        titleRes = R.string.pref_header_customize,
-        summaryRes = R.string.pref_header_customize_summary,
+    private fun appearanceSection() = SettingsSection(
+        id = SettingsCategoryRegistry.APPEARANCE,
+        titleRes = R.string.pref_header_appearance,
+        summaryRes = R.string.pref_header_appearance_summary,
         rows = listOf(
             SettingsRow.Choice(
                 keyRes = R.string.pref_key_app_theme,
@@ -192,33 +208,7 @@ object SettingsSections {
         ),
     )
 
-    private fun appearanceSection() = SettingsSection(
-        id = SettingsCategoryRegistry.APPEARANCE,
-        titleRes = R.string.pref_header_appearance,
-        summaryRes = R.string.pref_header_appearance_summary,
-        rows = listOf(
-            SettingsRow.Info(R.string.pref_title_accent_color, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_font_scale, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_list_density, R.string.pref_summary_placeholder),
-        ),
-    )
-
-    private fun contentSection() = SettingsSection(
-        id = SettingsCategoryRegistry.CONTENT,
-        titleRes = R.string.pref_header_content,
-        summaryRes = R.string.pref_header_content_summary,
-        rows = listOf(
-            SettingsRow.Info(R.string.pref_title_autoplay, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_spoiler_behavior, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_title_language, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_score_format, R.string.pref_summary_placeholder),
-        ),
-    )
-
-    private fun generalSection(
-        isUpdateChannelVisible: Boolean,
-        isAdultContentVisible: Boolean,
-    ) = SettingsSection(
+    private fun generalSection(isUpdateChannelVisible: Boolean) = SettingsSection(
         id = SettingsCategoryRegistry.GENERAL,
         titleRes = R.string.pref_header_general,
         summaryRes = R.string.pref_header_general_summary,
@@ -238,14 +228,7 @@ object SettingsSections {
                 defaultValue = "master",
                 rowVisible = isUpdateChannelVisible,
             ),
-            SettingsRow.Toggle(
-                keyRes = R.string.pref_key_display_adult_content,
-                titleRes = R.string.pref_title_display_adult_content,
-                summaryRes = R.string.pref_summary_display_adult_content,
-                defaultValue = false,
-                rowVisible = isAdultContentVisible,
-            ),
-        ),
+        ).filter(SettingsRow::visible),
     )
 
     private fun notificationsSection() = SettingsSection(
@@ -263,13 +246,6 @@ object SettingsSections {
                 titleRes = R.string.pref_title_clear_notification_on_dismiss,
                 summaryRes = R.string.pref_summary_clear_notification_on_dismiss,
                 defaultValue = false,
-            ),
-            SettingsRow.Toggle(
-                keyRes = R.string.pref_key_notification_work_around,
-                titleRes = R.string.pref_title_notification_work_around,
-                summaryRes = R.string.pref_summary_notification_work_around,
-                defaultValue = false,
-                enabled = false,
             ),
         ),
     )
@@ -310,15 +286,5 @@ object SettingsSections {
             ),
         ),
         visible = isFirebaseVisible,
-    )
-
-    private fun accessibilitySection() = SettingsSection(
-        id = SettingsCategoryRegistry.ACCESSIBILITY,
-        titleRes = R.string.pref_header_accessibility,
-        summaryRes = R.string.pref_header_accessibility_summary,
-        rows = listOf(
-            SettingsRow.Info(R.string.pref_title_reduce_motion, R.string.pref_summary_placeholder),
-            SettingsRow.Info(R.string.pref_title_high_contrast, R.string.pref_summary_placeholder),
-        ),
     )
 }

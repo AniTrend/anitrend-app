@@ -7,8 +7,10 @@
     <string name="seasons_title_spring">Frühling</string>
     <string name="seasons_title_summer">Sommer</string>
     <string name="seasons_title_fall">Herbst</string>
-    <string name="trending_title_anime">trending anime</string>
-    <string name="trending_title_manga">trending manga</string>
+    <!-- Discover chip for the trending anime feed. -->
+    <string name="trending_title_anime">Trending Anime</string>
+    <!-- Discover chip for the trending manga feed. -->
+    <string name="trending_title_manga">Trending Manga</string>
     <string name="trending_title_recently_added">Kürzlich Hinzugefügt</string>
     <string name="airing_title_anime">Laufende Anime</string>
     <string name="airing_title_latest_episodes">Neueste Folgen</string>
@@ -83,7 +85,8 @@
     <string name="media_status_canceled">Abgebrochen</string>
     <string name="anime_format_all">Alle</string>
     <string name="anime_format_tv">TV</string>
-    <string name="anime_format_tv_short">TV Short</string>
+    <!-- Anime format for a short television production. -->
+    <string name="anime_format_tv_short">TV-Kurzformat</string>
     <string name="anime_format_movie">Film</string>
     <string name="anime_format_special">Special</string>
     <string name="anime_format_ova">OVA</string>
@@ -91,23 +94,32 @@
     <string name="anime_format_music">Musik</string>
     <string name="manga_format_all">Alle</string>
     <string name="manga_format_manga">Manga</string>
-    <string name="manga_format_novel">Novel</string>
+    <!-- Manga format for a novel. -->
+    <string name="manga_format_novel">Roman</string>
     <string name="manga_format_oneshot">One Shot</string>
-    <string name="media_list_status_current">Schauend</string>
-    <string name="media_list_status_planning">Planend</string>
-    <string name="media_list_status_completed">Beendet</string>
+    <!-- Status label for anime or manga currently being watched or read. -->
+    <string name="media_list_status_current">Aktuell</string>
+    <!-- Status label for anime or manga the user intends to watch or read later. -->
+    <string name="media_list_status_planning">Geplant</string>
+    <!-- Status label for anime or manga the user has finished. -->
+    <string name="media_list_status_completed">Abgeschlossen</string>
+    <!-- Status label for anime or manga the user has chosen to stop. -->
     <string name="media_list_status_dropped">Abgebrochen</string>
+    <!-- Status label for anime or manga the user has temporarily paused. -->
     <string name="media_list_status_paused">Pausiert</string>
-    <string name="media_list_status_repeating">Wiederholend</string>
+    <!-- Status label for anime or manga the user is repeating. -->
+    <string name="media_list_status_repeating">Wird wiederholt</string>
     <string name="messages_page_title_inbox">Posteingang</string>
     <string name="messages_page_title_outbox">Postausgang</string>
     <string name="on_list_all">Alle</string>
     <string name="on_list_not_on_list_only">Nicht auf meiner Liste</string>
     <string name="on_list_on_list_only">Auf meiner Liste</string>
-    <string name="pref_selected_list_view_style_title_default">Default</string>
+    <!-- Appearance option for the standard media-list presentation. -->
+    <string name="pref_selected_list_view_style_title_default">Standard</string>
     <string name="pref_selected_list_view_style_title_compact_single">Kompakt (einspaltig)</string>
     <string name="pref_selected_list_view_style_title_compact_double">Kompakt (zweispaltig)</string>
     <string name="pref_selected_theme_title_light">Hell</string>
     <string name="pref_selected_theme_title_dark">Dunkel</string>
-    <string name="pref_selected_theme_title_black">Schwarz</string>
+    <!-- Appearance option for the true-black theme; AMOLED is the display technology name. -->
+    <string name="pref_selected_theme_title_black">AMOLED</string>
 </resources>

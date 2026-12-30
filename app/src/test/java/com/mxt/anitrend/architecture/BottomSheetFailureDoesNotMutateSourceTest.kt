@@ -47,9 +47,9 @@ class BottomSheetFailureDoesNotMutateSourceTest {
             advancedScores = mapOf("Story" to 8.0f),
             customLists = null,
         )
-        // The command reads custom lists from the draft, mirroring the current
-        // production toSaveMediaListEntryCommand signature.
-        val command = draft.copy(customLists = listOf("Favorites")).toSaveMediaListEntryCommand(source)
+        // The command contains only resolved identity and immutable draft data.
+        val command = draft.copy(customLists = listOf("Favorites"))
+            .toSaveMediaListEntryCommand(mediaId = source.mediaId, entryId = source.id)
         val result = Result.failure<MediaList>(IllegalStateException("save failed"))
 
         result.exceptionOrNull()

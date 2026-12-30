@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessible state of a media-list entry whose progress is behind episodes already aired. -->
+    <string name="description_media_list_behind_airing">De voortgang loopt achter op het uitzendschema</string>
+</resources>

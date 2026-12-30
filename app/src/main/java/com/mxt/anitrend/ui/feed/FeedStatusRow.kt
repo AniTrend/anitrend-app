@@ -1,0 +1,482 @@
+package com.mxt.anitrend.ui.feed
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mxt.anitrend.R
+import com.mxt.anitrend.base.custom.view.widget.StatusDeleteWidgetState
+import com.mxt.anitrend.domain.model.FeedItemUiModel
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.favourite.FavouriteAction
+import com.mxt.anitrend.ui.favourite.FavouriteActionState
+import com.mxt.anitrend.ui.image.AniTrendAvatarImage
+import com.mxt.anitrend.ui.markdown.MarkdownText
+import com.mxt.anitrend.ui.markdown.createPreviewMarkwon
+import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.util.WidgetState
+import io.noties.markwon.Markwon
+/**
+ * Compose layout for a text-status feed row. Markdown uses the route-configured renderer and delete
+ * confirmation is handled by the Compose action.
+ */
+@Composable
+internal fun FeedStatusRow(
+    model: FeedItemUiModel,
+    createdAtText: String,
+    markwon: Markwon,
+    onToggleLike: () -> Unit,
+    onShowLikes: () -> Unit,
+    onOpenComments: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: (Long) -> Unit,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isPreview = LocalInspectionMode.current
+    val typography = MaterialTheme.typography
+    val rowTextStyle = typography.bodyMedium
+    val smallTextStyle = typography.bodySmall
+    val cardColor = MaterialTheme.colorScheme.surfaceContainer
+    val bodySurface = MaterialTheme.colorScheme.surfaceContainerLow
+    val accentColor = MaterialTheme.colorScheme.primary
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+    val profileDescription =
+        if (model.userName.isNullOrBlank()) {
+            stringResource(R.string.profile_avatar_description)
+        } else {
+            stringResource(R.string.description_comment_open_profile, model.userName)
+        }
+    val likesDescription = stringResource(R.string.title_view_likes)
+    val commentsDescription = stringResource(R.string.description_feed_open_comments)
+    val editDescription = stringResource(R.string.edit_status_title)
+    val legacyActionHeight =
+        dimensionResource(R.dimen.widget_spinner_compact_size) +
+            dimensionResource(R.dimen.lg_margin) +
+            dimensionResource(R.dimen.lg_margin) +
+            dimensionResource(R.dimen.xs_margin)
+    val favouriteState =
+        remember(model.likeCount, model.isLikedByCurrentUser, model.isLikePending) {
+            FavouriteActionState(
+                count = model.likeCount,
+                isLiked = model.isLikedByCurrentUser,
+                isEnabled = !model.isLikePending,
+                isLoading = model.isLikePending,
+            )
+        }
+    val deleteState =
+        remember(model.isDeletePending) {
+            StatusDeleteWidgetState(
+                isEnabled = !model.isDeletePending,
+                isLoading = model.isDeletePending,
+            )
+        }
+    val deleteCurrentFeed =
+        remember(model, onDelete) {
+            { onDelete(model.id) }
+        }
+    val cardShape = RoundedCornerShape(dimensionResource(R.dimen.lg_margin))
+    val bodyShape = RoundedCornerShape(dimensionResource(R.dimen.mg_margin))
+    val cardCompatInset = dimensionResource(R.dimen.sm_margin)
+
+    Card(
+        modifier =
+        modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = cardCompatInset,
+                vertical = cardCompatInset * 1.5f,
+            ),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(containerColor = cardColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(dimensionResource(R.dimen.xs_margin), outlineColor),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(dimensionResource(R.dimen.xl_margin)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FeedStatusAvatar(
+                    imageUrl = model.userAvatarUrl,
+                    userName = model.userName,
+                    profileDescription = profileDescription,
+                    isPreview = isPreview,
+                    onClick = onOpenProfile,
+                )
+                Spacer(modifier = Modifier.width(dimensionResource(R.dimen.lg_margin)))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = model.userName.orEmpty(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = rowTextStyle.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.sm_margin)))
+                    Text(
+                        text = createdAtText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = smallTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(dimensionResource(R.dimen.mg_margin)))
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(bodyShape)
+                    .background(bodySurface)
+                    .border(dimensionResource(R.dimen.xs_margin), outlineColor, bodyShape)
+                    .padding(dimensionResource(R.dimen.lg_margin)),
+            ) {
+                FeedStatusBody(
+                    body = model.body?.toString(),
+                    markwon = markwon,
+                )
+            }
+            Spacer(modifier = Modifier.height(dimensionResource(R.dimen.mg_margin)))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FeedActionIcon(
+                    iconResource = R.drawable.ic_people_grey_600_18dp,
+                    description = likesDescription,
+                    onClick = onShowLikes,
+                    minimumHeight = legacyActionHeight,
+                    modifier = Modifier.testTag(R.id.widget_users.toString()),
+                    tint = accentColor,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                FavouriteAction(
+                    state = favouriteState,
+                    onClick = onToggleLike,
+                    modifier = Modifier.testTag(R.id.widget_favourite.toString()),
+                )
+                FeedCommentAction(
+                    replyCount = model.replyCount,
+                    textStyle = rowTextStyle.copy(fontWeight = FontWeight.Bold),
+                    description = commentsDescription,
+                    onClick = onOpenComments,
+                    minimumHeight = legacyActionHeight,
+                    modifier =
+                    Modifier
+                        .padding(start = dimensionResource(R.dimen.lg_margin))
+                        .testTag(R.id.widget_comment.toString()),
+                    tint = accentColor,
+                )
+                if (model.canEdit) {
+                    FeedActionIcon(
+                        iconResource = R.drawable.ic_edit_green_600_18dp,
+                        description = editDescription,
+                        onClick = onEdit,
+                        minimumHeight = legacyActionHeight,
+                        modifier =
+                        Modifier
+                            .padding(start = dimensionResource(R.dimen.lg_margin))
+                            .testTag(R.id.widget_edit.toString()),
+                    )
+                }
+                if (model.canDelete) {
+                    FeedDeleteAction(
+                        state = deleteState,
+                        onClick = deleteCurrentFeed,
+                        modifier =
+                        Modifier
+                            .padding(start = dimensionResource(R.dimen.lg_margin))
+                            .testTag(R.id.widget_delete.toString()),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedStatusAvatar(
+    imageUrl: String?,
+    userName: String?,
+    profileDescription: String,
+    isPreview: Boolean,
+    onClick: () -> Unit,
+) {
+    val avatarSize = dimensionResource(R.dimen.avatar_ripple_radius)
+    val avatarModifier =
+        Modifier
+            .size(avatarSize)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            ).semantics(mergeDescendants = true) {
+                contentDescription = profileDescription
+            }
+
+    if (isPreview) {
+        Box(
+            modifier = avatarModifier.background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = userName?.firstOrNull()?.toString().orEmpty(),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    } else {
+        Box(modifier = avatarModifier) {
+            AniTrendAvatarImage(
+                imageUrl = imageUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeedStatusBody(
+    body: String?,
+    markwon: Markwon,
+) {
+    MarkdownText(
+        markdown = body.orEmpty(),
+        markwon = markwon,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                top = dimensionResource(R.dimen.md_margin),
+                bottom = dimensionResource(R.dimen.sm_margin),
+            ),
+    )
+}
+
+/** Accessible icon button shared by feed-row action bars. */
+@Composable
+internal fun FeedActionIcon(
+    iconResource: Int,
+    description: String,
+    onClick: () -> Unit,
+    minimumHeight: Dp,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+) {
+    Box(
+        modifier =
+        modifier
+            .heightIn(min = minimumHeight)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            ).padding(dimensionResource(R.dimen.lg_margin))
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconResource),
+            contentDescription = null,
+            modifier = Modifier.size(dimensionResource(R.dimen.widget_spinner_compact_size)),
+            tint = tint,
+        )
+    }
+}
+
+/** Accessible reply-count action shared by feed-row action bars. */
+@Composable
+internal fun FeedCommentAction(
+    replyCount: Int,
+    textStyle: TextStyle,
+    description: String,
+    onClick: () -> Unit,
+    minimumHeight: Dp,
+    modifier: Modifier = Modifier,
+    tint: Color,
+) {
+    Row(
+        modifier =
+        modifier
+            .heightIn(min = minimumHeight)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            ).padding(dimensionResource(R.dimen.lg_margin))
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_mode_comment_grey_600_18dp),
+            contentDescription = null,
+            modifier = Modifier.size(dimensionResource(R.dimen.widget_spinner_compact_size)),
+            tint = tint,
+        )
+        Text(
+            text = WidgetState.convertToText(replyCount),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = textStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Delete affordance shared by feed and comment rows. */
+@Composable
+internal fun FeedDeleteAction(
+    state: StatusDeleteWidgetState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    StatusDeleteAction(
+        isEnabled = state.isEnabled,
+        isLoading = state.isLoading,
+        onClick = { confirming = true },
+        modifier = modifier,
+    )
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.dialog_title_delete_activity)) },
+            text = { Text(stringResource(R.string.dialog_message_delete_activity)) },
+            confirmButton = {
+                TextButton(
+                    enabled = state.isEnabled && !state.isLoading,
+                    onClick = {
+                        confirming = false
+                        onClick()
+                    },
+                ) {
+                    Text(stringResource(R.string.Delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(R.string.Cancel))
+                }
+            },
+        )
+    }
+}
+
+@Preview(name = "Feed status row", showBackground = true, widthDp = 360)
+@Composable
+private fun FeedStatusRowPreview() {
+    val previewItem =
+        FeedItemUiModel(
+            id = 42L,
+            type = KeyUtil.TEXT,
+            headline = "AniTrend user",
+            body = "A status with bold text and a link.",
+            likeCount = 3,
+            isLikedByCurrentUser = true,
+            replyCount = 2,
+            canEdit = true,
+            canDelete = true,
+            isLikePending = false,
+            isDeletePending = false,
+            createdAt = 1L,
+            userAvatarUrl = null,
+            userName = "AniTrend user",
+            userId = 10L,
+            messengerAvatarUrl = null,
+            messengerName = null,
+            messengerId = null,
+            recipientAvatarUrl = null,
+            recipientName = null,
+            recipientId = null,
+            mediaId = null,
+            mediaType = null,
+            mediaTitleEnglish = null,
+            mediaTitleOriginal = null,
+            mediaCoverImageUrl = null,
+            hasLikes = true,
+            likes = emptyList(),
+            feedText = "A status with bold text and a link.",
+        )
+    val context = LocalContext.current
+    val markwon = remember(context) { createPreviewMarkwon(context) }
+    AniTrendTheme {
+        FeedStatusRow(
+            model = previewItem,
+            createdAtText = "1 day ago",
+            markwon = markwon,
+            onToggleLike = {},
+            onShowLikes = {},
+            onOpenComments = {},
+            onEdit = {},
+            onDelete = {},
+            onOpenProfile = {},
+        )
+    }
+}

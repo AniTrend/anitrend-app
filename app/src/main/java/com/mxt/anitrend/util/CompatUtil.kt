@@ -84,7 +84,7 @@ object CompatUtil {
         if (!imageUri.isNullOrBlank()) {
             imagePreview(view, imageUri)
         } else {
-            NotifyUtil.makeText(view.context, errorMessage, Toast.LENGTH_SHORT).show()
+            Toast.makeText(view.context, errorMessage, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -264,7 +264,7 @@ object CompatUtil {
 
     fun isLightTheme(settings: Settings): Boolean {
         @KeyUtil.ApplicationTheme val theme: String = settings.theme
-        return theme == KeyUtil.THEME_LIGHT
+        return theme != KeyUtil.THEME_DARK && theme != KeyUtil.THEME_BLACK
     }
 
     fun dipToPx(dpValue: Float): Int {
@@ -319,14 +319,13 @@ object CompatUtil {
     }
 
     /**
-     * Configure our swipe refresh layout
+     * Configure refresh gestures and colors without changing renderer-owned content visibility.
      */
     fun configureSwipeRefreshLayout(swipeRefreshLayout: CustomSwipeRefreshLayout, fragmentActivity: FragmentActivity?) {
         fragmentActivity?.also {
             swipeRefreshLayout.setDragTriggerDistance(CustomSwipeRefreshLayout.DIRECTION_BOTTOM, getNavigationBarHeight(it.resources) + dipToPx(16f))
             swipeRefreshLayout.setProgressBackgroundColorSchemeColor(it.getCompatColorAttr(R.attr.rootColor))
             swipeRefreshLayout.setColorSchemeColors(it.getCompatColorAttr(R.attr.contentColor))
-            swipeRefreshLayout.visibility = View.GONE
             swipeRefreshLayout.setPermitRefresh(true)
             swipeRefreshLayout.setPermitLoad(false)
         }

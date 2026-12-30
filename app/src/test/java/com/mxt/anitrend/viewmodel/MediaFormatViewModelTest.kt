@@ -13,6 +13,7 @@ import com.mxt.anitrend.graphql.generated.CharacterOverviewData
 import com.mxt.anitrend.graphql.generated.CharacterOverviewVariables
 import com.mxt.anitrend.graphql.generated.MediaFormat
 import com.mxt.anitrend.graphql.generated.MediaType
+import com.mxt.anitrend.model.entity.anilist.meta.MediaTitle
 import com.mxt.anitrend.model.api.retro.anilist.CharacterService
 import com.mxt.anitrend.model.entity.base.MediaBase
 import com.mxt.anitrend.model.entity.container.attribute.PageInfo
@@ -72,9 +73,61 @@ class MediaFormatViewModelTest {
     }
 
     @Test
-    fun `initial state is Loading`() = runTest(testDispatcher) {
+    fun `section binding tracks matching query and accepted page while continuation is loading`() = runTest(testDispatcher) {
+        stubCharacterPageWithInfo(id = OWNER_ID, page = 1, hasNextPage = true, media(1L, "TV"))
+        stubCharacterPageWithInfo(id = OWNER_ID, page = 2, hasNextPage = true, media(2L, "TV"))
         val vm = viewModel()
-        assertTrue(vm.state.value is MediaFormatViewModel.UiState.Loading)
+        val query = characterQuery()
+
+        vm.load(query, page = 1)
+        val firstPageLoading = requireNotNull(vm.currentSectionState(query))
+        assertTrue(firstPageLoading.isLoading)
+        assertFalse(firstPageLoading.hasLoaded)
+        assertEquals(1, firstPageLoading.currentPage)
+        advanceUntilIdle()
+
+        val firstPage = requireNotNull(vm.currentSectionState(query))
+        assertEquals(1, firstPage.currentPage)
+        assertTrue(firstPage.hasLoaded)
+        assertTrue(firstPage.canRequestNextPage)
+
+        vm.load(query, page = 2)
+        val secondPageLoading = requireNotNull(vm.currentSectionState(query))
+        assertTrue(secondPageLoading.isLoading)
+        assertEquals(2, secondPageLoading.currentPage)
+        assertEquals(listOf(1L), mediaIds(requireNotNull(secondPageLoading.content)))
+        assertFalse(secondPageLoading.canRequestNextPage)
+        advanceUntilIdle()
+
+        val secondPage = requireNotNull(vm.currentSectionState(query))
+        assertEquals(2, secondPage.currentPage)
+        assertEquals(listOf(1L, 2L), mediaIds(requireNotNull(secondPage.content)))
+        assertTrue(secondPage.canRequestNextPage)
+        assertTrue(vm.currentSectionState(characterQuery(mediaType = MediaType.MANGA)) == null)
+        assertTrue(vm.currentSectionState(characterQuery(id = OTHER_ID)) == null)
+    }
+
+    @Test
+    fun `duplicate-only page replay cannot reopen the append gate`() = runTest(testDispatcher) {
+        stubCharacterPageWithInfo(id = OWNER_ID, page = 1, hasNextPage = true, media(1L, "TV"))
+        stubCharacterPageWithInfo(id = OWNER_ID, page = 2, hasNextPage = true, media(1L, "TV"))
+        val vm = viewModel()
+        val query = characterQuery()
+
+        vm.load(query, page = 3)
+        assertTrue(vm.currentSectionState(query) == null)
+        vm.load(query, page = 1)
+        advanceUntilIdle()
+        vm.load(query, page = 2)
+        vm.load(query, page = 3)
+        advanceUntilIdle()
+
+        val replay = requireNotNull(vm.currentSectionState(query))
+        assertEquals(2, replay.currentPage)
+        assertEquals(listOf(1L), mediaIds(requireNotNull(replay.content)))
+        assertFalse(replay.canRequestNextPage)
+        verify(characterRepository, never())
+            .getCharacterMedia(id = OWNER_ID, page = 3, perPage = KeyUtil.PAGING_LIMIT, type = null)
     }
 
     @Test
@@ -136,16 +189,60 @@ class MediaFormatViewModelTest {
 
         vm.loadPage(page = 1)
         advanceUntilIdle()
-        assertEquals(5, (vm.state.value as MediaFormatViewModel.UiState.Success).items.size)
 
         // Re-stub page one with an empty page to simulate an empty refresh response.
         stubCharacterEmpty(id = OWNER_ID, page = 1)
         vm.loadPage(page = 1)
+        val refreshing = requireNotNull(vm.currentSectionState(characterQuery()))
+        assertTrue(refreshing.isLoading)
+        assertEquals(setOf(1L, 2L, 3L), mediaIds(requireNotNull(refreshing.content)).toSet())
         advanceUntilIdle()
 
         val state = vm.state.value as MediaFormatViewModel.UiState.Success
         assertTrue(state.items.isEmpty())
         assertTrue(state.isEmpty)
+        val empty = requireNotNull(vm.currentSectionState(characterQuery()))
+        assertTrue(empty.hasLoaded)
+        assertTrue(requireNotNull(empty.content).isEmpty())
+        assertFalse(empty.canRequestNextPage)
+    }
+
+    @Test
+    fun `same id query refresh publishes updated display metadata with a new request revision`() = runTest(testDispatcher) {
+        val query = characterQuery(mediaType = MediaType.ANIME)
+        val oldMedia = MediaBase().apply {
+            id = 1L
+            format = "TV"
+            title = MediaTitle(null, null, null, "Old title")
+        }
+        doReturn(Result.success(characterPageWithInfo(page = 1, hasNextPage = false, oldMedia)))
+            .`when`(characterRepository)
+            .getCharacterMedia(id = OWNER_ID, page = 1, perPage = KeyUtil.PAGING_LIMIT, type = MediaType.ANIME)
+        val vm = viewModel()
+
+        vm.load(query, page = 1)
+        advanceUntilIdle()
+        val previous = vm.state.value as MediaFormatViewModel.UiState.Success
+        assertEquals("Old title", previous.items.filterIsInstance<MediaBase>().single().title?.userPreferred)
+
+        val updatedMedia = MediaBase().apply {
+            id = 1L
+            format = "TV"
+            title = MediaTitle(null, null, null, "Updated title")
+        }
+        doReturn(Result.success(characterPageWithInfo(page = 1, hasNextPage = false, updatedMedia)))
+            .`when`(characterRepository)
+            .getCharacterMedia(id = OWNER_ID, page = 1, perPage = KeyUtil.PAGING_LIMIT, type = MediaType.ANIME)
+        vm.load(query, page = 1)
+        val refreshing = requireNotNull(vm.currentSectionState(query))
+        assertTrue(refreshing.isLoading)
+        assertEquals("Old title", requireNotNull(refreshing.content).filterIsInstance<MediaBase>().single().title?.userPreferred)
+        advanceUntilIdle()
+
+        val refreshed = vm.state.value as MediaFormatViewModel.UiState.Success
+        assertEquals(query, refreshed.query)
+        assertTrue(refreshed.requestId > previous.requestId)
+        assertEquals("Updated title", refreshed.items.filterIsInstance<MediaBase>().single().title?.userPreferred)
     }
 
     @Test
@@ -215,6 +312,12 @@ class MediaFormatViewModelTest {
         var state: MediaFormatViewModel.UiState = vm.state.value
         assertEquals("retry me", (state as MediaFormatViewModel.UiState.Error).message)
 
+        val failedPage = requireNotNull(vm.currentSectionState(characterQuery()))
+        assertEquals(2, failedPage.currentPage)
+        assertTrue(failedPage.hasLoaded)
+        assertEquals("retry me", failedPage.errorMessage)
+        assertEquals(listOf(1L), mediaIds(requireNotNull(failedPage.content)))
+        assertFalse(failedPage.canRequestNextPage)
         // The failed page was not accepted, so it remains retryable.
         stubCharacterPageWithInfo(id = OWNER_ID, page = 2, hasNextPage = true, media(2L, "TV"))
         stubCharacterPageWithInfo(id = OWNER_ID, page = 3, hasNextPage = false, media(3L, "TV"))
@@ -551,12 +654,17 @@ class MediaFormatViewModelTest {
             .`when`(staffRepository)
             .getStaffMedia(id = OWNER_ID, onList = true, page = 1, perPage = KeyUtil.PAGING_LIMIT, type = MediaType.ANIME)
         val vm = viewModel()
+        val query = staffQuery(OWNER_ID, onList = true, mediaType = MediaType.ANIME)
 
-        vm.loadPage(onList = true, mediaType = "ANIME", page = 1, requestType = KeyUtil.STAFF_MEDIA_REQ)
+        vm.load(query, page = 1)
         advanceUntilIdle()
 
         val state = vm.state.value as MediaFormatViewModel.UiState.Success
         assertMediaIdsOnce(state.items, 1L)
+        val replay = requireNotNull(vm.currentSectionState(query))
+        assertEquals(listOf(1L), mediaIds(requireNotNull(replay.content)))
+        assertTrue(vm.currentSectionState(staffQuery(OWNER_ID, onList = false, mediaType = MediaType.ANIME)) == null)
+        assertTrue(vm.currentSectionState(staffQuery(OWNER_ID, onList = true, mediaType = MediaType.MANGA)) == null)
         verify(staffRepository)
             .getStaffMedia(id = OWNER_ID, onList = true, page = 1, perPage = KeyUtil.PAGING_LIMIT, type = MediaType.ANIME)
     }
@@ -566,13 +674,22 @@ class MediaFormatViewModelTest {
         staffRepository = staffRepository,
     )
 
+    private fun characterQuery(
+        id: Long = OWNER_ID,
+        mediaType: MediaType? = null,
+    ) = MediaFormatViewModel.Query(MediaFormatViewModel.Owner.Character(id), mediaType)
+
+    private fun staffQuery(
+        id: Long,
+        onList: Boolean?,
+        mediaType: MediaType?,
+    ) = MediaFormatViewModel.Query(MediaFormatViewModel.Owner.Staff(id, onList), mediaType)
+
     private fun MediaFormatViewModel.loadPage(
         id: Long = OWNER_ID,
-        onList: Boolean? = null,
-        mediaType: String? = null,
+        mediaType: MediaType? = null,
         page: Int,
-        requestType: Int = KeyUtil.CHARACTER_MEDIA_REQ,
-    ) = load(id = id, onList = onList, mediaType = mediaType, page = page, requestType = requestType)
+    ) = load(characterQuery(id, mediaType), page)
 
     private fun media(
         id: Long,

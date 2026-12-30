@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Required metadata fallback when the server category is unrecognized; never a filter choice. -->
+    <string name="label_metadata_unknown">غير معروف</string>
+    <!-- Release status for a series whose publication is temporarily suspended. -->
+    <string name="label_media_status_hiatus">متوقف مؤقتًا</string>
+    <!-- Source material label for a production not adapted from an earlier work. -->
+    <string name="label_media_source_original">عمل أصلي</string>
+    <!-- Source material label for a self-published manga or other work. -->
+    <string name="label_media_source_doujinshi">عمل منشور ذاتيًا</string>
+    <!-- Source material label for a Japanese light novel. -->
+    <string name="label_media_source_light_novel">رواية خفيفة</string>
+    <!-- Source material label for a narrative-driven visual novel game. -->
+    <string name="label_media_source_visual_novel">رواية مرئية</string>
+    <!-- Source material label for a video game adaptation. -->
+    <string name="label_media_source_video_game">لعبة فيديو</string>
+    <!-- Source material category for other known types of source, not unknown metadata. -->
+    <string name="label_media_source_other">مصدر آخر</string>
+    <!-- Source material label for a novel originally published online. -->
+    <string name="label_media_source_web_novel">رواية منشورة على الويب</string>
+    <!-- Source material label for a live-action film or television work. -->
+    <string name="label_media_source_live_action">تمثيل حيّ</string>
+    <!-- Source material label for a non-video game. -->
+    <string name="label_media_source_game">لعبة</string>
+    <!-- Source material label for comics other than manga. -->
+    <string name="label_media_source_comic">قصص مصوّرة</string>
+    <!-- Source material label for a project spanning several media formats. -->
+    <string name="label_media_source_multimedia_project">مشروع متعدد الوسائط</string>
+    <!-- Source material label for an illustrated picture book. -->
+    <string name="label_media_source_picture_book">كتاب مصوّر</string>
+    <!-- Character role caption for a primary character in a series. -->
+    <string name="label_character_role_main">الشخصية الرئيسية</string>
+    <!-- Character role caption for a supporting character in a series. -->
+    <string name="label_character_role_supporting">الشخصية المساندة</string>
+    <!-- Character role caption for a background character in a series. -->
+    <string name="label_character_role_background">شخصية في الخلفية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_japanese">اليابانية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_english">الإنجليزية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_korean">الكورية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_french">الفرنسية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_german">الألمانية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hebrew">العبرية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hungarian">المجرية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_italian">الإيطالية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_portuguese">البرتغالية</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_spanish">الإسبانية</string>
+    <!-- Relation category for an adaptation of another media work. -->
+    <string name="label_media_relation_adaptation">اقتباس</string>
+    <!-- Relation category for an alternative version of a media work. -->
+    <string name="label_media_relation_alternative">نسخة بديلة</string>
+    <!-- Relation category for works that share characters. -->
+    <string name="label_media_relation_character">شخصيات مشتركة</string>
+    <!-- Relation category for a compilation of existing material. -->
+    <string name="label_media_relation_compilation">تجميعة</string>
+    <!-- Relation category for material contained within another work. -->
+    <string name="label_media_relation_contains">يتضمن</string>
+    <!-- Relation category for another known relationship between media works. -->
+    <string name="label_media_relation_other">علاقة أخرى</string>
+    <!-- Relation category for the main work that a side story belongs to. -->
+    <string name="label_media_relation_parent">العمل الرئيسي</string>
+    <!-- Relation category for a preceding media work. -->
+    <string name="label_media_relation_prequel">جزء سابق</string>
+    <!-- Relation category for a subsequent media work. -->
+    <string name="label_media_relation_sequel">جزء لاحق</string>
+    <!-- Relation category for a side story of a main work. -->
+    <string name="label_media_relation_side_story">قصة جانبية</string>
+    <!-- Relation category for the original source material of an adaptation. -->
+    <string name="label_media_relation_source">المادة المصدرية</string>
+    <!-- Relation category for a related work with a different primary focus. -->
+    <string name="label_media_relation_spin_off">عمل مشتق</string>
+    <!-- Relation category for a shortened summary version of a media work. -->
+    <string name="label_media_relation_summary">ملخص</string>
+    <!-- Sort criterion using the server entity identifier. -->
+    <string name="label_sort_id">ID</string>
+    <!-- Sort criterion using the media entity identifier. -->
+    <string name="label_sort_media_id">معرّف الوسيط</string>
+    <!-- Sort criterion using the selected display title. -->
+    <string name="label_sort_title">العنوان</string>
+    <!-- Sort criterion using the romanized Japanese title. -->
+    <string name="label_sort_title_romaji">العنوان المنقول إلى الحروف اللاتينية</string>
+    <!-- Sort criterion using the English media title. -->
+    <string name="label_sort_title_english">العنوان الإنجليزي</string>
+    <!-- Sort criterion using the media title in its original script. -->
+    <string name="label_sort_title_native">العنوان باللغة الأصلية</string>
+    <!-- Sort criterion using anime or manga media type. -->
+    <string name="label_sort_type">نوع الوسيط</string>
+    <!-- Sort criterion using the media format, such as television or film. -->
+    <string name="label_sort_format">التنسيق</string>
+    <!-- Sort criterion using the media release end date. -->
+    <string name="label_sort_end_date">تاريخ الانتهاء</string>
+    <!-- Sort criterion using media popularity. -->
+    <string name="label_sort_popularity">الشعبية</string>
+    <!-- Sort criterion using the current media trend ranking. -->
+    <string name="label_sort_trending">الرواج</string>
+    <!-- Sort criterion using the duration of an episode or film. -->
+    <string name="label_sort_duration">المدة</string>
+    <!-- Sort criterion using the number of manga volumes. -->
+    <string name="label_sort_volumes">المجلدات</string>
+    <!-- Sort criterion using the number of manga volumes the user has read. -->
+    <string name="label_sort_volume_progress">التقدم في المجلدات</string>
+    <!-- Sort criterion using the number of times the user has repeated a series. -->
+    <string name="label_sort_repeat_count">عدد مرات الإعادة</string>
+    <!-- Sort criterion using the priority assigned to a user list entry. -->
+    <string name="label_sort_priority">الأولوية</string>
+    <!-- Sort criterion using the time an entry was added to the user list. -->
+    <string name="label_sort_added_time">تاريخ الإضافة</string>
+    <!-- Sort criterion using the last update time. -->
+    <string name="label_sort_updated_at">آخر تحديث</string>
+    <!-- Sort criterion using the community rating of a review. -->
+    <string name="label_sort_rating">تقييم المراجعة</string>
+    <!-- Sort criterion using the creation time of a review or other item. -->
+    <string name="label_sort_created_at">تاريخ الإنشاء</string>
+    <!-- Sort criterion using relevance to the current search query. -->
+    <string name="label_sort_search_match">مدى صلة البحث</string>
+    <!-- Sort criterion using a character or staff role. -->
+    <string name="label_sort_role">الدور</string>
+    <!-- Sort criterion using a voice actor language. -->
+    <string name="label_sort_language">اللغة</string>
+    <!-- Sort criterion using a date supplied by the current feature. -->
+    <string name="label_sort_date">التاريخ</string>
+    <!-- Sort criterion using a timestamp supplied by the current feature. -->
+    <string name="label_sort_time">الوقت</string>
+    <!-- Sort criterion using an episode number. -->
+    <string name="label_sort_episode">الحلقة</string>
+</resources>

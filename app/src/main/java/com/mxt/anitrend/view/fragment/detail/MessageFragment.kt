@@ -1,21 +1,32 @@
 package com.mxt.anitrend.view.fragment.detail
 
 import android.os.Bundle
-import android.view.MenuItem
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mxt.anitrend.R
 import com.mxt.anitrend.model.entity.base.UserBase
-import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.repository.UserRepository
+import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.view.SingleChoiceFilterChips
 import com.mxt.anitrend.view.fragment.list.FeedListFragment
 import com.mxt.anitrend.view.sheet.BottomSheetComposer
 import com.mxt.anitrend.viewmodel.MessageFeedViewModel
 import kotlinx.coroutines.launch
-import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
  * Created by max on 2018/03/24.
@@ -25,9 +36,9 @@ import org.koin.android.ext.android.inject
 @Suppress("TooManyFunctions") // Lifecycle, navigation, and message actions stay centralized.
 class MessageFragment : FeedListFragment() {
     private var userId: Long = 0
+    private var messageType by mutableIntStateOf(KeyUtil.MESSAGE_TYPE_INBOX)
 
-    private var messageType: Int = KeyUtil.MESSAGE_TYPE_INBOX
-
+    private val routeSettings: Settings by inject()
     private val userRepository: UserRepository by inject()
     private val messageFeedViewModel: MessageFeedViewModel by viewModel()
 
@@ -37,11 +48,10 @@ class MessageFragment : FeedListFragment() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        isMenuDisabled = true
         super.onCreate(savedInstanceState)
         userId = userRepository.cachedCurrentUser?.id ?: 0L
         messageType = savedInstanceState?.getInt(STATE_MESSAGE_TYPE) ?: KeyUtil.MESSAGE_TYPE_INBOX
-        setInflateMenu(R.menu.message_menu)
-        isMenuDisabled = false
         isFeed = false
     }
 
@@ -50,25 +60,45 @@ class MessageFragment : FeedListFragment() {
         super.onSaveInstanceState(outState)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val selectedType = when (item.itemId) {
-            R.id.action_messages_inbox -> KeyUtil.MESSAGE_TYPE_INBOX
-            R.id.action_messages_outbox -> KeyUtil.MESSAGE_TYPE_OUTBOX
-            else -> null
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        val listContent = requireNotNull(super.onCreateView(inflater, container, savedInstanceState))
+        val sectionOptions = listOf(KeyUtil.MESSAGE_TYPE_INBOX, KeyUtil.MESSAGE_TYPE_OUTBOX)
+        val sectionChips = ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = routeSettings.theme) {
+                    SingleChoiceFilterChips(
+                        options = sectionOptions,
+                        selected = messageType,
+                        label = { type ->
+                            stringResource(
+                                if (type == KeyUtil.MESSAGE_TYPE_INBOX) {
+                                    R.string.messages_page_title_inbox
+                                } else {
+                                    R.string.messages_page_title_outbox
+                                },
+                            )
+                        },
+                        onSelected = ::selectMessageType,
+                    )
+                }
+            }
         }
-        if (selectedType != null) {
-            selectMessageType(selectedType)
-            return true
+        return LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                sectionChips,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+            addView(
+                listContent,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+            )
         }
-        @Suppress("DEPRECATION")
-        return super.onOptionsItemSelected(item)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onCreateOptionsMenu(menu: android.view.Menu, inflater: android.view.MenuInflater) {
-        super.onCreateOptionsMenu(menu, inflater)
-        syncMessageMenu(menu)
     }
 
     private fun selectMessageType(selectedType: Int) {
@@ -77,12 +107,6 @@ class MessageFragment : FeedListFragment() {
         clearRenderedFeedItems()
         showLoading()
         onRefresh()
-        activity?.invalidateOptionsMenu()
-    }
-
-    private fun syncMessageMenu(menu: android.view.Menu) {
-        menu.findItem(R.id.action_messages_inbox)?.isChecked = messageType == KeyUtil.MESSAGE_TYPE_INBOX
-        menu.findItem(R.id.action_messages_outbox)?.isChecked = messageType == KeyUtil.MESSAGE_TYPE_OUTBOX
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -96,7 +120,12 @@ class MessageFragment : FeedListFragment() {
                             // Loading is handled by swipeRefreshLayout in the base class
                         }
                         is MessageFeedViewModel.UiState.Success -> {
-                            handleSuccess(state.items, state.pageInfo)
+                            handleSuccess(
+                                items = state.items,
+                                pageInfo = state.pageInfo,
+                                requestedPage = state.requestedPage,
+                                isLoading = state.isLoading,
+                            )
                         }
                         is MessageFeedViewModel.UiState.Error -> {
                             showError(state.message)
@@ -109,9 +138,10 @@ class MessageFragment : FeedListFragment() {
 
     override fun makeRequest() {
         val args = arguments
+        prepareFeedRequest()
         messageFeedViewModel.load(
             userId = userId,
-            page = mScrollListener.currentPage,
+            page = pageState.currentPage,
             pageLimit = args?.getInt(KeyUtil.arg_page_limit, KeyUtil.PAGING_LIMIT) ?: KeyUtil.PAGING_LIMIT,
             messageType = messageType,
             currentUserId = currentUserId(),
@@ -127,7 +157,7 @@ class MessageFragment : FeedListFragment() {
     }
 
     override fun editFeed(feedId: Long) {
-        val feedItem = currentRenderedFeedItems().firstOrNull { it.id == feedId } ?: return
+        val feedItem = currentRenderedFeedItems().firstOrNull { it.id == feedId && it.canEdit } ?: return
         val recipientId = feedItem.recipientId ?: return
         val recipient = UserBase(name = feedItem.recipientName).apply { id = recipientId }
         mBottomSheet =

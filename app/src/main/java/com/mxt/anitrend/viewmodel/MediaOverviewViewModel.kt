@@ -7,7 +7,6 @@ import com.mxt.anitrend.domain.mediadetail.model.MediaOverviewStudioRecord
 import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.model.entity.anilist.Genre
 import com.mxt.anitrend.repository.MediaRepository
-import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.util.date.DateUtil
@@ -17,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import timber.log.Timber
 
 class MediaOverviewViewModel(
@@ -35,10 +35,10 @@ class MediaOverviewViewModel(
         val hashTagHtml: String?,
         val mainStudioName: String?,
         val mainStudio: MediaOverviewStudioRecord?,
-        val formatText: String?,
-        val seasonText: String?,
-        val sourceText: String?,
-        val statusText: String?,
+        val format: String?,
+        val seasonYear: DateUtil.SeasonYear?,
+        val source: String?,
+        val status: String?,
         val genres: List<Genre>,
         val isManga: Boolean,
         val isAnime: Boolean,
@@ -55,23 +55,33 @@ class MediaOverviewViewModel(
     private val _displayData = MutableStateFlow<MediaOverviewDisplayData?>(null)
     val displayData: StateFlow<MediaOverviewDisplayData?> = _displayData.asStateFlow()
 
-    private var loadedOnce = false
+    private data class Request(val mediaId: Long, val mediaType: String?, val adultAllowed: Boolean)
+    private var loadedRequest: Request? = null
+    private var generation = 0L
+    private var loadJob: Job? = null
 
     fun load(mediaId: Long, mediaType: String?) {
-        if (loadedOnce) return
-        viewModelScope.launch {
-            _state.value = UiState.Loading
+        val request = Request(mediaId, mediaType, settings.displayAdultContent)
+        if (request == loadedRequest) return
+        loadedRequest = null
+        val requestGeneration = ++generation
+        loadJob?.cancel()
+        _displayData.value = null
+        _state.value = UiState.Loading
+        loadJob = viewModelScope.launch {
             val type = mediaType?.let { runCatching { MediaType.valueOf(it) }.getOrNull() }
-            val isAdult: Boolean? = if (settings.displayAdultContent) null else false
+            val isAdult: Boolean? = if (request.adultAllowed) null else false
             repository.getMediaOverviewRecord(
                 id = mediaId,
                 type = type,
                 isAdult = isAdult,
             ).onSuccess { record ->
+                if (requestGeneration != generation) return@onSuccess
                 _displayData.value = transformToDisplayData(record)
                 _state.value = UiState.Success(record)
-                loadedOnce = true
+                loadedRequest = request
             }.onFailure { throwable ->
+                if (requestGeneration != generation) return@onFailure
                 Timber.e(throwable, "MediaOverviewViewModel load failed")
                 _state.value = UiState.Error(
                     throwable.message ?: "Failed to load media overview",
@@ -95,27 +105,12 @@ class MediaOverviewViewModel(
         val mainStudio = record.studios?.firstOrNull()
         val mainStudioName = mainStudio?.name
 
-        val formatText = if (!record.format.isNullOrEmpty()) {
-            CompatUtil.capitalizeWords(record.format)
-        } else {
-            null
+        val format = record.format?.takeIf(String::isNotBlank)
+        val seasonYear = record.startDate?.let { startDate ->
+            if (startDate.isValidDate) DateUtil.mediaSeason(startDate) else null
         }
-
-        val seasonText: String? = record.startDate?.let { startDate ->
-            if (startDate.isValidDate) DateUtil.getMediaSeason(startDate) else null
-        }
-
-        val sourceText = if (!record.source.isNullOrEmpty()) {
-            CompatUtil.capitalizeWords(record.source)
-        } else {
-            null
-        }
-
-        val statusText = if (!record.status.isNullOrEmpty()) {
-            CompatUtil.capitalizeWords(record.status)
-        } else {
-            null
-        }
+        val source = record.source?.takeIf(String::isNotBlank)
+        val status = record.status?.takeIf(String::isNotBlank)
 
         val genres = record.genres
             .orEmpty()
@@ -129,10 +124,10 @@ class MediaOverviewViewModel(
             hashTagHtml = hashTagHtml,
             mainStudioName = mainStudioName,
             mainStudio = mainStudio,
-            formatText = formatText,
-            seasonText = seasonText,
-            sourceText = sourceText,
-            statusText = statusText,
+            format = format,
+            seasonYear = seasonYear,
+            source = source,
+            status = status,
             genres = genres,
             isManga = isManga,
             isAnime = isAnime,

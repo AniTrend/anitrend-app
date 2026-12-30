@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Stable view IDs for debug-only SearchView instrumentation hosts.
+    Keeping these IDs outside production resources prevents the tests from
+    depending on UI IDs.
+-->
+<resources>
+    <item name="searchView" type="id" />
+</resources>

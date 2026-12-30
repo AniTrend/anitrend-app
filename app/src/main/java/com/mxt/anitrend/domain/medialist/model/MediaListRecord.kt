@@ -22,7 +22,7 @@ data class MediaListRecord(
     val completedAt: FuzzyDateRecord?,
     val media: MediaSummaryRecord?,
     val revision: Long,
-    val ownerUserId: Long? = null,
+    val ownerUserId: Long,
     val ownerUserName: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,

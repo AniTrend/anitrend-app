@@ -35,10 +35,10 @@ class IncrementFailureLeavesCommittedStateTest {
         val userRepository = mock(UserRepository::class.java)
         val store = InMemoryMediaListStore()
         val command = createCommand()
-        val committedEntry = aMediaList(id = 7, mediaId = 303, progress = 5)
+        val committedEntry = aMediaList(id = 7, mediaId = 303, progress = 5, userId = 77L)
         store.apply(
             MediaListStoreChange.EntryUpserted(
-                committedEntry.toMediaListRecord(revision = 0L, ownerUserId = 77L, ownerUserName = "max"),
+                committedEntry.toMediaListRecord(revision = 0L, ownerUserName = "max"),
             ),
         )
 

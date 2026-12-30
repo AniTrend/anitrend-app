@@ -2,72 +2,76 @@ package com.mxt.anitrend.view.sheet
 
 import com.mxt.anitrend.domain.model.UserRecord
 import com.mxt.anitrend.model.entity.base.UserBase
+import com.mxt.anitrend.ui.user.UserRowUiState
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Consumer-level follow state convergence for the list-follow sheet
- * ([BottomSheetListUsers]). Displayed list items are converged exclusively from the
- * canonical [com.mxt.anitrend.data.store.user.UserStore]: a successful toggle converges
- * the item to the authoritative committed record, while a failed toggle commits nothing
- * and leaves the displayed follow state unchanged.
+ * Verifies that committed follow state updates immutable row projections while failed,
+ * unrelated, and already-converged records leave them unchanged.
  */
 class BottomSheetListUsersFollowConvergenceTest {
 
     @Test
-    fun `successful follow converges item to committed following state`() {
-        val item = user(7L, isFollowing = false)
-        val committed = record(7L, isFollowing = true)
+    fun `successful follow converges row projection without mutating source entity`() {
+        val source = user(7L, isFollowing = false)
+        val row = source.toRowState()
 
-        val changed = item.rebindFollowState(committed)
+        val committed = row.withCommittedFollowState(record(7L, isFollowing = true))
 
-        assertTrue(changed)
-        assertTrue(item.isFollowing)
+        assertTrue(committed?.isFollowing == true)
+        assertFalse(row.isFollowing)
+        assertFalse(source.isFollowing)
     }
 
     @Test
-    fun `successful unfollow converges item to committed non-following state`() {
-        val item = user(7L, isFollowing = true)
-        val committed = record(7L, isFollowing = false)
+    fun `successful unfollow converges row projection without mutating source entity`() {
+        val source = user(7L, isFollowing = true)
+        val row = source.toRowState()
 
-        val changed = item.rebindFollowState(committed)
+        val committed = row.withCommittedFollowState(record(7L, isFollowing = false))
 
-        assertTrue(changed)
-        assertFalse(item.isFollowing)
+        assertFalse(committed?.isFollowing == true)
+        assertTrue(row.isFollowing)
+        assertTrue(source.isFollowing)
     }
 
     @Test
     fun `failed toggle leaves displayed state unchanged when store has no committed record`() {
-        val item = user(7L, isFollowing = false)
+        val source = user(7L, isFollowing = false)
+        val row = source.toRowState()
 
-        val changed = item.rebindFollowState(record = null)
-
-        assertFalse(changed)
-        assertFalse(item.isFollowing)
+        assertNull(row.withCommittedFollowState(record = null))
+        assertFalse(row.isFollowing)
+        assertFalse(source.isFollowing)
     }
 
     @Test
-    fun `already converged item is not re-rendered`() {
-        val item = user(7L, isFollowing = true)
-        val committed = record(7L, isFollowing = true)
+    fun `already converged row is not replaced`() {
+        val row = user(7L, isFollowing = true).toRowState()
 
-        val changed = item.rebindFollowState(committed)
-
-        assertFalse(changed)
-        assertTrue(item.isFollowing)
+        assertNull(row.withCommittedFollowState(record(7L, isFollowing = true)))
+        assertTrue(row.isFollowing)
     }
 
     @Test
-    fun `record for an unrelated user leaves item unchanged`() {
-        val item = user(7L, isFollowing = false)
-        val other = record(9L, isFollowing = true)
+    fun `record for unrelated user leaves row unchanged`() {
+        val source = user(7L, isFollowing = false)
+        val row = source.toRowState()
 
-        val changed = item.rebindFollowState(other)
-
-        assertFalse(changed)
-        assertFalse(item.isFollowing)
+        assertNull(row.withCommittedFollowState(record(9L, isFollowing = true)))
+        assertFalse(row.isFollowing)
+        assertFalse(source.isFollowing)
     }
+
+    private fun UserBase.toRowState(): UserRowUiState = UserRowUiState(
+        model = this,
+        name = name,
+        avatar = avatar,
+        isFollowing = isFollowing,
+    )
 
     private fun user(
         id: Long,

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Heading on the first onboarding page introducing anime and manga discovery. -->
+    <string name="title_onboarding_discover">Ontdek je volgende verhaal</string>
+    <!-- Supporting copy on the discovery page about exploring anime and manga and filtering by what to watch or read. -->
+    <string name="message_onboarding_discover">Verken anime en manga en verfijn daarna de lijst met filters die passen bij wat je wilt kijken of lezen.</string>
+    <!-- Heading on the second onboarding page introducing list and progress tracking. -->
+    <string name="title_onboarding_track">Houd je lijsten bijgewerkt</string>
+    <!-- Supporting copy on the tracking page about saving titles, opening the section for currently airing anime, and updating viewing or reading progress. -->
+    <string name="message_onboarding_track">Voeg anime en manga toe aan je lijsten, ga naar de sectie met anime die worden uitgezonden en werk je voortgang bij terwijl je kijkt of leest.</string>
+    <!-- Heading on the third onboarding page introducing AniList activity and social features. -->
+    <string name="title_onboarding_social">Volg het gesprek</string>
+    <!-- Supporting copy on the social page about AniList activity, comments, replies, messages, and optional connection. -->
+    <string name="message_onboarding_social">Bekijk de activiteit op AniList, plaats reacties en antwoorden en verstuur berichten. Koppel AniList wanneer je dat wilt.</string>
+    <!-- Heading on the final onboarding page introducing the user's choice of how to begin. -->
+    <string name="title_onboarding_start">Begin op jouw manier</string>
+    <!-- Supporting copy on the final onboarding page; AniList stays a brand, account-linked actions require connection, and guests can connect later. -->
+    <string name="message_onboarding_start">Koppel AniList voor functies die aan je account zijn gekoppeld, of ga verder als gast. Je kunt later alsnog koppelen.</string>
+    <!-- Accessibility description of the discovery illustration with a search icon, two media filters, and two poster cards. -->
+    <string name="description_onboarding_discover">Een zoekicoon, twee filters voor het mediatype en twee posterkaarten verbeelden het ontdekken van een nieuwe serie.</string>
+    <!-- Accessibility description of one list card, an Airing status pill, and a progress stepper. -->
+    <string name="description_onboarding_track">Een lijstkaart, een pilvormig label voor anime die worden uitgezonden en een voortgangsbalk met stappen verbeelden hoe je afleveringen en hoofdstukken bijhoudt.</string>
+    <!-- Accessibility description of the single activity card and reply line in the social illustration. -->
+    <string name="description_onboarding_social">Een activiteitenkaart met een antwoordregel staat voor gesprekken binnen de community.</string>
+    <!-- Accessibility description of the starting node branching into two choices: AniList connection or guest use. -->
+    <string name="description_onboarding_start">Een startpunt dat zich vertakt in twee keuzes staat voor AniList koppelen of doorgaan als gast.</string>
+    <!-- Onboarding page position; %1$d is the current one-based page and %2$d is the total page count. -->
+    <string name="label_onboarding_page" formatted="true">Pagina %1$d van %2$d</string>
+    <!-- Button moving to the next onboarding page without completing onboarding. -->
+    <string name="action_onboarding_next">Volgende</string>
+    <!-- Button moving to the previous onboarding page. -->
+    <string name="action_onboarding_previous">Vorige</string>
+    <!-- Final-page button opening the existing AniList authentication flow. -->
+    <string name="action_onboarding_connect">AniList koppelen</string>
+    <!-- Final-page completion button that lets the user continue without signing in. -->
+    <string name="action_onboarding_guest">Doorgaan als gast</string>
+    <!-- Optional final-page action opening the app's real privacy controls when available. -->
+    <string name="action_onboarding_privacy">Privacyopties</string>
+    <!-- Short label in the decorative connection infographic for using AniTrend without signing in. -->
+    <string name="label_onboarding_guest">Gast</string>
+    <!-- Accessible action in the full-screen image viewer that increases magnification. -->
+    <string name="action_media_viewer_zoom_in">Inzoomen</string>
+    <!-- Accessible action in the full-screen image viewer that decreases magnification. -->
+    <string name="action_media_viewer_zoom_out">Uitzoomen</string>
+    <!-- Accessible action that pans a zoomed image toward the left. -->
+    <string name="action_media_viewer_pan_left">Afbeelding naar links verplaatsen</string>
+    <!-- Accessible action that pans a zoomed image toward the right. -->
+    <string name="action_media_viewer_pan_right">Afbeelding naar rechts verplaatsen</string>
+    <!-- Accessible action that pans a zoomed image toward the top. -->
+    <string name="action_media_viewer_pan_up">Afbeelding omhoog verplaatsen</string>
+    <!-- Accessible action that pans a zoomed image toward the bottom. -->
+    <string name="action_media_viewer_pan_down">Afbeelding omlaag verplaatsen</string>
+    <!-- Title of the confirmation dialog for discarding unsaved changes to an anime or manga list entry. -->
+    <string name="title_media_list_manage_discard">Wijzigingen weggooien?</string>
+    <!-- Confirmation prompt for a dirty media-list draft; explain that unsaved entry edits will be lost if the user closes. -->
+    <string name="message_media_list_manage_discard">Je hebt niet-opgeslagen wijzigingen in dit lijstitem. Wil je ze weggooien en sluiten?</string>
+    <!-- Confirmation action that discards unsaved media-list entry edits. -->
+    <string name="action_media_list_manage_discard">Wijzigingen weggooien</string>
+    <!-- Action that closes the discard confirmation and returns to editing the media-list entry. -->
+    <string name="action_media_list_manage_keep_editing">Verder bewerken</string>
+    <!-- Tab label for the writable mode of the Markdown composer, opposite Preview. -->
+    <string name="action_composer_write">Schrijven</string>
+    <!-- Markdown toolbar action that applies bold formatting to selected composer text. -->
+    <string name="action_composer_format_bold">Vet</string>
+    <!-- Markdown toolbar action that applies italic formatting to selected composer text. -->
+    <string name="action_composer_format_italic">Cursief</string>
+    <!-- Markdown toolbar action that applies strikethrough formatting to selected composer text. -->
+    <string name="action_composer_format_strike">Doorhalen</string>
+    <!-- Markdown toolbar action that inserts a numbered-list marker; this is formatting, not list content. -->
+    <string name="action_composer_format_numbered_list">Genummerde lijst</string>
+    <!-- Markdown toolbar action that inserts a bulleted-list marker; this is formatting, not list content. -->
+    <string name="action_composer_format_bullet_list">Lijst met opsommingstekens</string>
+    <!-- Markdown toolbar action that inserts a heading prefix; this is Markdown formatting, not a screen title. -->
+    <string name="action_composer_format_heading">Kop</string>
+    <!-- Markdown toolbar action that applies centered Markdown formatting to selected text. -->
+    <string name="action_composer_format_center">Centreren</string>
+    <!-- Markdown toolbar action that formats selected content as a Markdown block quote, not spoken dialogue. -->
+    <string name="action_composer_format_quote">Citaat</string>
+    <!-- Markdown toolbar action that applies Markdown code formatting to selected text, not a prompt to write code. -->
+    <string name="action_composer_format_code">Code</string>
+    <!-- Accessible action that opens the expanded Markdown editor. -->
+    <string name="description_composer_expand">Editor vergroten</string>
+    <!-- Heading for composing a new reply in a comment thread. -->
+    <string name="title_composer_reply">Reageren</string>
+    <!-- Heading shown while editing an existing reply in a comment thread. -->
+    <string name="title_composer_edit_reply">Reactie bewerken</string>
+    <!-- Heading shown when starting a new message. -->
+    <string name="title_composer_message">Nieuw bericht</string>
+    <!-- Heading shown while editing an existing message. -->
+    <string name="title_composer_edit_message">Bericht bewerken</string>
+    <!-- Title of the confirmation shown before discarding a changed composer draft. -->
+    <string name="title_composer_discard">Concept weggooien?</string>
+    <!-- Confirmation prompt for a dirty, nonempty composer draft; explain that unsaved text will be lost if closed. -->
+    <string name="message_composer_discard">Je concept bevat niet-opgeslagen wijzigingen. Wil je het weggooien en sluiten?</string>
+    <!-- Positive action that discards the changed composer draft. -->
+    <string name="action_composer_discard">Concept weggooien</string>
+    <!-- Negative action that keeps the composer draft open for further editing. -->
+    <string name="action_composer_keep_editing">Verder schrijven</string>
+    <!-- Studio category label for a known company that produces animation, not an anime title or genre. -->
+    <string name="label_studio_animation">Animatiestudio</string>
+    <!-- Studio category label for a known company that is not classified as an animation studio; this does not mean unknown. -->
+    <string name="label_studio_other_company">Ander bedrijf</string>
+</resources>
