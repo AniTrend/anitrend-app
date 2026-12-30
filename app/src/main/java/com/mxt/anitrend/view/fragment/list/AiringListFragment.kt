@@ -1,7 +1,7 @@
 package com.mxt.anitrend.view.fragment.list
 
-import android.os.Bundle
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -13,9 +13,11 @@ import com.mxt.anitrend.graphql.generated.ScoreFormat
 import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.util.KeyUtil
 import com.mxt.anitrend.util.Settings
-import com.mxt.anitrend.util.media.MediaListUtil
 import com.mxt.anitrend.util.graphql.GraphUtil
+import com.mxt.anitrend.util.media.MediaListUtil
 import com.mxt.anitrend.viewmodel.AiringListViewModel
+import com.mxt.anitrend.viewmodel.MediaListDisplayState
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -29,6 +31,13 @@ open class AiringListFragment : MediaListFragment() {
     private val userRepository: UserRepository by inject()
 
     private val airingListViewModel: AiringListViewModel by viewModel()
+
+    override val display: StateFlow<MediaListDisplayState?>
+        get() = airingListViewModel.display
+
+    override fun onSearchQueryChanged(searchQuery: String?) {
+        airingListViewModel.onSearchQueryChanged(searchQuery)
+    }
 
     companion object {
         @JvmStatic
@@ -53,10 +62,10 @@ open class AiringListFragment : MediaListFragment() {
                 airingListViewModel.state.collect { state ->
                     when (state) {
                         is AiringListViewModel.UiState.Loading -> {
-                            // Loading is handled by swipeRefreshLayout in the base class
+                            // Compose renders initial loading; the refresh host keeps loaded rows visible.
                         }
                         is AiringListViewModel.UiState.Success -> {
-                            handleSuccess(state)
+                            state.pageInfo?.let(pageState::setPageInfo)
                         }
                         is AiringListViewModel.UiState.Error -> {
                             showError(state.message)
@@ -79,14 +88,17 @@ open class AiringListFragment : MediaListFragment() {
             } else {
                 KeyUtil.MEDIA_ID + settings.sortOrder
             }
-        val scoreFormat: ScoreFormat? =
-            runCatching { ScoreFormat.valueOf(currentUser.mediaListOptions.scoreFormat) }.getOrNull()
+        val scoreFormatValue = currentUser.mediaListOptions.scoreFormat.takeIf { settings.isAuthenticated }
+        val scoreFormat: ScoreFormat? = scoreFormatValue?.let {
+            runCatching { ScoreFormat.valueOf(it) }.getOrNull()
+        }
         airingListViewModel.load(
             type = MediaType.ANIME,
             userId = userId.toInt(),
             sort = sortString,
             statusIn = statusIn,
             scoreFormat = scoreFormat,
+            scoreFormatValue = scoreFormatValue,
         )
     }
 
@@ -94,9 +106,8 @@ open class AiringListFragment : MediaListFragment() {
     override fun onChanged(value: MediaListCollectionPageResult?) = Unit
 
     /**
-     * The base class resolves the tapped entry from its own latestEntries,
-     * which the Airing screen never populates. Resolve from the Airing
-     * ViewModel state (the source of truth) and reuse the shared dispatch.
+     * Resolve against the Airing ViewModel's current state and reuse the shared
+     * mutation dispatch, including its viewport-anchor restoration.
      */
     override fun incrementMediaProgress(item: MediaListItemUiModel) {
         val state = airingListViewModel.state.value as? AiringListViewModel.UiState.Success ?: return
@@ -104,16 +115,6 @@ open class AiringListFragment : MediaListFragment() {
             record.id == item.id || record.mediaId == item.mediaId
         } ?: return
         dispatchIncrement(entry)
-    }
-
-    private fun handleSuccess(state: AiringListViewModel.UiState.Success) {
-        state.pageInfo?.let(::setPageInfo)
-        submitStateList(state.renderedItems)
-        if (state.renderedItems.isNotEmpty()) {
-            updateUI()
-        } else {
-            showEmpty(getString(com.mxt.anitrend.R.string.layout_empty_response))
-        }
     }
 
     override fun onSharedPreferenceChanged(

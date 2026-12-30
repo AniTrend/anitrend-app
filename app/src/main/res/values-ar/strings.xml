@@ -240,8 +240,10 @@
     <string name="tip_character_options_message">اختر الحالة المفضلة لهذه الشخصية. \n\nاضغط هنا للاخفاء</string>
     <string name="tip_messages_title">الرسائل</string>
     <string name="tip_messages_text">عرض جميع الرسائل المرسلة والمستلمة. \n\nاضغط هنا للاخفاء</string>
+    <!-- Title of the one-time feed dialog explaining the toolbar action for posting a status. -->
     <string name="tip_status_post_title">إنشاء حالة</string>
-    <string name="tip_status_post_text">نشر حالة يراها الجميع. \n\nاضغط هنا للاخفاء</string>
+    <!-- Body of the one-time status-post tip; the dialog has a separate localized confirmation button. -->
+    <string name="tip_status_post_text">نشر حالة يراها الجميع.</string>
     <string name="tip_notifications_title">الإشعارات</string>
     <string name="tip_notifications_text">الوصول إلى جميع الإشعارات من مكان واحد. \n\nاضغط هنا للاخفاء</string>
     <string name="tip_more_actions_title">المزيد</string>
@@ -614,11 +616,7 @@
 
     <!-- Some text for comments or composer -->
     <string name="text_hint_comment">ادخل تعليقك</string>
-    <string name="text_edit_mode">وضع التحرير فعال!</string>
-    <string name="text_preview_mode">وضع المعاينة فعال!</string>
 
-    <!-- Menu title for text composer -->
-    <string name="text_compose_success">تم بنجاح!</string>
 
     <!-- Some controls will be shown even though they will be disabled -->
     <string name="text_feature_disabled">الميزة معطلة!</string>
@@ -751,12 +749,6 @@
     <string name="dialog_title_started_at">تاريخ البداية</string>
     <!-- Date field label in the manage list editor -->
     <string name="dialog_title_completed_at">تاريخ الانتهاء</string>
-    <!-- Settings category header for customization options -->
-    <string name="pref_header_customize">تخصيص</string>
-    <!-- Summary under the customization category header -->
-    <string name="pref_header_customize_summary">تخصيص مظهر التطبيق وإحساسه</string>
-    <!-- Notice shown after changing settings that need an app restart -->
-    <string name="text_application_restart_required">يرجى إعادة تشغيل التطبيق لتفعيل التغييرات</string>
     <!-- Button that clears a date field value -->
     <string name="dialog_button_clear">مسح</string>
 
@@ -833,18 +825,14 @@
 
     <!-- Setting label for showing adult content in the app -->
     <string name="pref_title_display_adult_content">عرض محتوى للبالغين</string>
-    <!-- Summary explaining that +18 content must also be enabled on AniList -->
-    <string name="pref_summary_display_adult_content">السماح للتطبيق بعرض محتوى NSFW، لكي يعمل هذا يجب تفعيل محتوى +18 في AniList</string>
+    <!-- Summary for the device-local adult content switch; it does not change the AniList account setting. -->
+    <string name="pref_summary_display_adult_content">يتحكم في ما إذا كان هذا الجهاز يطلب محتوى للبالغين. لا يغيّر إعداد حسابك في AniList.</string>
 
     <!-- Summary for marking notifications as read when dismissed from the status bar -->
     <string name="pref_summary_clear_notification_on_dismiss">تحديد الإشعارات كمقروءة عند إغلاقها من شريط الحالة</string>
     <!-- Setting label for marking all notifications as read on dismiss -->
     <string name="pref_title_clear_notification_on_dismiss">تحديد جميع الإشعارات كمقروءة عند الإغلاق</string>
 
-    <!-- Summary for the notification workaround setting -->
-    <string name="pref_summary_notification_work_around">فعّل هذا فقط إذا لم تكن تتلقى إشعارات</string>
-    <!-- Setting label for the notification delivery workaround -->
-    <string name="pref_title_notification_work_around">حل بديل للإشعارات</string>
     <!-- Title of the bottom sheet that shows spoiler content -->
     <string name="title_bottom_sheet_spoiler">حرق</string>
     <!-- Setting label for the list view style selection -->
@@ -923,14 +911,10 @@
     <string name="composer_add_youtube_description">إضافة فيديو يوتيوب</string>
     <!-- TalkBack description for the add GIF button in the status composer; GIF is a technical term -->
     <string name="composer_add_gif_description">إضافة صورة GIF</string>
-    <!-- TalkBack description for the add emoticon button in the status composer -->
-    <string name="composer_add_emoticon_description">إضافة رمز تعبيري</string>
     <!-- TalkBack description for the overflow button with more actions in the status composer -->
     <string name="composer_more_actions_description">مزيد من إجراءات المحرر</string>
     <!-- Primary button label to publish a status post in the composer -->
     <string name="composer_post">نشر</string>
-    <!-- TalkBack description for the recipient shown while composing a reply -->
-    <string name="composer_reply_recipient_description">مستلم الرد</string>
     <!-- Composer header text while replying; %s is the user name being replied to -->
     <string name="composer_reply_to">جارٍ الرد على %s</string>
     <!-- Placeholder hint in the reply composer input field -->
@@ -954,10 +938,8 @@
     <!-- About screen What's new row; announces that the row opens the changelog -->
     <string name="about_whats_new_content_description">ما الجديد، يفتح سجل التغييرات</string>
 
-    <!-- Settings hub category for the signed-in user's AniList account options -->
-    <string name="pref_header_account">الحساب</string>
-    <!-- Summary line under the Account settings hub category -->
-    <string name="pref_header_account_summary">إدارة ملفك الشخصي وتفضيلات قوائمك في AniList</string>
+    <!-- Summary for the AniList destination in the settings hub. -->
+    <string name="pref_header_anilist_summary">إدارة ملفك الشخصي وتفضيلات قوائمك في AniList</string>
     <!-- Section header for the profile fields on the account settings screen -->
     <string name="account_section_profile">الملف الشخصي</string>
     <!-- Section header for the list and content fields on the account settings screen -->
@@ -980,8 +962,8 @@
     <string name="account_summary_airing_notifications">احصل على إشعار عند بث حلقة جديدة من سلسلة تتابعها</string>
     <!-- Label for the server-side adult content switch; reads as an AniList account setting -->
     <string name="account_title_display_adult_content">محتوى للبالغين (حساب AniList)</string>
-    <!-- Helper text clarifying the adult content switch edits the server-side AniList account -->
-    <string name="account_summary_display_adult_content">يتحكم في عرض محتوى البالغين على حسابك في AniList. هذا منفصل عن إعداد المحتوى المحلي في التطبيق.</string>
+    <!-- Helper text for the server-side adult setting; explains successful saves and refreshes apply the returned value on this device. -->
+    <string name="account_summary_display_adult_content">يتحكم في محتوى البالغين على حسابك في AniList. بعد حفظ الإعداد أو تحديثه بنجاح، يستخدم هذا الجهاز القيمة التي أعادها الخادم.</string>
     <!-- Shown for the list row order value when the server has not set a custom order -->
     <string name="account_row_order_default">الافتراضي</string>
     <!-- Title of the dialog asking the user to confirm discarding unsaved account changes -->
@@ -1047,38 +1029,14 @@
     <!-- TalkBack description for the staff loading indicator -->
     <string name="staff_loading_content_description">جارٍ تحميل طاقم العمل</string>
 
-    <!-- Settings category header for accessibility options -->
-    <string name="pref_header_accessibility">إمكانية الوصول</string>
-    <!-- Summary under the accessibility category header -->
-    <string name="pref_header_accessibility_summary">ضبط العرض وفقًا لاحتياجات إمكانية الوصول</string>
     <!-- Settings category header for appearance options -->
     <string name="pref_header_appearance">المظهر</string>
     <!-- Summary under the appearance category header -->
     <string name="pref_header_appearance_summary">تخصيص المظهر المرئي وكثافة العرض</string>
-    <!-- Settings category header for content options -->
-    <string name="pref_header_content">المحتوى</string>
-    <!-- Summary under the content category header -->
-    <string name="pref_header_content_summary">التحكم في طريقة عرض المحتوى</string>
-    <!-- Setting label for the accent color picker -->
-    <string name="pref_title_accent_color">اللون المميز</string>
-    <!-- Setting label for automatic trailer playback -->
-    <string name="pref_title_autoplay">تشغيل العروض الترويجية تلقائيًا</string>
-    <!-- Setting label for the font size scale slider -->
-    <string name="pref_title_font_scale">حجم الخط</string>
-    <!-- Setting label for the high contrast display mode -->
-    <string name="pref_title_high_contrast">وضع التباين العالي</string>
-    <!-- Setting label for the list density selector -->
-    <string name="pref_title_list_density">كثافة القائمة</string>
-    <!-- Setting label that reduces animations and motion -->
-    <string name="pref_title_reduce_motion">تقليل الحركة</string>
     <!-- Setting label for the score display format -->
     <string name="pref_title_score_format">تنسيق التقييم</string>
-    <!-- Setting label for how spoiler content is handled -->
-    <string name="pref_title_spoiler_behavior">سلوك الحرق</string>
     <!-- Setting label for the preferred title language -->
     <string name="pref_title_title_language">لغة العنوان المفضلة</string>
-    <!-- Placeholder summary shown for settings that are not implemented yet -->
-    <string name="pref_summary_placeholder">قريبًا</string>
 
     <!-- Warning shown when the review list may be stale; offers a page refresh -->
     <string name="review_stale_message">قد تكون المراجعات قديمة. حدّث لعرض أحدث ترتيب.</string>
@@ -1124,4 +1082,17 @@
     <string name="try_again">@string/button_try_again</string>
     <!-- Brand name of the GitHub service used on the About screen; do not translate -->
     <string name="text_about_github">GitHub</string>
+    <!-- Label for the operating-system notification permission shown in Notifications settings. -->
+    <string name="settings_notifications_device_permission">الإشعارات على هذا الجهاز</string>
+    <!-- Status shown when this app can post notifications on the device. -->
+    <string name="settings_notifications_permission_allowed">يمكن لهذا التطبيق عرض الإشعارات على هذا الجهاز.</string>
+    <!-- Status shown when Android blocks notifications for the app. -->
+    <string name="settings_notifications_permission_blocked">الإشعارات محظورة. أدر إذنها من إعدادات النظام.</string>
+    <!-- Action that requests Android notification permission after a user tap. -->
+    <string name="settings_notifications_action_enable">تفعيل</string>
+    <!-- Action that opens this app's notification settings in Android. -->
+    <string name="settings_notifications_action_settings">فتح الإعدادات</string>
+    <!-- Summary shown to signed-out users; explains device-local adult content and sign-in for account fields. -->
+    <string name="account_guest_settings_summary">إعداد خاص بهذا الجهاز. سجّل الدخول لتغيير تفضيلات حساب AniList.</string>
+
 </resources>

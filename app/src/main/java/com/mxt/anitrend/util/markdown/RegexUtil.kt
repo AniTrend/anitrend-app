@@ -54,7 +54,7 @@ object RegexUtil {
     fun findUserTags(text: String?): String {
         var newText = text
         if (newText.isNullOrBlank()) {
-            return "<b>No content available</b>"
+            return text.orEmpty()
         }
         val matcher = Pattern.compile(PATTERN_USER_TAGS).matcher(newText)
         while (matcher.find()) {
@@ -69,7 +69,7 @@ object RegexUtil {
             }
             newText = newText?.replace(match, replacement)
         }
-        return newText ?: "<b>No content available</b>"
+        return newText.orEmpty()
     }
 
     /**
@@ -149,7 +149,7 @@ object RegexUtil {
     }
 
     fun convertToStandardMarkdown(value: String?): String {
-        var substitute = "<b>No content available</b>"
+        var substitute = value.orEmpty()
         return value?.let {
             if (!it.isBlank()) {
                 substitute = value/*

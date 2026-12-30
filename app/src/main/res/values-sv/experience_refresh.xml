@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Heading on onboarding page 1 introducing discovery of anime and manga. -->
+    <string name="title_onboarding_discover">Hitta din nästa berättelse</string>
+    <!-- Supporting copy on onboarding page 1 about browsing and filtering anime and manga to choose what to watch or read. -->
+    <string name="message_onboarding_discover">Utforska anime och manga och begränsa sedan listan med filter som passar det du vill titta på eller läsa.</string>
+    <!-- Heading on onboarding page 2 about keeping anime and manga list progress up to date. -->
+    <string name="title_onboarding_track">Håll dina listor uppdaterade</string>
+    <!-- Supporting copy on onboarding page 2 about adding media to lists, switching to the existing Airing release-schedule destination, and updating viewing or reading progress. -->
+    <string name="message_onboarding_track">Lägg till anime och manga i dina listor, öppna vyn ”Pågående Anime” och uppdatera dina framsteg medan du tittar eller läser.</string>
+    <!-- Heading on onboarding page 3 introducing community activity and discussion. -->
+    <string name="title_onboarding_social">Följ samtalet</string>
+    <!-- Supporting copy on onboarding page 3 about AniList activity, participating in comments and replies, and messages; AniList is a brand. -->
+    <string name="message_onboarding_social">Bläddra bland aktiviteter på AniList, delta i kommentarer och svar och använd meddelanden. Anslut till AniList när du själv vill.</string>
+    <!-- Heading on the final onboarding page introducing the user's choice of how to begin. -->
+    <string name="title_onboarding_start">Börja på ditt sätt</string>
+    <!-- Supporting copy on the final onboarding page: account linking is optional, guest use is available, and AniList can be connected later. -->
+    <string name="message_onboarding_start">Anslut till AniList för att använda kontokopplade funktioner eller fortsätt som gäst. Du kan ansluta senare.</string>
+    <!-- Single accessibility summary of the decorative discovery infographic: search, anime and manga choices, and two posters represent finding a story. -->
+    <string name="description_onboarding_discover">Sökning, valet mellan anime och manga samt två affischer symboliserar upptäckten av en berättelse.</string>
+    <!-- Single accessibility summary of the decorative tracking infographic: the list card, Airing release-schedule label, and progress controls represent keeping lists up to date. -->
+    <string name="description_onboarding_track">Ett listkort, etiketten ”Pågående Anime” och kontroller för att uppdatera framsteg symboliserar hur du håller listorna uppdaterade.</string>
+    <!-- Single accessibility summary of the social infographic: one activity card and one reply line represent joining the conversation. -->
+    <string name="description_onboarding_social">Ett aktivitetskort och en svarsrad symboliserar att delta i samtalet.</string>
+    <!-- Single accessibility summary of the decorative final infographic: a start node branches into AniList connection or guest choices. -->
+    <string name="description_onboarding_start">En startnod förgrenar sig i två val: att ansluta till AniList eller fortsätta som gäst.</string>
+    <!-- Onboarding page position; %1$d is the current one-based page number and %2$d is the total number of pages. -->
+    <string name="label_onboarding_page" formatted="true">Sida %1$d av %2$d</string>
+    <!-- Button that advances to the next onboarding page without completing the tour. -->
+    <string name="action_onboarding_next">Nästa</string>
+    <!-- Button that returns to the previous onboarding page. -->
+    <string name="action_onboarding_previous">Föregående</string>
+    <!-- Final onboarding action that opens AniList account authentication; AniList is a brand. -->
+    <string name="action_onboarding_connect">Anslut till AniList</string>
+    <!-- Final onboarding action that completes the tour without signing in. -->
+    <string name="action_onboarding_guest">Fortsätt som gäst</string>
+    <!-- Optional final onboarding action that opens the app's privacy controls. -->
+    <string name="action_onboarding_privacy">Sekretessalternativ</string>
+    <!-- Short label in the decorative onboarding infographic for using the app without signing in. -->
+    <string name="label_onboarding_guest">Gäst</string>
+    <!-- Accessible zoom action for enlarging the image in the full-screen media viewer. -->
+    <string name="action_media_viewer_zoom_in">Zooma in</string>
+    <!-- Accessible zoom action for reducing magnification of the image in the full-screen media viewer. -->
+    <string name="action_media_viewer_zoom_out">Zooma ut</string>
+    <!-- Accessibility action that moves a zoomed image toward the left in the full-screen media viewer. -->
+    <string name="action_media_viewer_pan_left">Panorera åt vänster</string>
+    <!-- Accessibility action that moves a zoomed image toward the right in the full-screen media viewer. -->
+    <string name="action_media_viewer_pan_right">Panorera åt höger</string>
+    <!-- Accessibility action that moves a zoomed image toward the top in the full-screen media viewer. -->
+    <string name="action_media_viewer_pan_up">Panorera uppåt</string>
+    <!-- Accessibility action that moves a zoomed image toward the bottom in the full-screen media viewer. -->
+    <string name="action_media_viewer_pan_down">Panorera nedåt</string>
+    <!-- Title of the confirmation shown before discarding unsaved anime or manga list-entry edits. -->
+    <string name="title_media_list_manage_discard">Förkasta ändringarna?</string>
+    <!-- Confirmation message for unsaved changes to an anime or manga list entry before closing its editor. -->
+    <string name="message_media_list_manage_discard">Du har osparade ändringar i den här listposten. Vill du förkasta dem och stänga?</string>
+    <!-- Confirmation action that discards unsaved edits to an anime or manga list entry. -->
+    <string name="action_media_list_manage_discard">Förkasta</string>
+    <!-- Action that closes the discard confirmation and returns to editing the anime or manga list entry. -->
+    <string name="action_media_list_manage_keep_editing">Fortsätt redigera</string>
+    <!-- Tab label for the editable writing mode of the Markdown composer, opposite the preview mode. -->
+    <string name="action_composer_write">Skriv</string>
+    <!-- Markdown formatting action that makes selected composer text bold; it does not change app UI typography. -->
+    <string name="action_composer_format_bold">Fetstil</string>
+    <!-- Markdown formatting action that makes selected composer text italic. -->
+    <string name="action_composer_format_italic">Kursiv</string>
+    <!-- Markdown formatting action that wraps selected composer text in strikethrough syntax. -->
+    <string name="action_composer_format_strike">Genomstruken</string>
+    <!-- Markdown formatting action that inserts an ordered-list prefix in the composer. -->
+    <string name="action_composer_format_numbered_list">Numrerad lista</string>
+    <!-- Markdown formatting action that inserts a bulleted-list prefix in the composer. -->
+    <string name="action_composer_format_bullet_list">Punktlista</string>
+    <!-- Markdown formatting action that inserts a text heading in the composer, not a screen title. -->
+    <string name="action_composer_format_heading">Rubrik</string>
+    <!-- Markdown formatting action that centers composer text using Markdown alignment syntax. -->
+    <string name="action_composer_format_center">Centrera</string>
+    <!-- Markdown formatting action that adds Markdown block-quote syntax to composer text; this is not a reply action. -->
+    <string name="action_composer_format_quote">Citat</string>
+    <!-- Markdown formatting action that marks composer text as code; it inserts code formatting, not a programming command. -->
+    <string name="action_composer_format_code">Kod</string>
+    <!-- Accessible action label for opening the expanded Markdown composer. -->
+    <string name="description_composer_expand">Expandera redigeraren</string>
+    <!-- Heading in the comment composer while writing a reply to another comment. -->
+    <string name="title_composer_reply">Svara</string>
+    <!-- Heading in the comment composer while editing an existing reply. -->
+    <string name="title_composer_edit_reply">Redigera svar</string>
+    <!-- Heading in the composer while writing a new direct message. -->
+    <string name="title_composer_message">Nytt meddelande</string>
+    <!-- Heading in the composer while editing an existing direct message. -->
+    <string name="title_composer_edit_message">Redigera meddelande</string>
+    <!-- Title of the confirmation shown before discarding a changed composer draft. -->
+    <string name="title_composer_discard">Förkasta utkastet?</string>
+    <!-- Confirmation message shown when closing a nonempty composer draft with unsaved changes. -->
+    <string name="message_composer_discard">Du har osparade ändringar i utkastet. Vill du förkasta det och stänga?</string>
+    <!-- Confirmation action that discards the changed composer draft. -->
+    <string name="action_composer_discard">Förkasta</string>
+    <!-- Action that closes the draft confirmation and returns to the composer. -->
+    <string name="action_composer_keep_editing">Fortsätt redigera</string>
+    <!-- Studio identity label for a company that produces animation. -->
+    <string name="label_studio_animation">Animationsstudio</string>
+    <!-- Studio identity label for a known company that is not classified as an animation studio; do not translate as unknown. -->
+    <string name="label_studio_other_company">Annat företag</string>
+</resources>

@@ -25,7 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
+
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -34,8 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import com.mxt.anitrend.R
-import com.mxt.anitrend.extension.getCompatColorAttr
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.designsystem.ArtworkColors
 import com.mxt.anitrend.ui.image.AniTrendImage
 import com.mxt.anitrend.util.KeyUtil
 
@@ -52,12 +52,11 @@ internal fun EpisodeRow(
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cardColor = remember(context) { Color(context.getCompatColorAttr(R.attr.cardColor)) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val typography = MaterialTheme.typography
     val titleStyle =
         remember(typography) {
             typography.bodyMedium.copy(
-                fontFamily = typography.titleSmall.fontFamily,
                 letterSpacing = 0.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = true),
             )
@@ -76,7 +75,7 @@ internal fun EpisodeRow(
             ((maximumHeight - defaultMargin) * KeyUtil.WideAspectRatio).toInt()
         }
     val imageHeight = with(LocalDensity.current) { imageHeightPixels.toDp() }
-    val gradientEnd = colorResource(R.color.colorGradientShadowEnd)
+    val gradientEnd = ArtworkColors.scrim
     val titleGradient =
         remember(gradientEnd) {
             Brush.verticalGradient(colors = listOf(Color.Transparent, gradientEnd))
@@ -119,7 +118,7 @@ internal fun EpisodeRow(
                     .background(titleGradient)
                     .padding(dimensionResource(R.dimen.lg_margin)),
                 style = titleStyle,
-                color = colorResource(R.color.white),
+                color = ArtworkColors.foreground,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -129,14 +128,14 @@ internal fun EpisodeRow(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(dimensionResource(R.dimen.lg_margin))
-                    .background(colorResource(R.color.black_transparent_image), CircleShape)
+                    .background(ArtworkColors.scrim, CircleShape)
                     .padding(dimensionResource(R.dimen.episode_duration_padding)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = duration,
                     style = durationStyle,
-                    color = colorResource(R.color.white),
+                    color = ArtworkColors.foreground,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,

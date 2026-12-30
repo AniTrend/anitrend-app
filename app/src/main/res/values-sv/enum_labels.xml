@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Required metadata label when a server category is not recognized; never offered as a query option. -->
+    <string name="label_metadata_unknown">Okänt</string>
+    <!-- Release status for a series whose publication is temporarily suspended. -->
+    <string name="label_media_status_hiatus">Uppehåll</string>
+    <!-- Source material label for a production not adapted from an earlier work. -->
+    <string name="label_media_source_original">Original</string>
+    <!-- Source material label for a self-published manga or other work. -->
+    <string name="label_media_source_doujinshi">Egenutgiven publikation</string>
+    <!-- Source material label for a Japanese light novel. -->
+    <string name="label_media_source_light_novel">Lättroman</string>
+    <!-- Source material label for a narrative-driven visual novel game. -->
+    <string name="label_media_source_visual_novel">Visuell roman</string>
+    <!-- Source material label for a video game adaptation. -->
+    <string name="label_media_source_video_game">Videospel</string>
+    <!-- Source material category for other known types of source, not unknown metadata. -->
+    <string name="label_media_source_other">Annan källa</string>
+    <!-- Source material label for a novel originally published online. -->
+    <string name="label_media_source_web_novel">Webbroman</string>
+    <!-- Source material label for a live-action film or television work. -->
+    <string name="label_media_source_live_action">Med verkliga skådespelare</string>
+    <!-- Source material label for a non-video game. -->
+    <string name="label_media_source_game">Spel</string>
+    <!-- Source material label for comics other than manga. -->
+    <string name="label_media_source_comic">Serier</string>
+    <!-- Source material label for a project spanning several media formats. -->
+    <string name="label_media_source_multimedia_project">Multimedieprojekt</string>
+    <!-- Source material label for an illustrated picture book. -->
+    <string name="label_media_source_picture_book">Bilderbok</string>
+    <!-- Character role caption for a primary character in a series. -->
+    <string name="label_character_role_main">Huvudkaraktär</string>
+    <!-- Character role caption for a supporting character in a series. -->
+    <string name="label_character_role_supporting">Stödjande karaktär</string>
+    <!-- Character role caption for a background character in a series. -->
+    <string name="label_character_role_background">Bakgrundskaraktär</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_japanese">Japanska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_english">Engelska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_korean">Koreanska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_french">Franska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_german">Tyska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hebrew">Hebreiska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_hungarian">Ungerska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_italian">Italienska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_portuguese">Portugisiska</string>
+    <!-- Voice actor language caption or filter option, not the application locale. -->
+    <string name="label_staff_language_spanish">Spanska</string>
+    <!-- Relation category for an adaptation of another media work. -->
+    <string name="label_media_relation_adaptation">Bearbetning</string>
+    <!-- Relation category for an alternative version of a media work. -->
+    <string name="label_media_relation_alternative">Alternativ version</string>
+    <!-- Relation category for works that share characters. -->
+    <string name="label_media_relation_character">Gemensamma karaktärer</string>
+    <!-- Relation category for a compilation of existing material. -->
+    <string name="label_media_relation_compilation">Samling</string>
+    <!-- Relation category for material contained within another work. -->
+    <string name="label_media_relation_contains">Innehåller</string>
+    <!-- Relation category for another known relationship between media works. -->
+    <string name="label_media_relation_other">Annan relation</string>
+    <!-- Relation category for the main work that a side story belongs to. -->
+    <string name="label_media_relation_parent">Huvudberättelse</string>
+    <!-- Relation category for a preceding media work. -->
+    <string name="label_media_relation_prequel">Förhistoria</string>
+    <!-- Relation category for a subsequent media work. -->
+    <string name="label_media_relation_sequel">Uppföljare</string>
+    <!-- Relation category for a side story of a main work. -->
+    <string name="label_media_relation_side_story">Sidoberättelse</string>
+    <!-- Relation category for the original source material of an adaptation. -->
+    <string name="label_media_relation_source">Källmaterial</string>
+    <!-- Relation category for a related work with a different primary focus. -->
+    <string name="label_media_relation_spin_off">Sidoproduktion</string>
+    <!-- Relation category for a shortened summary version of a media work. -->
+    <string name="label_media_relation_summary">Sammanfattning</string>
+    <!-- Sort criterion using the server entity identifier. -->
+    <string name="label_sort_id">ID</string>
+    <!-- Sort criterion using the media entity identifier. -->
+    <string name="label_sort_media_id">Media-ID</string>
+    <!-- Sort criterion using the selected display title. -->
+    <string name="label_sort_title">Titel</string>
+    <!-- Sort criterion using the romanized Japanese title. -->
+    <string name="label_sort_title_romaji">Romaniserad titel</string>
+    <!-- Sort criterion using the English media title. -->
+    <string name="label_sort_title_english">Engelsk titel</string>
+    <!-- Sort criterion using the media title in its original script. -->
+    <string name="label_sort_title_native">Originaltitel</string>
+    <!-- Sort criterion using anime or manga media type. -->
+    <string name="label_sort_type">Mediatyp</string>
+    <!-- Sort criterion using the media format, such as television or film. -->
+    <string name="label_sort_format">Format</string>
+    <!-- Sort criterion using the media release end date. -->
+    <string name="label_sort_end_date">Slutdatum</string>
+    <!-- Sort criterion using media popularity. -->
+    <string name="label_sort_popularity">Popularitet</string>
+    <!-- Sort criterion using the current media trend ranking. -->
+    <string name="label_sort_trending">Populärt just nu</string>
+    <!-- Sort criterion using the duration of an episode or film. -->
+    <string name="label_sort_duration">Speltid</string>
+    <!-- Sort criterion using the number of manga volumes. -->
+    <string name="label_sort_volumes">Volymer</string>
+    <!-- Sort criterion using the number of manga volumes the user has read. -->
+    <string name="label_sort_volume_progress">Volymprogression</string>
+    <!-- Sort criterion using the number of times the user has repeated a series. -->
+    <string name="label_sort_repeat_count">Antal upprepningar</string>
+    <!-- Sort criterion using the priority assigned to a user list entry. -->
+    <string name="label_sort_priority">Prioritet</string>
+    <!-- Sort criterion using the time an entry was added to the user list. -->
+    <string name="label_sort_added_time">Tillagt datum</string>
+    <!-- Sort criterion using the last update time. -->
+    <string name="label_sort_updated_at">Senast uppdaterad</string>
+    <!-- Sort criterion using the community rating of a review. -->
+    <string name="label_sort_rating">Recensionsbetyg</string>
+    <!-- Sort criterion using the creation time of a review or other item. -->
+    <string name="label_sort_created_at">Skapandedatum</string>
+    <!-- Sort criterion using relevance to the current search query. -->
+    <string name="label_sort_search_match">Sökresultatets relevans</string>
+    <!-- Sort criterion using a character or staff role. -->
+    <string name="label_sort_role">Roll</string>
+    <!-- Sort criterion using a voice actor language. -->
+    <string name="label_sort_language">Språk</string>
+    <!-- Sort criterion using a date supplied by the current feature. -->
+    <string name="label_sort_date">Datum</string>
+    <!-- Sort criterion using a timestamp supplied by the current feature. -->
+    <string name="label_sort_time">Tidpunkt</string>
+    <!-- Sort criterion using an episode number. -->
+    <string name="label_sort_episode">Avsnitt</string>
+</resources>

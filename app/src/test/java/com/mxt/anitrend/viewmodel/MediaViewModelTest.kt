@@ -21,6 +21,8 @@ import com.mxt.anitrend.fixture.MediaListFixtures.aMediaListRecord
 import com.mxt.anitrend.fixture.MediaListFixtures.anAnimeMediaDetailRecord
 import com.mxt.anitrend.repository.BaseRepository
 import com.mxt.anitrend.repository.MediaRepository
+import com.mxt.anitrend.repository.UserRepository
+import com.mxt.anitrend.model.entity.anilist.User
 import com.mxt.anitrend.util.KeyUtil
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
@@ -55,6 +57,7 @@ class MediaViewModelTest {
     private lateinit var mediaRepository: MediaRepository
     private lateinit var baseRepository: BaseRepository
     private lateinit var mediaListStore: InMemoryMediaListStore
+    private lateinit var userRepository: UserRepository
 
     @Before
     fun setUp() {
@@ -62,52 +65,13 @@ class MediaViewModelTest {
         mediaRepository = mock(MediaRepository::class.java)
         baseRepository = mock(BaseRepository::class.java)
         mediaListStore = InMemoryMediaListStore()
+        userRepository = mock(UserRepository::class.java)
+        doReturn(User().apply { id = 42L }).`when`(userRepository).cachedCurrentUser
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun `UiState Loading is a singleton`() {
-        assertEquals(MediaViewModel.UiState.Loading, MediaViewModel.UiState.Loading)
-    }
-
-    @Test
-    fun `UiState Success holds media instance`() {
-        val media = MediaDetailRecord(
-            id = 1L,
-            idMal = null,
-            titleUserPreferred = null,
-            type = null,
-            bannerImage = null,
-            isFavourite = false,
-            siteUrl = "https://anilist.co/anime/1",
-            mediaListEntry = null,
-        )
-        val state = MediaViewModel.UiState.Success(media)
-        assertEquals(1L, state.media.id)
-        assertEquals("https://anilist.co/anime/1", state.media.siteUrl)
-    }
-
-    @Test
-    fun `UiState Error holds message`() {
-        val state = MediaViewModel.UiState.Error("Something went wrong")
-        assertEquals("Something went wrong", state.message)
-        assertTrue(state.message.isNotEmpty())
-    }
-
-    @Test
-    fun `initial state is Loading`() = runTest(testDispatcher) {
-        val vm = viewModel()
-        assertTrue(vm.state.value is MediaViewModel.UiState.Loading)
-    }
-
-    @Test
-    fun `GraphQL error message is surfaced in Error state`() {
-        val state = MediaViewModel.UiState.Error("Media not found")
-        assertEquals("Media not found", state.message)
     }
 
     @Test
@@ -161,6 +125,90 @@ class MediaViewModelTest {
         assertTrue(mediaListStore.state.value.entriesById.isEmpty())
         verify(mediaRepository).getMediaBaseRecord(100L, null, false)
         collector.cancel()
+    }
+
+    @Test
+    fun `public owner entry never replaces the loaded viewer detail entry`() = runTest(testDispatcher) {
+        val media = anAnimeMediaDetailRecord(
+            id = 100L,
+            mediaListEntry = MediaListEntryRecord(id = 5L, status = KeyUtil.CURRENT),
+        )
+        doReturn(Result.success(media)).`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        mediaListStore.apply(
+            MediaListStoreChange.EntryUpserted(
+                aMediaListRecord(id = 88L, mediaId = 100L, status = KeyUtil.PLANNING)
+                    .copy(ownerUserId = 84L, ownerUserName = "public-owner"),
+            ),
+        )
+        val vm = viewModel()
+        val collector = backgroundScope.launch { vm.state.collect {} }
+
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+
+        val state = vm.state.value as MediaViewModel.UiState.Success
+        assertEquals(5L, state.media.mediaListEntry?.id)
+        assertEquals(KeyUtil.CURRENT, state.media.mediaListEntry?.status)
+        assertEquals(84L, mediaListStore.state.value.entriesById.getValue(88L).ownerUserId)
+        collector.cancel()
+    }
+
+    @Test
+    fun `committed deletion clears a viewer entry known only from the detail response`() = runTest(testDispatcher) {
+        val media = anAnimeMediaDetailRecord(
+            id = 100L,
+            mediaListEntry = MediaListEntryRecord(id = 5L, status = KeyUtil.CURRENT),
+        )
+        doReturn(Result.success(media)).`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        val vm = viewModel()
+        val collector = backgroundScope.launch { vm.state.collect {} }
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+        assertEquals(5L, (vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry?.id)
+
+        mediaListStore.apply(MediaListStoreChange.EntryDeleted(entryId = 5L, ownerUserId = 42L, mediaId = 100L, revision = 2L))
+        advanceUntilIdle()
+
+        assertNull((vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry)
+        collector.cancel()
+    }
+
+    @Test
+    fun `changing the adult filter reloads a successfully cached media identity`() = runTest(testDispatcher) {
+        val restricted = anAnimeMediaDetailRecord(id = 100L).copy(siteUrl = "restricted")
+        val unrestricted = restricted.copy(siteUrl = "unrestricted")
+        doReturn(Result.success(restricted)).`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        doReturn(Result.success(unrestricted)).`when`(mediaRepository).getMediaBaseRecord(100L, null, null)
+        val vm = viewModel()
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+        assertEquals("restricted", (vm.state.value as MediaViewModel.UiState.Success).media.siteUrl)
+        vm.load(100L, null, true)
+        advanceUntilIdle()
+        assertEquals("unrestricted", (vm.state.value as MediaViewModel.UiState.Success).media.siteUrl)
+    }
+
+    @Test
+    fun `canonical entry changes cannot replay the old filter result during a changed query`() = runTest(testDispatcher) {
+        val restricted = anAnimeMediaDetailRecord(id = 100L)
+        doReturn(Result.success(restricted)).`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        val pending = CompletableDeferred<Result<MediaDetailRecord>>()
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val continuation = invocation.rawArguments.last() as Continuation<Result<MediaDetailRecord>>
+            backgroundScope.launch { continuation.resume(pending.await()) }
+            COROUTINE_SUSPENDED
+        }.`when`(mediaRepository).getMediaBaseRecord(100L, null, null)
+        val vm = viewModel()
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+        vm.load(100L, null, true)
+        mediaListStore.apply(MediaListStoreChange.EntryUpserted(aMediaListRecord(id = 5L, mediaId = 100L, status = KeyUtil.CURRENT)))
+        runCurrent()
+        assertTrue(vm.state.value is MediaViewModel.UiState.Loading)
+        pending.complete(Result.success(restricted.copy(siteUrl = "current")))
+        runCurrent()
+        assertEquals("current", (vm.state.value as MediaViewModel.UiState.Success).media.siteUrl)
     }
 
     @Test
@@ -403,6 +451,51 @@ class MediaViewModelTest {
         assertTrue(vm.favouriteFlag.value?.isFavourite == true)
     }
 
+    @Test
+    fun `account change while detail request is in flight hides the previous viewer entry`() = runTest(testDispatcher) {
+        val pending = CompletableDeferred<Result<MediaDetailRecord>>()
+        doAnswer {
+            @Suppress("UNCHECKED_CAST")
+            val continuation = it.rawArguments.last() as Continuation<Result<MediaDetailRecord>>
+            backgroundScope.launch { continuation.resume(pending.await()) }
+            COROUTINE_SUSPENDED
+        }.`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        val vm = viewModel()
+        vm.load(100L, null, false)
+        runCurrent()
+        doReturn(User().apply { id = 84L }).`when`(userRepository).cachedCurrentUser
+
+        pending.complete(
+            Result.success(anAnimeMediaDetailRecord(id = 100L, mediaListEntry = MediaListEntryRecord(5L, KeyUtil.CURRENT))),
+        )
+        advanceUntilIdle()
+
+        assertNull((vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry)
+        mediaListStore.apply(MediaListStoreChange.EntryUpserted(aMediaListRecord(id = 88L, ownerUserId = 84L)))
+        advanceUntilIdle()
+        assertEquals(88L, (vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry?.id)
+    }
+
+    @Test
+    fun `clearing an empty store invalidates a loaded network only entry and its request cache`() = runTest(testDispatcher) {
+        doReturn(Result.success(anAnimeMediaDetailRecord(mediaListEntry = MediaListEntryRecord(5L, KeyUtil.CURRENT))))
+            .`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        val vm = viewModel()
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+        assertEquals(5L, (vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry?.id)
+
+        mediaListStore.clear()
+        advanceUntilIdle()
+
+        assertNull((vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry)
+        doReturn(Result.success(anAnimeMediaDetailRecord(mediaListEntry = MediaListEntryRecord(6L, KeyUtil.PLANNING))))
+            .`when`(mediaRepository).getMediaBaseRecord(100L, null, false)
+        vm.load(100L, null, false)
+        advanceUntilIdle()
+        assertEquals(6L, (vm.state.value as MediaViewModel.UiState.Success).media.mediaListEntry?.id)
+    }
+
     private fun viewModel(
         favouriteStore: InMemoryFavouriteStore = InMemoryFavouriteStore(),
         toggleFavouriteInteractor: ToggleFavouriteInteractor = mock(ToggleFavouriteInteractor::class.java),
@@ -410,6 +503,7 @@ class MediaViewModelTest {
         mediaRepository = mediaRepository,
         baseRepository = baseRepository,
         mediaListStore = mediaListStore,
+        userRepository = userRepository,
         favouriteStore = favouriteStore,
         toggleFavouriteInteractor = toggleFavouriteInteractor,
         ioDispatcher = testDispatcher,

@@ -3,9 +3,12 @@ package com.mxt.anitrend.repository
 import co.anitrend.retrofit.graphql.model.GraphQLData
 import co.anitrend.retrofit.graphql.model.GraphQLResponse
 import co.anitrend.retrofit.graphql.model.GraphQLResponseError
+import com.mxt.anitrend.BuildConfig
 import com.mxt.anitrend.data.store.medialist.InMemoryMediaListStore
 import com.mxt.anitrend.data.store.medialist.MediaListQueryKey
+import com.mxt.anitrend.data.store.medialist.MediaListStoreChange
 import com.mxt.anitrend.domain.medialist.model.MediaListCollectionPageResult
+import com.mxt.anitrend.domain.medialist.model.MediaListRecord
 import com.mxt.anitrend.graphql.generated.MediaFormat
 import com.mxt.anitrend.graphql.generated.MediaListCollection
 import com.mxt.anitrend.graphql.generated.MediaListCollectionData
@@ -19,6 +22,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,10 +65,11 @@ class BrowseMediaListCollectionRepositoryTest {
                 GraphQLResponse(
                     data = GraphQLData.Present(
                         collectionData(
-                            listOf(
-                                list(entries = listOf(entry(id = 1, mediaId = 100), entry(id = 2, mediaId = 200))),
-                                list(entries = listOf(entry(id = 3, mediaId = 300))),
+                            lists = listOf(
+                                list(entries = listOf(entry(id = 1, userId = 42, mediaId = 100), entry(id = 2, userId = 42, mediaId = 200))),
+                                list(entries = listOf(entry(id = 3, userId = 42, mediaId = 300))),
                             ),
+                            owner = collectionOwner(id = 42, name = "named-owner"),
                         ),
                     ),
                     errors = emptyList(),
@@ -84,6 +90,8 @@ class BrowseMediaListCollectionRepositoryTest {
 
         assertTrue(result.isSuccess)
         val page: MediaListCollectionPageResult = result.getOrThrow()
+        assertEquals(42L, page.ownerUserId)
+        assertEquals("named-owner", page.ownerUserName)
         assertEquals(listOf(1L, 2L, 3L), page.entries.map { it.id })
         assertEquals(100L, page.entries.first().mediaId)
         assertEquals("CURRENT", page.entries.first().status)
@@ -112,6 +120,7 @@ class BrowseMediaListCollectionRepositoryTest {
                                     entries = listOf(
                                         entry(
                                             id = 1,
+                                            userId = 42,
                                             mediaId = 100,
                                             customLists = buildJsonArray {
                                                 add("Favourites")
@@ -164,18 +173,21 @@ class BrowseMediaListCollectionRepositoryTest {
                                     entries = listOf(
                                         entry(
                                             id = 1,
+                                            userId = 42,
                                             mediaId = 100,
                                             customLists = null,
                                             advancedScores = null,
                                         ),
                                         entry(
                                             id = 2,
+                                            userId = 42,
                                             mediaId = 200,
                                             customLists = JsonPrimitive("not-an-array"),
                                             advancedScores = buildJsonArray { add(1) },
                                         ),
                                         entry(
                                             id = 3,
+                                            userId = 42,
                                             mediaId = 300,
                                             customLists = buildJsonArray {
                                                 add("Favourites")
@@ -228,7 +240,7 @@ class BrowseMediaListCollectionRepositoryTest {
                         collectionData(
                             listOf(
                                 null,
-                                list(entries = listOf(entry(id = 1, mediaId = 100), null, entry(id = 2, mediaId = 200))),
+                                list(entries = listOf(entry(id = 1, userId = 42, mediaId = 100), null, entry(id = 2, userId = 42, mediaId = 200))),
                                 list(entries = null),
                             ),
                         ),
@@ -319,6 +331,225 @@ class BrowseMediaListCollectionRepositoryTest {
         assertEquals("Empty response body", result.exceptionOrNull()?.message)
     }
 
+    @Test
+    fun `named empty collection adds a later owner ID only upsert to that query`() = runTest {
+        val mediaListStore = InMemoryMediaListStore()
+        val repository = BrowseRepository(
+            browseService = service,
+            ioDispatcher = testDispatcher,
+            mediaListStore = mediaListStore,
+        )
+        val ownerName = "named-owner"
+        val ownerUserId = 42L
+        val queryKey = MediaListQueryKey(
+            userId = null,
+            userName = ownerName,
+            mediaType = null,
+            statuses = emptySet(),
+            sort = null,
+        )
+        val request = MediaListCollection.request(
+            userId = null,
+            userName = ownerName,
+            type = null,
+            forceSingleCompletedList = null,
+            sort = null,
+            statusIn = null,
+            scoreFormat = ScoreFormat.POINT_100,
+        )
+        val decodeResult = runCatching {
+            Json {
+                ignoreUnknownKeys = !BuildConfig.DEBUG
+            }.decodeFromString<MediaListCollectionData>(
+                """{"MediaListCollection":{"lists":[],"user":{"id":42,"name":"named-owner"}}}""",
+            )
+        }
+        assertTrue(
+            "Collection JSON must decode its authoritative user identity: ${decodeResult.exceptionOrNull()?.message}",
+            decodeResult.isSuccess,
+        )
+        val collectionData = decodeResult.getOrThrow()
+        `when`(service.getMediaListCollection(request)).thenReturn(
+            Response.success(
+                GraphQLResponse(
+                    data = GraphQLData.Present(collectionData),
+                    errors = emptyList(),
+                ),
+            ),
+        )
+
+        val result = repository.getMediaListCollection(
+            userName = ownerName,
+            queryKey = queryKey,
+            readToken = 10L,
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(ownerUserId, result.getOrThrow().ownerUserId)
+        assertEquals(ownerName, result.getOrThrow().ownerUserName)
+        assertTrue(result.getOrThrow().entries.isEmpty())
+        mediaListStore.apply(
+            MediaListStoreChange.EntryUpserted(
+                entry = MediaListRecord(
+                    id = 41355734L,
+                    mediaId = 1535L,
+                    status = "CURRENT",
+                    score = 6.0,
+                    scoreRaw = null,
+                    progress = 0,
+                    progressVolumes = 0,
+                    repeat = 0,
+                    priority = 0,
+                    private = false,
+                    hiddenFromStatusLists = false,
+                    customLists = emptyList(),
+                    advancedScores = emptyMap(),
+                    notes = null,
+                    startedAt = null,
+                    completedAt = null,
+                    media = null,
+                    revision = 11L,
+                    ownerUserId = ownerUserId,
+                    ownerUserName = null,
+                ),
+            ),
+        )
+
+        val queryEntries = mediaListStore.observeQuery(queryKey).first().entries
+        assertEquals(listOf(41355734L), queryEntries.map { it.id })
+        assertEquals(ownerUserId, queryEntries.single().ownerUserId)
+    }
+
+    @Test
+    fun `collection response without container owner derives identity from actual entries`() = runTest {
+        `when`(service.getMediaListCollection(collectionRequest())).thenReturn(
+            Response.success(
+                GraphQLResponse(
+                    data = GraphQLData.Present(
+                        collectionData(
+                            lists = listOf(list(entries = listOf(entry(id = 1, mediaId = 100, userId = 42)))),
+                            owner = null,
+                        ),
+                    ),
+                    errors = emptyList(),
+                ),
+            ),
+        )
+
+        val result = BrowseRepository(browseService = service, ioDispatcher = testDispatcher)
+            .getMediaListCollection(
+                userId = 42L,
+                type = MediaType.ANIME,
+                forceSingleCompletedList = true,
+                sort = listOf(MediaListSort.PROGRESS_DESC),
+                statusIn = listOf(MediaListStatus.CURRENT),
+                scoreFormat = ScoreFormat.POINT_100,
+            )
+
+        assertTrue(result.isSuccess)
+        assertEquals(42L, result.getOrThrow().ownerUserId)
+        assertNull(result.getOrThrow().ownerUserName)
+        assertEquals(42L, result.getOrThrow().entries.single().ownerUserId)
+    }
+
+    @Test
+    fun `empty collection without response owner does not invent one from the requested name`() = runTest {
+        val queryKey = MediaListQueryKey(
+            userId = null,
+            userName = "named-owner",
+            mediaType = null,
+            statuses = emptySet(),
+            sort = null,
+        )
+        `when`(service.getMediaListCollection(namedCollectionRequest())).thenReturn(
+            Response.success(
+                GraphQLResponse(
+                    data = GraphQLData.Present(
+                        collectionData(lists = emptyList(), owner = null),
+                    ),
+                    errors = emptyList(),
+                ),
+            ),
+        )
+
+        val result = BrowseRepository(browseService = service, ioDispatcher = testDispatcher)
+            .getMediaListCollection(userName = "named-owner", queryKey = queryKey)
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `collection owner mismatch fails before store commit`() = runTest {
+        val mediaListStore = InMemoryMediaListStore()
+        val repository = BrowseRepository(
+            browseService = service,
+            ioDispatcher = testDispatcher,
+            mediaListStore = mediaListStore,
+        )
+        `when`(service.getMediaListCollection(collectionRequest())).thenReturn(
+            Response.success(
+                GraphQLResponse(
+                    data = GraphQLData.Present(
+                        collectionData(lists = emptyList(), owner = collectionOwner(id = 43, name = "named-owner")),
+                    ),
+                    errors = emptyList(),
+                ),
+            ),
+        )
+
+        val result = repository.getMediaListCollection(
+            userId = 42L,
+            type = MediaType.ANIME,
+            forceSingleCompletedList = true,
+            sort = listOf(MediaListSort.PROGRESS_DESC),
+            statusIn = listOf(MediaListStatus.CURRENT),
+            scoreFormat = ScoreFormat.POINT_100,
+            queryKey = queryKey,
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(mediaListStore.state.first().queries.isEmpty())
+    }
+
+    @Test
+    fun `collection entry owner mismatch with container fails`() = runTest {
+        `when`(service.getMediaListCollection(collectionRequest())).thenReturn(
+            Response.success(
+                GraphQLResponse(
+                    data = GraphQLData.Present(
+                        collectionData(
+                            lists = listOf(list(entries = listOf(entry(id = 1, userId = 43, mediaId = 100)))),
+                            owner = collectionOwner(id = 42, name = "named-owner"),
+                        ),
+                    ),
+                    errors = emptyList(),
+                ),
+            ),
+        )
+
+        val result = BrowseRepository(browseService = service, ioDispatcher = testDispatcher)
+            .getMediaListCollection(
+                userId = 42L,
+                type = MediaType.ANIME,
+                forceSingleCompletedList = true,
+                sort = listOf(MediaListSort.PROGRESS_DESC),
+                statusIn = listOf(MediaListStatus.CURRENT),
+                scoreFormat = ScoreFormat.POINT_100,
+            )
+
+        assertTrue(result.isFailure)
+    }
+
+    private fun namedCollectionRequest() = MediaListCollection.request(
+        userId = null,
+        userName = "named-owner",
+        type = null,
+        forceSingleCompletedList = null,
+        sort = null,
+        statusIn = null,
+        scoreFormat = ScoreFormat.POINT_100,
+    )
+
     private fun collectionRequest() = MediaListCollection.request(
         userId = 42,
         userName = null,
@@ -331,9 +562,15 @@ class BrowseMediaListCollectionRepositoryTest {
 
     private fun collectionData(
         lists: List<MediaListCollectionData.MediaListCollectionLists?>,
+        owner: MediaListCollectionData.MediaListCollectionUser? = null,
     ): MediaListCollectionData = MediaListCollectionData(
-        mediaListCollection = MediaListCollectionData.MediaListCollection(lists = lists),
+        mediaListCollection = MediaListCollectionData.MediaListCollection(
+            lists = lists,
+            user = owner,
+        ),
     )
+
+    private fun collectionOwner(id: Int, name: String): MediaListCollectionData.MediaListCollectionUser = MediaListCollectionData.MediaListCollectionUser(id = id, name = name)
 
     private fun list(
         entries: List<MediaListCollectionData.MediaListCollectionListsEntries?>?,
@@ -347,6 +584,7 @@ class BrowseMediaListCollectionRepositoryTest {
 
     private fun entry(
         id: Int,
+        userId: Int,
         mediaId: Int,
         status: MediaListStatus = MediaListStatus.CURRENT,
         score: Double? = 8.0,
@@ -378,6 +616,7 @@ class BrowseMediaListCollectionRepositoryTest {
         startedAt = null,
         status = status,
         updatedAt = null,
+        userId = userId,
     )
 
     private fun media(

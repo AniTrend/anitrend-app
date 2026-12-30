@@ -4,10 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import java.util.Locale
 
 private const val PROFILE_STATS_PLACEHOLDER = ".."
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileStatsRow(
     stats: UserStatisticsRecord?,
@@ -46,29 +49,28 @@ internal fun ProfileStatsRow(
     val animeTime = formatAnimeTime(stats?.anime?.minutesWatched)
     val mangaChapters = formatMangaChapters(stats?.manga?.chaptersRead)
 
-    Row(modifier = modifier.fillMaxWidth()) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
         ProfileStatsCell(
             label = animeLabel,
             value = stats?.let { formatCount(it.anime.count) } ?: PROFILE_STATS_PLACEHOLDER,
-            modifier = Modifier.weight(1f),
             onClick = onAnimeTotalClick,
         )
         ProfileStatsCell(
             label = animeTimeLabel,
             value = animeTime,
-            modifier = Modifier.weight(1f),
             onClick = { if (stats != null) onAnimeTimeClick(animeTime) },
         )
         ProfileStatsCell(
             label = mangaLabel,
             value = stats?.let { formatCount(it.manga.count) } ?: PROFILE_STATS_PLACEHOLDER,
-            modifier = Modifier.weight(1f),
             onClick = onMangaTotalClick,
         )
         ProfileStatsCell(
             label = chaptersLabel,
             value = mangaChapters,
-            modifier = Modifier.weight(1f),
             onClick = { if (stats != null) onMangaChaptersClick(mangaChapters) },
         )
     }
@@ -78,19 +80,19 @@ internal fun ProfileStatsRow(
 private fun ProfileStatsCell(
     label: String,
     value: String,
-    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Box(
         modifier =
-        modifier
+        Modifier
+            .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = null,
                 indication = ripple(),
                 role = Role.Button,
                 onClick = onClick,
-            ).padding(vertical = dimensionResource(R.dimen.lg_margin))
+            ).padding(horizontal = 8.dp, vertical = dimensionResource(R.dimen.lg_margin))
             .semantics(mergeDescendants = true) {
                 contentDescription = label
             },

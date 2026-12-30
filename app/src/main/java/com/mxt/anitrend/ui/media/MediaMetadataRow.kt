@@ -28,8 +28,7 @@ import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 internal fun mediaCaptionTextStyle(): TextStyle {
     val typography = MaterialTheme.typography
     return remember(typography) {
-        typography.bodySmall.copy(
-            fontFamily = typography.bodyMedium.fontFamily,
+        typography.bodyMedium.copy(
             letterSpacing = 0.sp,
             platformStyle = PlatformTextStyle(includeFontPadding = true),
         )
@@ -54,7 +53,7 @@ internal fun MediaMetadataRow(
             modifier = Modifier.size(dimensionResource(R.dimen.menu_item_icon_size)),
             tint = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.width(dimensionResource(R.dimen.xl_margin)))
+        Spacer(modifier = Modifier.width(dimensionResource(R.dimen.mg_margin)))
         Text(
             text = label,
             style = captionStyle,

@@ -41,11 +41,9 @@ object TestSessionUtil {
     }
 
     /**
-     * Grants POST_NOTIFICATIONS when it exists (API 33+) so the system
-     * permission dialog never pauses the activity under test mid-launch.
-     * Every MainActivity cold start requests the permission in onPostCreate;
-     * an undismissed dialog leaves the activity paused and can stall
-     * ActivityScenario teardown on slow emulators.
+     * Grants POST_NOTIFICATIONS on API 33+ so instrumented UI tests begin with
+     * a deterministic notification permission state. Production requests this
+     * permission only after an explicit action in the Notifications settings.
      */
     private fun grantNotificationPermission(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

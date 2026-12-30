@@ -1,203 +1,155 @@
 # AniTrend Material 3 Design System
 
-## 1. Overview
+## Product decisions
 
-AniTrend is an anime and manga tracking app for AniList. This is the app-wide design system for its View-based Android UI. The current implementation uses Material 3 XML components. Compose is the future direction, but every new and refactored screen must follow these M3 rules today.
+AniTrend is an anime and manga tracking app for AniList. Decision order: comprehension, task efficiency, consistency, then expression. Preserve the dense hierarchy of artwork, identity and progress. Avoid ornamental shadows, gradients outside necessary artwork scrims, and nested cards around every row.
 
-The app ships three themes: `AppThemeLightBase` (`Theme.Material3.Light.NoActionBar`), `AppThemeDarkBase` (`Theme.Material3.Dark.NoActionBar`), and `AppThemeBlack` (`Theme.Material3.Dark.NoActionBar` with AMOLED black surfaces). All three share the same token structure, color roles, surface container hierarchy, shape theming, and typography overrides.
+Application content uses Jetpack Compose Material 3 inside the retained Activity/Fragment and Navigation 2 hosts. Keep the existing drawer and top app bars. Do not introduce Navigation 3, a second navigation model, bottom action bars or a bottom-sheet drawer.
 
-The manage list editor sheet is the reference implementation of this language. Its choices for cards, spacing, typography, and action anchoring are the default for all future screens, sheets, dialogs, and lists.
+## Theme and native-shell boundary
 
-## 2. Colors
+`ui/designsystem/AniTrendTheme.kt` is the single Compose theme and authoritative palette. Production roots pass the observed stored mode explicitly. Isolated previews default deterministically to light and must not initialize the application graph, account state or network requests.
 
-Use Material 3 tokens only. Never use raw hex values or legacy platform colors in new code.
+Compose construction never reads XML theme attributes, infers darkness from luminance, resolves device-name fonts, loads custom font resources or uses Koin. Unknown persisted theme values follow the established light default.
 
-Core roles: `colorPrimary`, `colorOnPrimary`, `colorPrimaryContainer`, `colorOnPrimaryContainer`; `colorSecondary`, `colorOnSecondary`, `colorSecondaryContainer`, `colorOnSecondaryContainer`; `colorTertiary`, `colorOnTertiary`, `colorTertiaryContainer`, `colorOnTertiaryContainer`; `colorError`, `colorOnError`, `colorErrorContainer`, `colorOnErrorContainer`.
+Retain light, dark and black/AMOLED modes. The brand primary is `#0A5CAA` in light and `#AAC7FF` in dark; the surfaces are `#F9F8FC` and `#131318`. These raw values live only in the theme implementation. Black keeps dark foregrounds and accents while blackening the existing background and surface/container roles.
 
-Surface roles: `colorSurface`, `colorOnSurface`, `colorSurfaceVariant`, `colorOnSurfaceVariant`, `colorOutline`, `colorOutlineVariant`, `colorPrimaryInverse`, `colorSurfaceInverse`, `colorOnSurfaceInverse`.
+The equivalent XML palettes (`AppThemeLightBase`, `AppThemeDarkBase`, `AppThemeBlack`) remain a compatibility boundary for native navigation and the top-toolbar shell. They are not runtime inputs to Compose. Native shell changes must preserve the same paired roles.
 
-Surface container hierarchy:
+Use `MaterialTheme.colorScheme` throughout content:
 
-- `colorSurfaceContainerLowest`: lowest emphasis, closest to background.
-- `colorSurfaceContainerLow`: subtle grouping, secondary backgrounds.
-- `colorSurfaceContainer`: grouped section cards (the default card fill).
-- `colorSurfaceContainerHigh`: sheet backgrounds and raised panels.
-- `colorSurfaceContainerHighest`: top app bars, toolbars, and cards that need to sit above a sheet.
+- Pair `primary` with `onPrimary`, containers with their matching foregrounds, and corresponding secondary, tertiary and error roles.
+- Use `surface`/`onSurface` for ordinary content and `onSurfaceVariant` for supporting content.
+- Use `surfaceContainerLowest`, `surfaceContainerLow`, `surfaceContainer`, `surfaceContainerHigh` and `surfaceContainerHighest` for necessary tonal grouping, not ornamental elevation.
+- Use `outline` for meaningful control boundaries and `outlineVariant` for separators.
+- Preserve inverse roles for inverse surfaces. Do not substitute arbitrary white icons or accent-colored text.
+- Artwork overlays may use white text only with a sufficient dark scrim. Keep this exception out of ordinary controls and content.
 
-Custom attrs are mapped to M3 tokens:
+## Typography, shapes and spacing
 
-- `cardColor` -> `colorSurfaceContainerHighest`
-- `rootColor` -> `colorSurface`
-- `titleColor` -> `colorOnSurface`
-- `subtitleColor` -> `colorOnSurfaceVariant`
-- `contentColor` -> `colorOnSurfaceVariant`
+Use native `Typography()` with system sans-serif through `MaterialTheme.typography`. There is no condensed-font compatibility alias.
 
-Legacy compat: `colorAccent` resolves to `colorPrimary`, `colorPrimaryDark` resolves to `colorPrimaryContainer`. Treat these as legacy bridges only. New code uses the M3 token directly.
+- In-content screen identity: `headlineSmall` with heading semantics.
+- Section headings: `titleMedium` with heading semantics.
+- Content, values and item titles: `bodyMedium`.
+- Controls: `labelLarge`.
+- Supporting text and captions: `bodySmall`.
 
-Dark and black themes keep the same role names. `AppThemeBlack` flattens surfaces to black, but containers still provide grouping. Do not invent new black-only color names.
+Respect system font scaling. Allow wrapping where needed; do not preserve legacy measured text heights at the cost of clipping large text.
 
-### Image overlay text
+Native shapes are extraSmall 4dp, small 8dp, medium 16dp, large 24dp and extraLarge 28dp. Posters use medium, grouped surfaces large and sheets extraLarge. Fully rounded chips and buttons remain component choices.
 
-Profile and media hero images may use white overlay text when a dark scrim is
-present beneath the text and the image cannot provide a stable surface token.
-The scrim is responsible for contrast across dynamic artwork and all three
-themes. Keep this exception limited to image-overlay content; regular screen
-text must continue using the M3 `colorOnSurface*` roles.
+Use 16dp screen/card insets, 8dp or 12dp within related groups and 24dp between major sections. Prefer direct rows and headers over layers of nested cards. Content is at most 1040dp wide; prose is at most 720dp wide. Adaptive poster grids retain a minimum tile width of 148dp. Do not add speculative navigation rails or extra panes.
 
-## 3. Typography
+## Navigation and categorical selection
 
-All text uses the `TextAppearance.AniTrend.*` overrides. The family is condensed. Reference tokens through `?attr/textAppearance*` and never set raw `android:textSize` or `android:textColor`.
+Native top app bars remain. Secondary destinations have visible Back and available actions, but no duplicated toolbar title. Identity belongs in content. Drawer roots retain Menu; a pushed owner list is not a root list.
 
-Tokens:
+Preserve Back ordering: dismiss drawer or search first, then pop/navigateUp, with the existing external-task finish policy. Do not implement unconditional finish-as-Back.
 
-- `textAppearanceHeadlineMedium`, `textAppearanceHeadlineSmall`
-- `textAppearanceTitleLarge`, `textAppearanceTitleMedium`, `textAppearanceTitleSmall`
-- `textAppearanceBodyLarge`, `textAppearanceBodyMedium`, `textAppearanceBodySmall`
-- `textAppearanceLabelLarge`, `textAppearanceLabelMedium`, `textAppearanceLabelSmall`
+Use visible single-select `FilterChip` controls with a checkmark and selected semantics for categorical sections and query presets. Use `LazyRow` for compact strips, `FlowRow` for small multi-select groups and an advanced sheet for large sets. Do not hide query selection in pager-backed tabs. Swipe paging is for onboarding and image browsing only.
 
-Usage:
+`ui/format/EnumLabels.kt` is the context-specific resource mapping location for media type/format/status/season/source/list status, character role, staff language, media relation and sort. Keep actual GraphQL and persisted wire values unchanged. Unknown optional metadata is omitted; required labels use localized Unknown. Unknown is never invented as a query option. Never translate user/server-authored prose, names or arbitrary staff production-role descriptions.
 
-- Screen titles: `?attr/textAppearanceTitleLarge`
-- Section headers: `?attr/textAppearanceTitleSmall` (style `Widget.AniTrend.ManageSheet.SectionLabel`)
-- Field labels: `?attr/textAppearanceLabelMedium` (style `Widget.AniTrend.ManageSheet.FieldLabel`)
-- Body values and list item titles: `?attr/textAppearanceBodyMedium`
-- Helper text and captions: `?attr/textAppearanceBodySmall`
-- Button labels: `?attr/textAppearanceLabelLarge`
+Categorical resources require genuine English, Arabic, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Swedish coverage. Reuse existing matching translations. Every touched resource has an immediate translator-facing comment; formatted resources use positional placeholders with documented meanings. English fallback or copied English is not completed translation.
 
-Use the same styles for sheet, dialog, and list labels. Do not create one-off text appearances.
+## Components
 
-## 4. Layout & Spacing
+### Sheets and dialogs
 
-The app-wide spacing scale is:
+Use Compose M3 sheets, `AlertDialog` and date controls for application content. Retained Fragment sheet hosts may provide lifecycle and navigation infrastructure, not an embedded legacy content screen.
 
-- `xl_margin` = 16dp
-- `mg_margin` = 12dp
-- `lg_margin` = 8dp
-- `md_margin` = 4dp
-- `sm_margin` = 2dp
-- `xs_margin` = 1dp
+Forms open expanded. Body content scrolls above pinned task actions and respects the IME and navigation-bar insets. Do not let Save, Send or Cancel scroll away or become obscured. Native sheet hosts bridge real lazy scroll state using nested-scroll interop; a mid-list downward gesture scrolls content before dragging the sheet.
 
-Structural spacing:
+The manage editor's handle is a native Material `BottomSheetDragHandleView` hosted through Compose interop, with a 48dp target and the observed Compose outline color. Material registers that native handle for touch interception; a decorative Compose bar inside the nested-scrolling host is not a functional native drag handle. Keep native cancellation routed through the existing draft guard.
 
-- `spacing_xl` = 48dp
-- `spacing_lg` = 40dp
-- `spacing_md` = 32dp
-- `spacing_sm` = 24dp
-- `spacing_xs` = 16dp
+When a child date dialog owns window focus, the manage form does not forward focus-driven scroll or fling consumption into its inactive native parent. Native post-fling cleanup still runs. Applying or canceling either calendar or numeric input returns to a visible, interactive parent with the staged date and pinned actions intact.
 
-Screen padding: `activity_horizontal_margin` = 16dp, `activity_vertical_margin` = 16dp. Treat `xl_margin` as the default horizontal screen inset.
+Date dialogs put the field-context heading in the Material date picker's title slot. Do not add a second heading above its built-in header and squeeze the calendar body. Weekday labels and selected/today circles retain separate painted space at 200% text; calendar and numeric modes keep the same staged date and Apply/Cancel behavior.
 
-Group related controls in filled `MaterialCardView` sections. Use `MaterialDivider` for major breaks. Do not use empty `View` spacers.
+Manage-list footer actions retain their natural label widths and wrap onto additional rows when needed. Existing-entry Cancel, Remove and Save, and new-entry Cancel and Add to list, remain separate reachable targets above a docked IME at 200% text; do not force equal-width columns or shrink labels.
 
-Sheet spacing pattern:
+Filter-sheet Reset, Cancel and Apply actions use natural label widths with independent 48dp targets and a wrapping trailing action group. Measure that group before allocating the scrollable options viewport. Neither radio-choice nor checklist sheets may fracture action words, cover their options, or drag the native host during a mid-list downward gesture.
 
-- `sheet_section_margin` = 16dp between section cards
-- `sheet_card_padding` = 16dp inside a section card
-- `sheet_field_margin` = 12dp between a header and its first field
-- `sheet_inline_spacing` = 4dp between a label and its control
+Choose one inset owner per host: native-dialog resizing, the Material sheet or an explicit activity-root inset modifier. Shared content renderers respect that viewport instead of subtracting the IME again.
 
-Sheets are edge-to-edge. The content scrolls, but the action bar and app bar stay anchored.
+On API 30+, MainActivity does not natively pan or resize for the keyboard: each Compose destination owns its IME space. The API-qualified window-mode resource preserves older Android's existing adjustment. Native compatibility fitting must not subtract the IME before Compose subtracts it again, and focus must not pan pinned chrome into system bars.
 
-## 5. Components
+Sheet header titles wrap within the space reserved between independent action targets. Expanded recipient-bound message sheets keep a concise native title and show the complete recipient identity in the scrollable body rather than repeating it in the pinned header. Other long header titles must not overlap Close or search, and both actions keep at least 48dp targets in LTR, RTL and 200% text.
 
-### Bottom sheets
-- Use `BottomSheetDragHandleView` at the top.
-- Header: title + optional subtitle, both centered.
-- Body goes inside `NestedScrollView`.
-- Action bar is sticky at the bottom, separated by `MaterialDivider`.
-- Open expanded and allow drag-to-dismiss. Use `skipCollapsed` for forms.
+Destructive confirmations use an error-role text action, with clear Cancel. Dirty-draft discard dialogs initially focus Keep editing so a repeated keyboard confirmation does not discard the draft. Draft changes remain staged until successful save; failed requests do not erase the draft. Changed, nonempty drafts require discard confirmation on explicit Back, dismissal or sheet drag.
 
-### Dialogs
-- Use `MaterialAlertDialogBuilder` for confirmations.
-- Title: `?attr/textAppearanceHeadlineSmall`.
-- Body: `?attr/textAppearanceBodyMedium`.
-- Positive action: filled button. Negative action: text button. Neutral action: text button.
-- Destructive confirmations use a text button with `?attr/colorError`.
+Native cancellation must reach the draft/pending guard before the window is removed, not through a late hidden-state callback. An open discard confirmation remains visible across activity recreation until the user chooses Keep or Discard. Confirmed discard commits dismissal or navigation immediately; configuration recreation must not replay the discarded draft.
 
-### Cards
-- Use filled `MaterialCardView` for grouped sections.
-- Default style: `Widget.AniTrend.ManageSheet.SectionCard` extends `Widget.Material3.CardView.Filled`, with `colorSurfaceContainer` fill, `0dp` elevation, and `0dp` stroke.
-- Elevated cards are reserved for items that need to float above a list.
+Canceling an expanded Compose composer's native dismissal restores its existing sheet to a visible, interactive expanded state, including Preview/Write and retained text/selection. Clearing only the confirmation flag is insufficient. The UI coroutine restoring the sheet belongs to the composer lifetime, not the transient confirmation dialog.
 
-### Buttons
-- Primary action: `Widget.Material3.Button` (filled).
-- Secondary action: `Widget.Material3.Button.TextButton`.
-- Tertiary action: `Widget.Material3.Button.OutlinedButton`.
-- Icon-only buttons: `?attr/materialIconButtonStyle`.
-- Destructive action: text button with `?attr/colorError`.
-- Keep button labels short and action-oriented.
+The activity-backed shared composer is expanded or dismissed, not parked collapsed behind the IME. Stable native collapsed/hidden boundaries use its existing dirty/submitting guard. Restore expansion after native hierarchy restoration and on Keep or canceled Back without treating restoration itself as a discard request.
 
-### Text fields
-- Use `TextInputLayout` with `Widget.Material3.TextInputLayout.OutlinedBox`.
-- Dropdowns use `Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu`.
-- Show hints, helper text, and error text through the layout.
-- Use start icons for semantic affordance (status, date, score, progress).
-- Never use a raw `EditText`.
+In the shared composer, only a direct pointer drag may hand scrolling to the native sheet. Keyboard or accessibility focus relocation, mouse-wheel scrolling and trackpad panning stay within the Compose content. Child scrolling remains available, and native fling callbacks still terminate any active handoff.
 
-### Switches
-- Use `MaterialSwitch` for boolean options.
-- Pair with a label and supporting text below.
-- Supporting text uses `?attr/textAppearanceBodySmall` and `?attr/colorOnSurfaceVariant`.
+### Buttons, fields and choices
 
-### Sliders
-- Use `Slider` with a visible value label.
-- Show the label and current value below the track.
-- Set a clear `stepSize` and value range.
-- Update the value label in real time.
+Use `Button` for the primary action, `OutlinedButton` for an equally reachable alternative, and `TextButton` for lower-emphasis actions. Use M3 icon buttons with labels and at least 48dp targets.
 
-### Chips
-- Use `ChipGroup` with filter chips for multi-select.
-- Keep chip labels short.
-- Use `?attr/textAppearanceLabelMedium` for chip text.
+Use `OutlinedTextField` or the shared composer core for input. Field labels, helper text and validation remain visible outside placeholders where context matters. Do not introduce raw EditText content.
 
-### Lists
-- Use `RecyclerView` with consistent item layouts.
-- Item title: `?attr/textAppearanceBodyMedium`, `?attr/colorOnSurface`.
-- Item subtitle: `?attr/textAppearanceBodySmall`, `?attr/colorOnSurfaceVariant`.
-- Trailing actions use `?attr/materialIconButtonStyle`.
-- Avoid arbitrary item heights. Use the same spacing tokens as the rest of the app.
+Use `Switch` for boolean settings and `Slider` with an explicit value/range for numeric choices. Chips show selected state through both semantics and a visible mark, not color alone. Do not ship disabled promise rows or Coming soon controls.
 
-### Navigation
-- Top app bars use `LightToolbarTheme`, `DarkToolbarTheme`, or `BlackToolbarTheme`.
-- Overflow menus use `PopupThemeLight` or `PopupThemeDark`, extending `Widget.Material3.PopupMenu.Overflow`.
-- Bottom navigation follows the M3 component and the active icon color is `colorPrimary`.
+Switch captions wrap within the width left after reserving the switch and an 8dp gap. Never let an unweighted caption consume the row and draw underneath the switch, including 200% text and RTL.
 
-### Custom views
-- Custom views must read M3 tokens and never hardcode colors or sizes.
-- `ProgressWidget`, `ScoreWidget`, and `FuzzyDateWidget` are the existing pattern: a horizontal layout that uses `?attr/materialIconButtonStyle` and outlined `TextInputLayout`.
-- Custom views must not own their own ViewModel or theme. They receive values and state from the parent.
+### Collections and state
 
-### Loading
-- Use `ProgressLayout` with `Widget.AniTrend.ProgressLayout.LoadingIndicator`, which extends `Widget.Material3.LoadingIndicator.Contained`.
-- Show loading inline inside a container, not as a full-screen overlay unless the whole screen is waiting.
-- Lifecycle-aware: dismiss progress indicators when the host stops or the request is cancelled.
+Use `LazyColumn`, `LazyRow`, lazy grids and the permitted pagers with immutable item snapshots and stable domain-ID keys. Namespace heterogeneous keys by entity type. Never mutate a submitted list/item or create a renderer-owned canonical entity collection.
 
-## 6. Motion & Feedback
+ViewModels own loading, filtering, formatting, paging and mutations. Cells render supplied state and forward callbacks. They do not resolve repositories/Koin business dependencies, start business coroutines, or clear pending mutation state using guessed timeouts.
 
-Prefer inline feedback over toasts. Status conflicts, validation errors, and helper updates appear next to the field that caused them.
+Manual paging has one append trigger, query/page identity, ID deduplication, same-page explicit retry and terminal/duplicate-only append gates. Use Paging Compose only where the existing owner already exposes PagingData.
 
-Use `Snackbar` for undoable actions or global confirmations. Use `Toast` only for transient background events that do not need a user decision.
+Compact collection cards reserve measured, separate space for metadata and rating/list-state badges. Keep badges in the content flow rather than painting them over text. Allow the card to grow at 200% text in LTR and RTL; do not shrink captions or estimate a fixed badge width.
 
-Update values in real time: status icons, score labels, priority values, and progress counters should reflect the latest input immediately.
+Review lists beneath a retained native collapsing header attach nested-scroll interop at that host. Ordinary body gestures must move the header as needed and expose the complete final actions, not require a separate banner drag. Reusable or flat renderers accept the host modifier without allocating a native bridge globally. Disable native bottom-load gestures where the lazy collection already owns append requests.
 
-Bottom sheets open expanded. Do not let forms start in a collapsed state. The action bar stays visible while the body scrolls.
+Review sections bind a complete query-qualified immutable snapshot before activation, including request generation, errors and continuation. The canonical review store owns committed pages; the Fragment saves only viewport coordinates. Reject older cached completion generations before they change rows or append gates, and resolve reader membership against the same immutable query identity as the clicked row.
 
-Progress dialogs must be lifecycle-aware. Tie them to the request lifecycle and cancel them on configuration change or sheet dismissal.
+`ui/state/ScreenState.kt` contains presentation-only LoadingState, EmptyState and ErrorState composables, not a universal business-state model. Initial loading uses static, geometry-matched placeholders. Empty states explain the absence and offer useful actions; initial failures offer Retry. Refresh and append failures retain existing content and retry the failed request. Retained-content retry snackbars place the action on a separate line so long error messages remain readable. Optional detail-section failure does not replace the entire loaded screen.
 
-## 7. Do's and Don'ts
+### Markdown, composer and media
 
-- Do use the three M3 themes (`AppThemeLightBase`, `AppThemeDarkBase`, `AppThemeBlack`) for all screens. Do not create screen-specific themes.
-- Do use `?attr/colorSurfaceContainer*` for grouped backgrounds. Do not use raw color values or legacy `?android:colorBackground`.
-- Do use `MaterialCardView` filled sections for grouping. Do not leave long forms as flat vertical lists.
-- Do use `MaterialDivider` for major breaks. Do not use empty `View` spacers.
-- Do anchor primary and secondary actions at the bottom of sheets and dialogs. Do not let actions scroll away with the content.
-- Do use `?attr/textAppearance*` tokens. Do not set raw text sizes or colors.
-- Do use `TextInputLayout` with outlined style for inputs and dropdowns. Do not use raw `EditText` widgets.
-- Do use `MaterialSwitch` for booleans. Do not use `CheckBox` or `ToggleButton` for app settings.
-- Do show slider values inline. Do not show a bare slider without a value label.
-- Do use text buttons with `colorError` for destructive actions. Do not give destructive actions the same visual weight as save actions.
-- Do use `?attr/materialIconButtonStyle` for icon buttons. Do not tint icon buttons with `?colorAccent`.
-- Do use `ChipGroup` with filter chips for multi-select. Do not use nested `CheckBox` grids for lists of choices.
-- Do use `NestedScrollView` in bottom sheets. Do not use `ScrollView`.
-- Do keep custom views view-only. Do not let custom views initiate loading or own ViewModels.
-- Do keep the manage list editor as the reference implementation. Future sheets, dialogs, and lists should reuse its spacing, card grouping, and typography choices.
+Markwon TextView through the shared `MarkdownText` wrapper is the sole embedded native content View. Production routes supply the configured renderer and navigation callbacks. Previews supply an isolated real renderer and deterministic text with inert callbacks, never a production graph or hidden empty fallback.
+
+Ranking-card Markdown captions opt into `MarkdownText(selectable = false)` so a real caption touch activates the card instead of native text selection. Keep ordinary prose selectable and retain its configured link movement. Do not infer one global selection policy from the presence of a click callback. Verify actual caption input through its destination, not only a programmatic native `performClick()`.
+
+Ranking-grid minimum cell width grows with the native font scale. Let adaptive columns reflow to preserve complete caption words and reachable actions at 200% text in LTR and RTL; do not retain narrow columns by shrinking or truncating text. Keep the finite viewport and native nested-scroll bridge.
+
+The shared Compose composer core preserves draft text/selection and operation identity. Inline thread input keeps reply/edit context, multiline input and adjacent Send. Expanded posts/messages place identity, Write/Preview, shared-link controls and the editor in one scrollable body above pinned tools, edit Cancel and submit. The body owns a measured viewport; cap the expanded editor to that height so the body scrolls its context while the text field scrolls long content internally. A docked IME or 200% text must not collapse the input to zero height or move task actions below the keyboard. Notes remain part of their parent media-list draft transaction. Success alone clears or closes a remote draft.
+
+Inline reply and recipient identity wraps in the available host width, including 200% text; a complete semantics label does not excuse clipped pixels. Inline toolbar Up and system Back protect changed nonempty drafts. Keep and dialog dismissal retain the draft and cancel destination exit; expanded-editor cancellation stays distinct from leaving the destination. Confirmed destination discard follows the original caller or cold-entry navigation policy.
+
+The native composer host supplies one stable remaining-height measurement below its toolbar and divider. Do not use a zero-height weighted Compose child in the wrap-content bottom sheet: AT_MOST LinearLayout measurement can alternate between chrome-inclusive and remaining-height constraints, restarting focused-field relocation.
+
+Inline and expanded composer footer actions wrap as a group when space is insufficient. Preserve 48dp formatting targets and each submit label's natural width instead of squeezing the primary action between tools. This applies to clean, loading, content and error states at default and 200% text in LTR and RTL.
+
+Review-card Read More and vote controls use the full card width independently of the artwork/text column. Preserve natural labels and separate touch targets at default and 200% text in LTR and RTL; counts must not squeeze Read More into vertical fragments.
+
+Use Compose zoom/pan for image/GIF viewing, compatible Media3 Compose UI for direct video, and Compose Canvas plus accessible textual summaries for charts. Preserve lifecycle/error/Back behavior and real values. YouTube remains the existing external URL action, not an embedded player or an upload feature.
+
+Chart selection labels and values appear below the ring, with room to wrap at large text sizes. They must not overlap the chart or rely on fixed center dimensions; the chart and its selectable legend retain the same values and selection.
+
+When multiple external links share a site name, show each actual destination beneath the site label so sighted and accessibility users can distinguish the links. Preserve each link's open and copy actions. Scale the link grid's minimum column width with font size so service names remain whole and destination text can wrap at 200% in LTR and RTL.
+
+## Accessibility, motion and feedback
+
+Use at least 48dp interactive targets, labeled meaningful icons, heading/selected/loading/disabled semantics and visible keyboard focus. Support RTL and 200% font scaling. Meaningful icons require at least 3:1 contrast against their surface and ordinary text 4.5:1 where applicable. Popup surfaces and foregrounds must remain paired in all three modes.
+
+Profile statistic groups retain natural label/value widths and independent 48dp targets. Reflow complete cells when the available width is insufficient instead of splitting words inside fixed equal-width columns; preserve the existing count formatting and actions.
+Profile overview identity preserves the complete user name beside a natural-width Follow action. At large text or narrow widths, wrap the action instead of splitting the name; retain its independent 48dp target.
+
+Drawer avatar, identity and provider text use measured flow with a minimum header height, not overlapping fixed offsets. Media-card progress and rating controls wrap when their combined width is insufficient. Compact titles, progress, metadata and status/favourite footers reserve separate space rather than obscuring each other.
+
+Honor reduced motion and system animation settings. Prefer static initial placeholders over ornamental loading motion. Never communicate state only through color.
+
+Prefer local validation and inline feedback. Use Snackbar for appropriate screen-level feedback and Toast only for transient background events that need no decision. Pending actions prevent duplicates; committed state follows server success and canonical stores, not optimistic renderer mutation.
+
+## Verification
+
+Exercise actual UI surfaces and their errors, restoration, keyboard/IME, nested scrolling and Back behavior. Compilation and Compose instrumentation capture do not prove IDE preview rendering. Record actual Layoutlib diagnostics separately, including renderer limitations, and time-box preview-tooling investigations rather than changing unrelated tooling or masking failures.

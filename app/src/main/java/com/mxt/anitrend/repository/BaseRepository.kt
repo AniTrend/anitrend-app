@@ -20,8 +20,6 @@ import com.mxt.anitrend.graphql.generated.ToggleLikeData
 import com.mxt.anitrend.model.api.retro.anilist.BaseService
 import com.mxt.anitrend.model.entity.anilist.Genre
 import com.mxt.anitrend.model.entity.anilist.MediaTag
-import com.mxt.anitrend.model.entity.base.NotificationHistory
-import com.mxt.anitrend.model.entity.base.NotificationHistory_
 import com.mxt.anitrend.repository.mapper.toMediaTags
 import com.mxt.anitrend.repository.mapper.toUserBaseEntities
 import com.mxt.anitrend.util.graphql.apiError
@@ -44,12 +42,6 @@ class BaseRepository(
     /** Cached media tags from local DB. */
     val cachedTags: List<MediaTag>
         get() = boxQuery.mediaTags
-
-    /** Returns true if a notification has been marked as read locally. */
-    fun isNotificationRead(notificationId: Long): Boolean = boxQuery.getBoxStore(NotificationHistory::class.java)
-        .query(NotificationHistory_.id.equal(notificationId))
-        .build()
-        .use { query -> query.findFirst() != null }
 
     suspend fun getGenres(): Result<List<String>> = withContext(ioDispatcher) {
         runCatching {

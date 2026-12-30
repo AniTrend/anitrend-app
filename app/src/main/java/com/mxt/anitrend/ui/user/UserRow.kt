@@ -2,7 +2,6 @@
 
 package com.mxt.anitrend.ui.user
 
-import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -12,24 +11,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.widget.FollowStateWidget
-import com.mxt.anitrend.extension.getCompatColorAttr
 import com.mxt.anitrend.model.entity.anilist.meta.ImageBase
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
@@ -40,27 +39,26 @@ private const val USER_ROW_AVATAR_TAG = "user-row-avatar"
 private const val USER_ROW_FOLLOW_TAG = "user-row-follow"
 
 /**
- * Snapshot the Compose-rendered fields because UserBase compares by id while owners mutate its state in place.
- * The follow widget still consumes [model] to preserve its existing action and visibility behavior.
+ * Display fields are immutable snapshots because UserBase equality compares only IDs.
+ * The target entity supplies identity, not the follow control's display state.
  */
 internal data class UserRowUiState(
     val model: UserBase,
     val name: String?,
     val avatar: ImageBase?,
-    // FollowStateWidget renders the same entity; this flag makes its visible state part of snapshot equality.
+    // Canonical committed flag, independent of the legacy entity's mutable flag.
     val isFollowing: Boolean,
+    val isFollowPending: Boolean = false,
 )
 
-/** Renders one user row while the adapter and owner retain follow and navigation state. */
 @Composable
 internal fun UserRow(
     state: UserRowUiState,
     currentUser: UserBase?,
-    followListener: FollowStateWidget.Listener,
+    onToggleFollow: (Long) -> Unit,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val cardColor = remember(context) { Color(context.getCompatColorAttr(R.attr.cardColor)) }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val typography = MaterialTheme.typography
     val nameStyle = remember(typography) {
         typography.bodyMedium.copy(platformStyle = PlatformTextStyle(includeFontPadding = true))
@@ -96,44 +94,42 @@ internal fun UserRow(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.width(dimensionResource(R.dimen.xl_margin)))
-        AndroidView(
-            factory = { followContext ->
-                FollowStateWidget(followContext).apply {
-                    layoutParams =
-                        ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        )
+        if (currentUser != null && currentUser.id != state.model.id) {
+            TextButton(
+                onClick = { onToggleFollow(state.model.id) },
+                enabled = !state.isFollowPending,
+                modifier = Modifier.wrapContentSize().testTag(USER_ROW_FOLLOW_TAG),
+            ) {
+                if (state.isFollowPending) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(text = stringResource(if (state.isFollowing) R.string.following else R.string.follow))
                 }
-            },
-            modifier = Modifier.wrapContentSize().testTag(USER_ROW_FOLLOW_TAG),
-            update = { followWidget ->
-                followWidget.setCurrentUser(currentUser)
-                followWidget.setUserModel(state.model)
-                followWidget.setListener(followListener)
-            },
-            onRelease = { followWidget ->
-                followWidget.setListener(null)
-                followWidget.onViewRecycled()
-            },
-        )
+            }
+        }
     }
 }
 
 @Preview(name = "User row", showBackground = true, widthDp = 360)
 @Composable
 private fun UserRowPreview() {
+    val context = LocalContext.current
+    val imageUrl = "android.resource://${context.packageName}/${R.drawable.reg_bg}"
     val currentUser = remember { UserBase(name = "current-user").apply { id = 1L } }
-    val model = remember { UserBase(name = "Compose user").apply { id = 2L } }
+    val model = remember {
+        UserBase(name = "Compose user").apply {
+            id = 2L
+            avatar = ImageBase(extraLarge = null, large = imageUrl, medium = null)
+        }
+    }
     val state = remember(model) {
         UserRowUiState(model = model, name = model.name, avatar = model.avatar, isFollowing = model.isFollowing)
     }
-    val followListener = remember { FollowStateWidget.Listener { _ -> } }
     AniTrendTheme {
         UserRow(
             state = state,
             currentUser = currentUser,
-            followListener = followListener,
+            onToggleFollow = {},
             onClick = {},
         )
     }

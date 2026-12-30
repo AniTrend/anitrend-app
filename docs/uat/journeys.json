@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "packageName": "com.mxt.anitrend",
+  "instrumentationRunner": "com.mxt.anitrend.test/androidx.test.runner.AndroidJUnitRunner",
+  "requireFullInstrumentation": true,
+  "allowedInstrumentationSkips": {
+    "app": ["com.mxt.anitrend.ui.AdultPreferenceViewRecreationTest.disablingAdultContentWhileViewIsRemovedInvalidatesRetainedLatestResults"],
+    "github": ["com.mxt.anitrend.ui.MainActivityExternalIngressTest.signedOutPlayAniListIngressFallsBackToSettingsHub"]
+  },
+  "safety": {
+    "reuseExistingAvd": true,
+    "clearAppDataForEachRun": true,
+    "preserveBrowserCookies": true,
+    "publicActivityMutations": "draft-only",
+    "messageMutations": "draft-only",
+    "privateListMutations": "only with current explicit approval: reversible changes to a disposable private entry; restore and verify cleanup",
+    "secrets": "never print credentials or write them into evidence"
+  },
+  "approvedExclusions": [],
+  "journeys": [
+    {
+      "id": "onboarding-guest",
+      "flavors": ["app", "github"],
+      "given": "Fresh application data and the real launcher entry point.",
+      "when": "Traverse all four onboarding pages, return between pages, recreate the activity, and choose guest entry.",
+      "then": "Page identity and choices remain reachable; guest entry completes onboarding, production changelog renders, and discovery shows real content."
+    },
+    {
+      "id": "privacy-current-gate",
+      "flavors": ["app", "github"],
+      "given": "The current unavailable Firebase Privacy configuration and onboarding/settings entry points.",
+      "when": "Inspect onboarding and Settings for unavailable Privacy controls, deliver warm and cold Privacy category routes, and use Back without accepting unrelated first-run actions.",
+      "then": "Privacy actions are omitted without Firebase; unavailable category routes fall back safely to Settings and Back returns to the expected root. No consent controls or initialized-Firebase success is claimed."
+    },
+    {
+      "id": "oauth-and-startup",
+      "flavors": ["app", "github"],
+      "given": "Existing test-account cookies in emulator Chrome; no passwords or tokens copied into the harness.",
+      "when": "From Launcher, establish a cold external media entry. Cancel app sign-in and the actual browser authorization request; if an existing grant completes too quickly, use a bounded offline browser request and restore original device connectivity before genuine authorization. Deliver a controlled cold OAuth error only after proving the old process absent, then complete genuine AniList authorization with the pending identity. Recreate while the automatic first-run changelog intervenes, dismiss it, and use Back from the revealed media.",
+      "then": "Cancellation/error preserve first-run state and pending identity; successful authorization loads the real current user. Dismissing the intervening changelog reveals the pending media without finishing; Back at the original cold external entry still finishes its task, including after recreation."
+    },
+    {
+      "id": "discovery-and-search",
+      "flavors": ["app", "github"],
+      "given": "Accessible public discovery and search destinations.",
+      "when": "Switch anime/manga and categorical filters. Switch Manga List to Recently Added and back, then recreate Recently Added and return to Manga List without another recreation. Submit a new query, open a result, return, and exercise paging and retry in the corresponding full instrumentation classes.",
+      "then": "Manga section changes immediately update both the Filter action and the emitted query: Recently Added hides Filter and excludes saved filter settings, while Manga List exposes Filter and applies the current configured sort, publication year and other filters. Results stay visible below chips; submitted identity, viewport reset, unique pages, same-page retry and terminal loading behavior are correct; native search does not obscure detail actions."
+    },
+    {
+      "id": "detail-and-related-content",
+      "flavors": ["app", "github"],
+      "given": "Actual visible media, character, staff and studio identities from the service.",
+      "when": "Open details, biographies, grouped roles, relations, recommendations, charts and a complete review, including a media identity entered without a type hint. Select each actual highest-rated/most-popular all-time, annual and seasonal ranking; compare its generated Browse query and visible result order, then Back to the source. Contrast a type-less Manga entry and its publication-year ranking. At default and actual200% text in LTR/RTL, read complete ranking captions and activate a physical caption in each layout. Inspect review action labels and vote counts at default and200% text. Scroll multiple review pages to a later author, read that review, select its reader-owned author, recreate twice and Back before any corrective scroll; verify the next actual review page request or the actual terminal gate. At terminal review content, scroll through the list body with an expanded native banner and reach final Read More and vote controls without dragging the banner separately; contrast flat review browsing. Navigate Media A to related/recommended Media B, recreate, and return; repeat same-media selection and a nonconsecutive revisit through a character. Collapse the Media banner, select Characters, open a character, recreate twice and return; also check normal Back and foreground recreation. Scroll multiple Character/Staff role pages before onward navigation and Back/recreation; switch role queries and Staff on-list filters. Exercise refresh, empty/error and append-retry boundaries, including an append completed while away followed by stale loading replay, in complete regression classes. Before long grouped-detail flows, compare actual service role-scoped identities with visible header membership and counts, including interleaved roles and a role returning in later accumulated pages.",
+      "then": "Correct entities and Markdown render, categorical headers remain usable and Read More opens the loaded review for the exact active query even when a type-less media entry later resolves its concrete type. Ranking results use the selected score/popularity order and format, with the selected year/season scope; all-time ranking takes precedence over year/season fields. Browse uses the loaded media type rather than a missing route hint, and Manga publication-year ranks do not acquire anime season filters. Ranking columns reflow for enlarged text so captions retain whole words and reachable independent targets instead of shrinking text, fracturing words or clipping controls. The review author route dismisses its reader. Review actions reserve readable label width beside complete vote counts and reflow rather than fracture words. Body gestures coordinate with the native banner and expose complete terminal actions without starting competing native bottom loading or duplicate page requests; flat review browsing remains usable. Back reveals the immediate caller with its selected query, loaded pages and visible window anchor retained, including Reviews; continuation requests the next page, not page1 or an earlier duplicate, and a terminal gate blocks further requests. A stale cached loading emission cannot replace a newer synchronous completion or permanently close continuation. The Media banner collapse and absolute visible row position survive Back and recreation immediately, before any restorative scroll. Different queries never share rows, explicit refresh still replaces content, and retained loading/error/empty states do not silently refresh. Same consecutive media IDs add no Back step despite type hints; nonconsecutive visits remain distinct. Role-grouped headers own all and only their accepted role-scoped identities, with matching counts even when input revisits an earlier role. Preserve first-seen role order and the relative input order of that role's members, without losing or repeating accepted role/identity pairs."
+    },
+    {
+      "id": "profile-and-favourites",
+      "flavors": ["app", "github"],
+      "given": "A real current user and a public other-owner profile.",
+      "when": "From fresh real-account state, open another owner's favourites before own favourites or an overlapping media detail; compare viewer-favourite and non-favourite cards with their details. Read remaining categories, then open users from Following/Followers and a likes sheet without changing favourite or follow state. Inspect both the main profile and Overview statistic groups, including complete labels, values and independent targets at default and200% text in LTR and Arabic RTL, then restore original settings.",
+      "then": "Initial cards already reflect current-viewer state, not collection-owner membership or navigation history; committed store state wins over stale reads. Selecting a sheet user reveals the correct profile without the modal. From Profile A to selected Profile B, Back/Up reveals immediate Profile A, including after recreation, not the collection below A. A feed-owned selection returns Feed; repeating the same consecutive positive user ID adds no Back step despite name-hint changes. Both statistic groups reflow when necessary without fracturing label words, clipping values or overlapping independent48dp targets, including beside the Overview avatar; callbacks and displayed counts remain correct."
+    },
+    {
+      "id": "owned-lists-and-drafts",
+      "flavors": ["app", "github"],
+      "given": "Real owned anime and manga lists with existing entries.",
+      "when": "Read another owner's anime and manga lists through Profile metrics, then open the signed-in viewer's drawer My Anime List and My Manga List; revisit the other owner's lists without a forced refresh and compare overlapping media's owner-specific entry values. After both drawer roots have saved stacks, use the public Profile's Anime and Manga metrics again, recreate the pushed list, then Back to that Profile. Switch All/status filters and matching/empty title filters. In separate disposable drafts, change notes alone and a date alone, exercise docked input/preview and recreation. Open a staged date in calendar and numeric input modes with the real docked IME; edit and apply it, then cancel a reopened picker. Inspect calendar weekday labels and selected/today circles at default and200% text. Keep editing after Close/Back/native downward-drag confirmation, then explicitly discard. At200% inspect complete Cancel/Remove/Save labels, and contrast a media-without-entry editor's Cancel/Add to list layout without submitting. Inspect the complete privacy captions beside their switches at default and200% in LTR and Arabic RTL without changing committed values.",
+      "then": "Both owners retain their own complete query memberships and entry identity, status, score and progress; a successful viewer read must not evict public-owner entries or surface a dangling-query invariant. Each public Profile metric pushes the requested owner and media type with a pushed origin, and Back returns to that Profile instead of reviving a viewer drawer root. Viewer detail/browse projections never inherit the public owner's entry. Filtered emptiness is explicit; clearing restores rows; each independent change is protected, dirty drag never silently drops a draft, mid-form downward gestures scroll content rather than the sheet, and original committed notes/dates/progress remain unchanged after discard. Each nested picker returns to a visible, interactive parent editor with its staged date retained; child-window focus/viewport animation never drags the unfocused native host or leaves an invisible blocking modal. The calendar has one field-context title, with complete weekday glyphs visibly separate from selected/today circles at both text sizes. Footer actions keep natural complete labels and independent48dp targets above the keyboard, reflowing the group instead of fracturing words or collapsing the editable viewport. Privacy captions wrap within space reserved beside their independent switches, never beneath the switch target. No entry is added, saved or removed."
+    },
+    {
+      "id": "account-draft-and-flavor-gates",
+      "flavors": ["app", "github"],
+      "given": "Authenticated account preferences and each flavor's actual resource gates.",
+      "when": "Stage account changes including About text. Focus and edit About with actual docked input at default and200% text; inspect its viewport and pinned Save without submitting. Use toolbar/system Back, Keep editing, recreate, discard, and reopen. Inspect the adult row; on GitHub stage and discard it without Save.",
+      "then": "Draft guards and original server values remain intact; About input and the complete Save target stay reachable above the keyboard without native window panning. Play omits the adult control and GitHub distinguishes authenticated account state from device-local guest state."
+    },
+    {
+      "id": "appearance-and-accessibility",
+      "flavors": ["app", "github"],
+      "given": "Native shell chrome and Compose settings/content.",
+      "when": "Change Light/Dark/AMOLED and list style. Choose a non-default Discover Anime season, establish independent saved Appearance pages from Discover Manga and Discover Anime, and change theme, language and list style from the second page before restoring the first. Open the viewer's drawer media list and its own Settings/Appearance, return, recreate, then restore Discover Anime and use Back through its saved Settings. Explicitly reselect Discover Anime and contrast returning to Discover Manga. Inspect 200% text in LTR and Arabic RTL including the drawer header and Compact single-column owned list. Inspect single-choice sorting and checklist filter sheets at default and200% text, including RTL; scroll their options and exercise a mid-list downward gesture without committing a different filter, then restore original locale, font scale and appearance.",
+      "then": "Each drawer root restores its own caller chain; returning through Settings and reselecting Discover Anime never reveals a viewer media-list root. The selected Anime season survives root switches and recreation, and drawer selection agrees with the visible root. Foregrounds, system-bar protection, wrapping, selection and meaningful icon actions remain usable without relaunching or losing state. Restored Appearance pages display the current committed choices instead of an owner's earlier snapshot. Avatar, name and provider never overlap; expanded progress/rating badges and compact title/progress/metadata/footer reserve separate layout space. Filter Reset/Cancel/Apply actions retain natural complete labels and independent48dp targets, reflow without covering or eliminating the options viewport, and mid-list downward gestures scroll options rather than move or dismiss the native sheet."
+    },
+    {
+      "id": "drawer-and-notifications",
+      "flavors": ["app", "github"],
+      "given": "Root and pushed destinations plus a current user with no unread notifications.",
+      "when": "Open/close the drawer with toolbar/system Back, activate the profile header and the zero-unread avatar, and read notification rows without Mark All As Read.",
+      "then": "Drawer dismissal precedes navigation; the zero-unread avatar announces and opens Profile; pushed Back does not accidentally exit the app."
+    },
+    {
+      "id": "drawer-unread-avatar",
+      "flavors": ["app", "github"],
+      "given": "A current user with at least one real unread notification.",
+      "when": "Activate the drawer's unread avatar.",
+      "then": "The avatar announces and opens Notifications for the unread state."
+    },
+    {
+      "id": "notification-permission",
+      "flavors": ["app", "github"],
+      "given": "The actual Android notification permission surface.",
+      "when": "Deny, grant and open system notification settings through application actions.",
+      "then": "Displayed permission state follows Android, and permission is requested only after the explicit user action."
+    },
+    {
+      "id": "logging-export",
+      "flavors": ["app", "github"],
+      "given": "A readable generated log and API 36 scoped storage.",
+      "when": "Filter real log rows, save and replace an owned report, verify its bytes with device-side hashes, and open/cancel sharing. Run the complete Logging instrumentation class for write-failure rollback, cleanup ambiguity and concurrent-save regressions, plus the complete Logging ViewModel unit class for cancellation.",
+      "then": "Downloads export succeeds without legacy broad permission; previous good bytes survive failed replacement; repeated saves cannot race; cancellation does not become false error feedback. Share and clear remain functional, and only owned test exports are cleaned up."
+    },
+    {
+      "id": "activity-drafts",
+      "flavors": ["app", "github"],
+      "given": "A public feed and activity/thread composer with draft-only authorization.",
+      "when": "Read the thread and enter an inline reply to a real named recipient. Inspect the complete reply identity at default and200% text with hidden/docked IME. Use toolbar Up and system Back, Keep editing, recreate while confirmation is shown, then explicitly discard to the caller. Validate empty input, edit Markdown, insert multiple actual public media URLs, and inspect expanded tools/preview with real docked input at default and200%, including Close/Back/native downward-drag Keep and discard. In expanded thread Reply Preview, drag through the native dismissal boundary, choose Keep editing, return to Write and resume editing; also cancel a discard confirmation with Back.",
+      "then": "No populated Post/Send is submitted. The full inline recipient is visibly readable, not merely present in semantics. Dirty nonempty inline drafts retain exact text/selection and destination through Keep and confirmation recreation; explicit discard returns to the immediate caller, while clean/cold-entry Back policy remains intact. Canceled expanded dismissal restores visible, interactive Preview/Write controls and the retained editor text/selection, not a hidden modal owner blocking the inline parent. Formatting, separate media destinations, validation, expanded identity and draft guards remain correct. Inline and expanded footer labels remain whole at default and200% text in LTR/RTL, with natural-width actions wrapping instead of shrinking between tools; input and complete48dp footer targets stay above the IME."
+    },
+    {
+      "id": "messages-drafts",
+      "flavors": ["app", "github"],
+      "given": "Real inbox/outbox and a visible recipient profile; no Send/Edit/Delete authorization.",
+      "when": "Read inbox/outbox and compare names/avatars with opened profiles. Open ImoutoHeadpat's recipient-bound composer, enter a complete checked draft at default text size, raise to200%, focus Write with real docked Gboard and scroll the actual body edge to its terminal text. Contrast another recipient/longer draft, inspect Preview, recreate, keep editing after Close/Back/native downward-drag confirmation, then explicitly discard.",
+      "then": "Sender and recipient names stay paired with their own avatars/profile targets. Complete recipient identity remains readable without overlapping an independent48dp Close target. Full draft text, terminal caret/selection and pinned actions remain reachable above docked IME in both default and200% text, without focus/scroll oscillation or draft loss. A visible discard confirmation remains open through recreation until Keep or Discard is chosen. Preview-only or another recipient's success does not waive failed editing. No message or like is sent."
+    },
+    {
+      "id": "external-ingress",
+      "flavors": ["app", "github"],
+      "given": "Real identity URLs and an explicit ACTION_SEND text payload.",
+      "when": "Open a supported cold external identity, explicitly switch roots away and back to restore its prior media, recreate and use Back. Share a URL, apply its representation, preview it and edit with the real docked keyboard at default and200% text. Cross the actual child-top/native dismissal boundary while dirty, keep editing after its guard or dialog Back, recreate the dirty form, navigate to the editor with hardware Tab, scroll the body in both directions with a mouse wheel, then cross the native boundary by touch again and explicitly discard.",
+      "then": "The correct destination and scalar identity are retained. Explicit root selection ends external-task ownership even if the saved media entry later restores, so its Back returns to its normal caller instead of finishing. External share content is not posted; input and shared-link controls scroll above pinned Post. At default and200% with actual docked IME, the shared heading and independent48dp Close/Post targets remain clear of Android status/navigation bars. Stable native collapse/hide cannot strand a retained dirty form below the IME: dismissal reaches the existing guard, and Keep/dialog Back/restoration return to visible expanded controls with exact draft/shared-source/type/selection intact. Keyboard focus relocation and mouse-wheel scrolling leave the native sheet in its expanded viewport while the child remains interactive; a direct touch at the boundary still reaches the guard. Confirmed discard returns immediately to the expected destination and survives immediate recreation without restoring a collapsed dirty share. Explicit package delivery does not establish verified web-link association."
+    },
+    {
+      "id": "media-viewers",
+      "flavors": ["app", "github"],
+      "given": "Real public media artwork plus deterministic image, animated GIF and seekable H264 fixtures in the ignored capture directory.",
+      "when": "Use production viewer zoom/pan, observe advancing GIF frames, pause/resume/seek video, and exercise remote artwork Download, Share chooser cancellation and Original link return. Inspect the created download and remove only this run's new local file.",
+      "then": "Pixels actually translate, GIF frames change, video time follows the real increments, controls clear gesture insets, remote image download creates real content, and Share/Original return without sending to another app."
+    },
+    {
+      "id": "gif-error-recovery",
+      "flavors": ["app", "github"],
+      "given": "The current placeholder Giphy configuration and an unsent composer draft.",
+      "when": "Open the real GIF picker, inspect the service error, choose retry and dismiss the picker.",
+      "then": "The honest error/retry UI remains usable and the original draft survives. A 401 is not a successful GIF selection."
+    },
+    {
+      "id": "gif-live-selection",
+      "flavors": ["app", "github"],
+      "given": "Valid locally provisioned Giphy credentials.",
+      "when": "Search the real service, preview a GIF and insert it into an unsent draft.",
+      "then": "The selected real GIF URL reaches preview and draft without posting. Missing credentials block this positive path unless the current user explicitly excludes it for the current run."
+    },
+    {
+      "id": "github-update",
+      "flavors": ["github"],
+      "given": "The GitHub flavor's Update drawer/About action.",
+      "when": "Open its production confirmation and select No.",
+      "then": "The local icon and Markdown render, the dialog dismisses, and no remote release is downloaded or installed over the current-source build."
+    }
+  ]
+}

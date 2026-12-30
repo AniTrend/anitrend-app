@@ -111,6 +111,7 @@ class FavouriteToolbarActionComposeTest {
         toolbar.inflateMenu(R.menu.media_base_menu)
         val menuItem = toolbar.menu.findItem(R.id.action_favourite)
         val widget = requireNotNull(menuItem.actionView as? FavouriteToolbarWidget)
+        widget.setTheme("light")
         widget.setOnToggleAction(onToggle)
         widget.render(state)
         toolbar.title = activity.getString(R.string.title_activity_series)

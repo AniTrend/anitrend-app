@@ -47,6 +47,7 @@
         <activity
             android:name=".view.activity.index.MainActivity"
             android:launchMode="singleTop"
+            android:windowSoftInputMode="@integer/main_window_soft_input_mode"
             android:exported="true">
             <intent-filter>
                 <data

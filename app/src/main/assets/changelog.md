@@ -16,6 +16,11 @@ Read the **FAQ** for issues regarding NSFW and notifications. Goto **Options** -
 - Fixed stale review cover images when a row is rebound after its media is removed.
 - Migrated feed progress and media-list activity rows to Compose while preserving existing actions, image fallbacks, and recycling behavior.
 - Migrated Compose-owned avatars, covers, banners, episode thumbnails, FeedSlide images, and Giphy GIFs to Coil while preserving fallbacks and action routing.
+- Replaced remaining screen content, media viewers, charts, editors, and application dialogs with Compose while retaining Markwon for rich text.
+- Added native light, dark, and AMOLED themes with live appearance preferences, AniList account editors, and user-triggered notification permission requests.
+- Refreshed four-page onboarding and preserved pending destinations through startup and sign-in.
+- Corrected profile feed request identity, current-season Discover defaults, and visible All/status filters for media lists.
+- Requires Android 7.0 or later.
 
 ### Current Issues
 - Gifs may show artifacts if more than one is playing at a given moment

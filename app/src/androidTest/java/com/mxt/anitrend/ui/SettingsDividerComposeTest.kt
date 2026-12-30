@@ -17,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mxt.anitrend.R
 import com.mxt.anitrend.navigation.extension.asBundle
 import com.mxt.anitrend.navigation.model.SettingsCategoryScreenParam
+import com.mxt.anitrend.util.KeyUtil
+import com.mxt.anitrend.util.Settings
 import com.mxt.anitrend.view.activity.index.MainActivity
 import com.mxt.anitrend.view.fragment.settings.SettingsCategoryRegistry
 import org.junit.Test
@@ -27,9 +29,11 @@ class SettingsDividerComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun settingsScreensRenderNonInteractiveSectionAndRowDividers() {
+    fun appearanceAndGeneralRenderNonInteractiveSectionAndRowDividers() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         TestSessionUtil.setAuthenticated(context, authenticated = false)
+        Settings(context).theme = KeyUtil.THEME_LIGHT
+        val updateChannelVisible = context.resources.getBoolean(R.bool.display_update_channel_pref)
 
         runAndroidComposeUiTest<MainActivity> {
             val mainActivity = requireNotNull(activity)
@@ -37,15 +41,13 @@ class SettingsDividerComposeTest {
                 mainActivity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
             val navController = navHost.navController
 
-            runOnUiThread {
-                navController.navigate(R.id.customizeSettingsFragment)
-            }
+            runOnUiThread { navController.navigate(R.id.appearanceSettingsFragment) }
             waitForIdle()
 
-            val customizeDividers = onAllNodesWithTag("settings-divider")
-            customizeDividers.assertCountEquals(3)
+            val appearanceDividers = onAllNodesWithTag("settings-divider")
+            appearanceDividers.assertCountEquals(3)
             for (index in 0 until 3) {
-                customizeDividers[index]
+                appearanceDividers[index]
                     .assertIsDisplayed()
                     .assertHeightIsEqualTo(1.dp)
                     .assertHasNoClickAction()
@@ -54,15 +56,16 @@ class SettingsDividerComposeTest {
             runOnUiThread {
                 navController.navigate(
                     R.id.settingsCategoryFragment,
-                    SettingsCategoryScreenParam(categoryId = SettingsCategoryRegistry.CONTENT).asBundle(),
+                    SettingsCategoryScreenParam(categoryId = SettingsCategoryRegistry.GENERAL).asBundle(),
                 )
             }
             waitForIdle()
 
-            val contentDividers = onAllNodesWithTag("settings-divider")
-            contentDividers.assertCountEquals(4)
-            for (index in 0 until 4) {
-                contentDividers[index]
+            val generalDividers = onAllNodesWithTag("settings-divider")
+            val expectedGeneralDividerCount = if (updateChannelVisible) 2 else 1
+            generalDividers.assertCountEquals(expectedGeneralDividerCount)
+            for (index in 0 until expectedGeneralDividerCount) {
+                generalDividers[index]
                     .assertIsDisplayed()
                     .assertHeightIsEqualTo(1.dp)
                     .assertHasNoClickAction()

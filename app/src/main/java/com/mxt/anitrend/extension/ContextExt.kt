@@ -18,7 +18,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.annotation.*
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.app.ActivityCompat
 import androidx.core.app.ActivityManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -221,26 +220,6 @@ fun Context.checkNotificationPermission(channelId: String?): Boolean {
         }
     }
     return hasPermission
-}
-
-fun FragmentActivity.requestNotificationsPermission() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(
-            /* context = */
-            this,
-            /* permission = */
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) != PERMISSION_GRANTED
-    ) {
-        ActivityCompat.requestPermissions(
-            /* activity = */
-            this,
-            /* permissions = */
-            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-            /* requestCode = */
-            1,
-        )
-    }
 }
 
 /**

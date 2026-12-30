@@ -5,6 +5,7 @@ package com.mxt.anitrend.ui
 import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -29,10 +30,11 @@ class SettingsSectionCardComposeTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun customizeAndContentOwnersRenderSectionCardHeadersAndDividers() {
+    fun appearanceAndGeneralOwnersRenderRealSectionContent() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         TestSessionUtil.setAuthenticated(context, authenticated = false)
         Settings(context).theme = KeyUtil.THEME_LIGHT
+        val updateChannelVisible = context.resources.getBoolean(R.bool.display_update_channel_pref)
 
         runAndroidComposeUiTest<MainActivity> {
             val mainActivity = requireNotNull(activity)
@@ -40,26 +42,30 @@ class SettingsSectionCardComposeTest {
                 mainActivity.supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavHostFragment
             val navController = navHost.navController
 
-            runOnUiThread { navController.navigate(R.id.customizeSettingsFragment) }
+            runOnUiThread { navController.navigate(R.id.appearanceSettingsFragment) }
             waitForIdle()
             onAllNodesWithTag("settings-section-card").assertCountEquals(1)
             onNodeWithTag("settings-section-card").assertHasNoClickAction()
-            onNodeWithText(mainActivity.getString(R.string.pref_header_customize), useUnmergedTree = true)
+            onNodeWithText(mainActivity.getString(R.string.pref_header_appearance), useUnmergedTree = true)
                 .assertIsDisplayed()
-            onNodeWithText(mainActivity.getString(R.string.pref_header_customize_summary), useUnmergedTree = true)
+            onNodeWithText(mainActivity.getString(R.string.pref_header_appearance_summary), useUnmergedTree = true)
                 .assertIsDisplayed()
             onAllNodesWithTag("settings-divider").assertCountEquals(3)
 
             runOnUiThread {
                 navController.navigate(
                     R.id.settingsCategoryFragment,
-                    SettingsCategoryScreenParam(categoryId = SettingsCategoryRegistry.CONTENT).asBundle(),
+                    SettingsCategoryScreenParam(categoryId = SettingsCategoryRegistry.GENERAL).asBundle(),
                 )
             }
             waitForIdle()
             onAllNodesWithTag("settings-section-card").assertCountEquals(1)
             onNodeWithTag("settings-section-card").assertHasNoClickAction()
-            onAllNodesWithTag("settings-divider").assertCountEquals(4)
+            onNodeWithText(mainActivity.getString(R.string.pref_header_general), useUnmergedTree = true)
+                .assertIsDisplayed()
+            onNodeWithText(mainActivity.getString(R.string.pref_title_startup_page)).assertIsDisplayed()
+            onNodeWithText("Coming soon").assertDoesNotExist()
+            onAllNodesWithTag("settings-divider").assertCountEquals(if (updateChannelVisible) 2 else 1)
         }
     }
 }

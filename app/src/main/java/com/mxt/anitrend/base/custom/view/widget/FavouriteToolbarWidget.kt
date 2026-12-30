@@ -9,6 +9,8 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import android.view.ViewGroup
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.annotation.RequiresApi
@@ -17,7 +19,6 @@ import com.mxt.anitrend.base.interfaces.view.CustomView
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
 import com.mxt.anitrend.ui.favourite.FavouriteToolbarAction
 import com.mxt.anitrend.data.store.favourite.FavouriteFlag
-import com.mxt.anitrend.util.NotifyUtil
 
 /**
  * Immutable render state for the render-only [FavouriteToolbarWidget] path.
@@ -69,6 +70,7 @@ constructor(
     private var renderState: FavouriteWidgetRenderState? = null
     private var shouldShowContent = false
     private var compositionInstalled = false
+    private var appliedTheme by mutableStateOf<String?>(null)
 
     /**
      * Fire-and-forget action delivery for the render-only path. The widget does not await a
@@ -76,6 +78,10 @@ constructor(
      */
     fun setOnToggleAction(action: (() -> Unit)?) {
         toggleAction = action
+    }
+
+    fun setTheme(theme: String) {
+        appliedTheme = theme
     }
 
     init {
@@ -124,13 +130,16 @@ constructor(
             if (shouldShowContent && composeView.isAttachedToWindow) {
                 if (!compositionInstalled) {
                     composeView.setContent {
-                        AniTrendTheme {
-                            FavouriteToolbarAction(
-                                isFavourite = composeState.value.isFavourite,
-                                isEnabled = composeState.value.isEnabled,
-                                isLoading = composeState.value.isLoading,
-                                onClick = ::handleActionClick,
-                            )
+                        val currentTheme = appliedTheme
+                        if (currentTheme != null) {
+                            AniTrendTheme(theme = currentTheme) {
+                                FavouriteToolbarAction(
+                                    isFavourite = composeState.value.isFavourite,
+                                    isEnabled = composeState.value.isEnabled,
+                                    isLoading = composeState.value.isLoading,
+                                    onClick = ::handleActionClick,
+                                )
+                            }
                         }
                     }
                     compositionInstalled = true
@@ -165,11 +174,11 @@ constructor(
     private fun handleActionClick() {
         val state = renderState
         if (state == null) {
-            NotifyUtil.makeText(context, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
             return
         }
         when {
-            state.isLoading -> NotifyUtil.makeText(context, R.string.busy_please_wait, Toast.LENGTH_SHORT).show()
+            state.isLoading -> Toast.makeText(context, R.string.busy_please_wait, Toast.LENGTH_SHORT).show()
             state.isEnabled -> toggleAction?.invoke()
         }
     }

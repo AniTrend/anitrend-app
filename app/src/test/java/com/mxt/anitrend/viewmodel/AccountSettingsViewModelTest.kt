@@ -6,6 +6,7 @@ import com.mxt.anitrend.model.entity.anilist.User
 import com.mxt.anitrend.model.entity.anilist.meta.MediaListOptions
 import com.mxt.anitrend.model.entity.anilist.meta.UserOptions
 import com.mxt.anitrend.repository.UserRepository
+import com.mxt.anitrend.util.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -185,16 +186,31 @@ class AccountSettingsViewModelTest {
         val viewModel = createViewModel(repository = repository)
 
         viewModel.save()
-
         verify(repository, never()).updateUser(UserSettingsUpdate())
+    }
+
+    @Test
+    fun `sparse update omits adult content when flavor disallows the field`() {
+        val state = AccountSettingsUiState(
+            about = "New bio",
+            aboutDirty = true,
+            displayAdultContent = true,
+            displayAdultContentDirty = true,
+        )
+
+        assertEquals(
+            UserSettingsUpdate(about = "New bio"),
+            state.toSparseUserSettingsUpdate(adultContentAllowed = false),
+        )
     }
 
     // ── successful save ──
 
     @Test
-    fun `successful save reduces the form to the server record and clears dirty flags`() = runTest {
+    fun `successful save reduces the form and syncs returned adult value locally`() = runTest {
         val repository = createRepository(cachedUser = createUser())
-        val viewModel = createViewModel(repository = repository)
+        val settings = createSettings()
+        val viewModel = createViewModel(repository = repository, settings = settings)
         viewModel.setAbout("New bio")
         viewModel.setProfileColor("purple")
         viewModel.setDisplayAdultContent(true)
@@ -218,6 +234,60 @@ class AccountSettingsViewModelTest {
         assertFalse(state.hasDirtyFields)
         assertFalse(state.isSaving)
         assertNull(state.errorMessage)
+        verify(settings).displayAdultContent = true
+    }
+
+    @Test
+    fun `adult setting changes are rejected when the flavor disallows the field`() = runTest {
+        val repository = createRepository(cachedUser = createUser())
+        val settings = createSettings()
+        val viewModel = createViewModel(
+            repository = repository,
+            settings = settings,
+            adultContentAllowed = false,
+        )
+        viewModel.setDisplayAdultContent(true)
+        viewModel.setAbout("New bio")
+        val sparse = UserSettingsUpdate(about = "New bio")
+        doReturn(Result.success(serverRecord())).`when`(repository).updateUser(sparse)
+
+        viewModel.save()
+
+        assertFalse(viewModel.state.value.displayAdultContentDirty)
+        verify(repository).updateUser(sparse)
+        verify(settings, never()).displayAdultContent = true
+    }
+
+    @Test
+    fun `guest account settings never fetch or submit server fields`() = runTest {
+        val repository = createRepository(cachedUser = createUser())
+        val settings = createSettings(isAuthenticated = false)
+        val viewModel = createViewModel(repository = repository, settings = settings)
+
+        viewModel.refresh()
+        viewModel.setAbout("Guest edit")
+        viewModel.setDisplayAdultContent(true)
+        viewModel.save()
+
+        verify(repository, never()).getCurrentUser(asHtml = false)
+        verify(repository, never()).updateUser(UserSettingsUpdate(about = "Guest edit"))
+        assertFalse(viewModel.state.value.hasDirtyFields)
+        verify(settings, never()).displayAdultContent = true
+    }
+
+    @Test
+    fun `successful refresh syncs returned adult preference locally`() = runTest {
+        val repository = createRepository(cachedUser = createUser())
+        val settings = createSettings()
+        val viewModel = createViewModel(repository = repository, settings = settings)
+        doReturn(Result.success(createUser(displayAdultContent = true)))
+            .`when`(repository)
+            .getCurrentUser(asHtml = false)
+
+        viewModel.refresh()
+
+        verify(settings).displayAdultContent = true
+        assertEquals(true, viewModel.state.value.displayAdultContent)
     }
 
     // ── failed save ──
@@ -225,7 +295,8 @@ class AccountSettingsViewModelTest {
     @Test
     fun `failed save keeps the edits and reports the error`() = runTest {
         val repository = createRepository(cachedUser = createUser())
-        val viewModel = createViewModel(repository = repository)
+        val settings = createSettings()
+        val viewModel = createViewModel(repository = repository, settings = settings)
         viewModel.setAbout("New bio")
         doReturn(Result.failure<UserSettingsRecord>(RuntimeException("Server exploded")))
             .`when`(repository)
@@ -238,6 +309,50 @@ class AccountSettingsViewModelTest {
         assertTrue(state.aboutDirty)
         assertFalse(state.isSaving)
         assertEquals("Server exploded", state.errorMessage)
+        verify(settings, never()).displayAdultContent = true
+    }
+
+    @Test
+    fun `retry after failed save repeats the dirty mutation without refreshing`() = runTest {
+        val repository = createRepository(cachedUser = createUser())
+        val viewModel = createViewModel(repository = repository)
+        val sparse = UserSettingsUpdate(about = "New bio")
+        viewModel.setAbout("New bio")
+        doReturn(Result.failure<UserSettingsRecord>(RuntimeException("Server exploded")))
+            .`when`(repository)
+            .updateUser(sparse)
+
+        viewModel.save()
+        doReturn(Result.success(serverRecord(about = "New bio"))).`when`(repository).updateUser(sparse)
+
+        viewModel.retry()
+
+        verify(repository, times(2)).updateUser(sparse)
+        verify(repository, never()).getCurrentUser(asHtml = false)
+        assertFalse(viewModel.state.value.hasDirtyFields)
+        assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retry after failed refresh repeats refresh without submitting a dirty draft`() = runTest {
+        val repository = createRepository(cachedUser = createUser())
+        val viewModel = createViewModel(repository = repository)
+        viewModel.setAbout("Draft bio")
+        doReturn(Result.failure<User>(RuntimeException("Network down")))
+            .`when`(repository)
+            .getCurrentUser(asHtml = false)
+
+        viewModel.refresh()
+        doReturn(Result.success(createUser(about = "Server bio")))
+            .`when`(repository)
+            .getCurrentUser(asHtml = false)
+
+        viewModel.retry()
+
+        verify(repository, times(2)).getCurrentUser(asHtml = false)
+        verify(repository, never()).updateUser(UserSettingsUpdate(about = "Draft bio"))
+        assertEquals("Server bio", viewModel.state.value.about)
+        assertFalse(viewModel.state.value.hasDirtyFields)
     }
 
     // ── duplicate-save protection ──
@@ -377,14 +492,22 @@ class AccountSettingsViewModelTest {
     private fun createViewModel(
         repository: UserRepository = createRepository(),
         cachedUser: User? = null,
+        settings: Settings = createSettings(),
+        adultContentAllowed: Boolean = true,
     ): AccountSettingsViewModel {
         if (cachedUser != null) {
             `when`(repository.cachedCurrentUser).thenReturn(cachedUser)
         }
         return AccountSettingsViewModel(
             userRepository = repository,
+            settings = settings,
+            adultContentAllowed = adultContentAllowed,
             ioDispatcher = UnconfinedTestDispatcher(),
         )
+    }
+
+    private fun createSettings(isAuthenticated: Boolean = true): Settings = mock(Settings::class.java).apply {
+        `when`(this.isAuthenticated).thenReturn(isAuthenticated)
     }
 
     private fun createRepository(cachedUser: User? = null): UserRepository {
@@ -398,13 +521,14 @@ class AccountSettingsViewModelTest {
         profileColor: String? = "blue",
         titleLanguage: String? = "ROMAJI",
         rowOrder: String? = "CUSTOM",
+        displayAdultContent: Boolean = false,
     ): User = User().also {
         it.id = 7L
         it.name = "mxt"
         it.about = about
         it.options = UserOptions(
             titleLanguage = titleLanguage,
-            isDisplayAdultContent = false,
+            isDisplayAdultContent = displayAdultContent,
             isAiringNotifications = true,
             profileColor = profileColor,
         )

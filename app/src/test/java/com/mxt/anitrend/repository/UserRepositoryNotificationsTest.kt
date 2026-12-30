@@ -252,6 +252,36 @@ class UserRepositoryNotificationsTest {
         )
     }
 
+    @Test
+    fun `getNotificationReadState returns ids for the projection and history emptiness`() = runTest {
+        @Suppress("UNCHECKED_CAST")
+        val box = mock(Box::class.java) as Box<NotificationHistory>
+        `when`(boxQuery.getBoxStore(NotificationHistory::class.java)).thenReturn(box)
+        `when`(box.count()).thenReturn(2L)
+        `when`(box.get(11L)).thenReturn(NotificationHistory(11L))
+        `when`(box.get(22L)).thenReturn(NotificationHistory(22L))
+
+        val result = repository.getNotificationReadState(listOf(11L, 22L, 33L)).getOrThrow()
+
+        assertTrue(result.hasHistory)
+        assertEquals(setOf(11L, 22L), result.readIds)
+    }
+
+    @Test
+    fun `saveNotificationReadIds writes unique notification history ids`() = runTest {
+        @Suppress("UNCHECKED_CAST")
+        val box = mock(Box::class.java) as Box<NotificationHistory>
+        `when`(boxQuery.getBoxStore(NotificationHistory::class.java)).thenReturn(box)
+
+        val result = repository.saveNotificationReadIds(listOf(11L, 11L, 22L))
+
+        assertTrue(result.isSuccess)
+        verify(box).put(
+            argThat<Collection<NotificationHistory>> { notifications ->
+                notifications.map { it.id } == listOf(11L, 22L)
+            },
+        )
+    }
     private fun userNotificationsData(
         notifications: List<UserNotificationsData.PageNotifications?>,
     ): UserNotificationsData = UserNotificationsData(

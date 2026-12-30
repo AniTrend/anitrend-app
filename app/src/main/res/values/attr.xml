@@ -11,16 +11,6 @@
         <attr name="toolbarColor" format="reference" />
     </declare-styleable>
 
-    <declare-styleable name="RingProgress">
-        <attr name="bgColor" format="color|reference" />
-        <attr name="bgShadowColor" format="color|reference" />
-        <attr name="rotate" format="integer" />
-        <attr name="showBackground" format="boolean" />
-        <attr name="showBackgroundShadow" format="boolean" />
-        <attr name="showRingCorner" format="boolean" />
-        <attr name="ringWidthScale" format="float" />
-        <attr name="ringSweepAngle" format="integer" />
-    </declare-styleable>
 
     <declare-styleable name="MaterialSearch">
         <attr name="backDrawable" format="reference" />
@@ -39,11 +29,4 @@
         <attr name="android:inputType" />
     </declare-styleable>
 
-    <declare-styleable name="ComposerWidget">
-        <!-- Enables the bounded sheet viewport layout without changing shared-host sizing. -->
-        <attr name="sheetLayout" format="boolean" />
-    </declare-styleable>
-
-    <attr name="composerViolet" format="reference|color" />
-    <attr name="composerOnViolet" format="reference|color" />
 </resources>

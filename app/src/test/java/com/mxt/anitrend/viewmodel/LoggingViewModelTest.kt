@@ -1,8 +1,12 @@
 package com.mxt.anitrend.viewmodel
 
+import android.content.ContentResolver
 import com.mxt.anitrend.model.entity.log.LogEntry
 import com.mxt.anitrend.model.entity.log.LogFilter
 import com.mxt.anitrend.model.entity.log.LogUiState
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestDispatcher
@@ -10,6 +14,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.mockito.Mockito.mock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -293,6 +298,27 @@ class LoggingViewModelTest {
             "Expected Error after failed load, was ${viewModel.state.value}",
             viewModel.state.value is LogUiState.Error,
         )
+    }
+
+    @Test
+    fun `saveToDownloads rethrows cancellation from the IO dispatcher`() = runTest {
+        val cancellation = CancellationException("export cancelled")
+        val viewModel = LoggingViewModel(
+            logFileProvider = { throw AssertionError("Canceled export must not read the log") },
+            metadataProvider = { "# Test Metadata" },
+            ioDispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable): Unit = throw cancellation
+            },
+        )
+
+        val failure = try {
+            viewModel.saveToDownloads(mock(ContentResolver::class.java))
+            null
+        } catch (exception: CancellationException) {
+            exception
+        }
+
+        assertTrue("Cancellation must propagate instead of becoming a failed Result", failure is CancellationException)
     }
 
     // ── test 10: isLogLoadComplete ──

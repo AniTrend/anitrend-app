@@ -14,6 +14,7 @@ import com.mxt.anitrend.domain.model.ToggleFavouriteCommand
 import com.mxt.anitrend.graphql.generated.MediaType
 import com.mxt.anitrend.repository.BaseRepository
 import com.mxt.anitrend.repository.MediaRepository
+import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.util.KeyUtil
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ class MediaViewModel(
     private val mediaRepository: MediaRepository,
     private val baseRepository: BaseRepository,
     private val mediaListStore: MediaListStore,
+    private val userRepository: UserRepository,
     private val favouriteStore: FavouriteStore,
     private val toggleFavouriteInteractor: ToggleFavouriteInteractor,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -57,8 +59,18 @@ class MediaViewModel(
     private val _favouriteLoading = MutableStateFlow(false)
     val favouriteLoading: StateFlow<Boolean> = _favouriteLoading.asStateFlow()
 
-    private var loadedOnce = false
+    private data class Request(
+        val mediaId: Long,
+        val mediaType: String?,
+        val adultAllowed: Boolean,
+        val ownerUserId: Long?,
+        val storeResetGeneration: Long,
+    )
+    private var loadedRequest: Request? = null
+    private var generation = 0L
+    private var loadJob: Job? = null
     private var storeObservationJob: Job? = null
+    private var favouriteObservationJob: Job? = null
 
     /**
      * Typed favourite key resolved from the loaded media. Null until load succeeds so the
@@ -69,8 +81,8 @@ class MediaViewModel(
     private var mediaKey: FavouriteKey? = null
 
     /**
-     * Loads the media by its AniList ID. Safe to call multiple times -- skips
-     * the network call after the first successful load.
+     * Loads media for the effective request. Only the same successful identity
+     * can reuse its cache; changed adult filters invalidate the prior projection.
      *
      * @param mediaId   AniList media ID
      * @param mediaType "ANIME", "MANGA", or null
@@ -82,9 +94,23 @@ class MediaViewModel(
         mediaType: String?,
         showAdult: Boolean,
     ) {
-        if (loadedOnce) return
-        viewModelScope.launch {
-            mutableState.value = UiState.Loading
+        val request = Request(
+            mediaId,
+            mediaType,
+            showAdult,
+            userRepository.cachedCurrentUser?.id?.takeIf { it > 0L },
+            mediaListStore.state.value.resetGeneration,
+        )
+        if (request == loadedRequest) return
+        loadedRequest = null
+        val requestGeneration = ++generation
+        loadJob?.cancel()
+        storeObservationJob?.cancel()
+        favouriteObservationJob?.cancel()
+        mediaKey = null
+        _favouriteFlag.value = null
+        mutableState.value = UiState.Loading
+        loadJob = viewModelScope.launch {
             runCatching {
                 withContext(ioDispatcher) {
                     val typeEnum: MediaType? = mediaType?.let {
@@ -98,31 +124,32 @@ class MediaViewModel(
                     mediaRepository.getMediaBaseRecord(mediaId, typeEnum, isAdult).getOrThrow()
                 }
             }.onSuccess { media ->
-                // The GraphQL mediaListEntry projection is minimal (id/status), so it
-                // cannot be promoted to a canonical MediaListRecord. The canonical
-                // media-list store is observed below and its committed entry is
-                // projected back into the state as a minimal id/status record.
+                if (requestGeneration != generation) return@onSuccess
+                // The network entry belongs to the account that issued this request.
+                // Public-owner collections must never replace this viewer projection.
                 storeObservationJob?.cancel()
                 storeObservationJob = viewModelScope.launch {
-                    mediaListStore.observeEntryByMediaId(media.id).collect { entry ->
-                        mutableState.value = UiState.Success(
-                            media.copyWithMediaListEntry(
-                                entry = entry?.let { canonical ->
-                                    MediaListEntryRecord(
-                                        id = canonical.id,
-                                        status = canonical.status,
-                                    )
-                                },
-                            ),
-                        )
+                    mediaListStore.state.collect { store ->
+                        if (requestGeneration != generation) return@collect
+                        val viewerId = userRepository.cachedCurrentUser?.id?.takeIf { it > 0L }
+                        val canonical = store.entryForOwner(viewerId, media.id)
+                        val entry = when {
+                            canonical != null -> MediaListEntryRecord(canonical.id, canonical.status)
+                            store.wasDeletedForOwner(viewerId, media.id, media.mediaListEntry?.id) -> null
+                            viewerId == null || viewerId != request.ownerUserId || store.resetGeneration != request.storeResetGeneration -> null
+                            else -> media.mediaListEntry
+                        }
+                        mutableState.value = UiState.Success(media.copy(mediaListEntry = entry))
                     }
                 }
                 val key = favouriteKeyFor(media.id, media.type)
                 mediaKey = key
                 seedFavouriteFlag(key, media.isFavourite)
+                if (requestGeneration != generation) return@onSuccess
                 observeFavouriteFlag(key)
-                loadedOnce = true
+                loadedRequest = request
             }.onFailure { throwable ->
+                if (requestGeneration != generation) return@onFailure
                 Timber.e(throwable, "MediaViewModel load failed")
                 mutableState.value = UiState.Error(throwable.message ?: "Failed to load media")
             }
@@ -182,21 +209,13 @@ class MediaViewModel(
     }
 
     private fun observeFavouriteFlag(key: FavouriteKey) {
-        viewModelScope.launch {
+        favouriteObservationJob?.cancel()
+        favouriteObservationJob = viewModelScope.launch {
             favouriteStore.observeFavourite(key).collect { flag ->
                 _favouriteFlag.value = flag
             }
         }
     }
-
-    /**
-     * Replaces the media-list entry projection with the canonical store projection when
-     * the observed store has a committed entry for the media. When the store has no
-     * entry, the initial [MediaListEntryRecord] from the loaded media is preserved.
-     */
-    private fun MediaDetailRecord.copyWithMediaListEntry(
-        entry: MediaListEntryRecord?,
-    ): MediaDetailRecord = copy(mediaListEntry = entry ?: mediaListEntry)
 
     companion object {
         /**

@@ -11,34 +11,59 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
-import com.bumptech.glide.request.RequestOptions
 import com.google.android.material.snackbar.Snackbar
 import com.mxt.anitrend.R
-import com.mxt.anitrend.base.custom.view.image.WideImageView
 import com.mxt.anitrend.data.DatabaseHelper
 import com.mxt.anitrend.data.mapper.toUserBase
 import com.mxt.anitrend.databinding.FragmentProfileBinding
+import com.mxt.anitrend.domain.model.FeedItemUiModel
 import com.mxt.anitrend.domain.model.UserSummaryRecord
 import com.mxt.anitrend.domain.user.model.UserStatisticsRecord
 import com.mxt.anitrend.model.entity.base.UserBase
 import com.mxt.anitrend.navigation.extension.navigateToComment
+import com.mxt.anitrend.navigation.extension.navigateToFavourites
 import com.mxt.anitrend.navigation.extension.navigateToMedia
 import com.mxt.anitrend.navigation.extension.navigateToMediaList
-import com.mxt.anitrend.navigation.extension.navigateToFavourites
 import com.mxt.anitrend.navigation.extension.navigateToMessages
 import com.mxt.anitrend.navigation.extension.navigateToNotifications
 import com.mxt.anitrend.navigation.extension.navigateToProfile
@@ -46,14 +71,18 @@ import com.mxt.anitrend.navigation.extension.navigateToSettings
 import com.mxt.anitrend.navigation.extension.screenParam
 import com.mxt.anitrend.navigation.model.CommentScreenParam
 import com.mxt.anitrend.navigation.model.UserScreenParam
-import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.ui.designsystem.AniTrendTheme
+import com.mxt.anitrend.ui.image.AniTrendAvatarImage
+import com.mxt.anitrend.ui.image.AniTrendImage
+import com.mxt.anitrend.ui.profile.ProfileSectionChips
 import com.mxt.anitrend.ui.profile.ProfileStatsRow
-import com.mxt.anitrend.ui.profile.ProfileSectionTabs
+import com.mxt.anitrend.ui.state.ErrorState
+import com.mxt.anitrend.ui.state.LoadingState
 import com.mxt.anitrend.util.CompatUtil
 import com.mxt.anitrend.util.KeyUtil
-import com.mxt.anitrend.util.NotifyUtil
+
 import com.mxt.anitrend.util.Settings
+import com.mxt.anitrend.util.markdown.createRouteMarkwon
 import com.mxt.anitrend.util.media.MediaActionUtil
 import com.mxt.anitrend.view.sheet.BottomSheetComposer
 import com.mxt.anitrend.view.sheet.BottomSheetUsers
@@ -69,19 +98,24 @@ import java.util.Locale
 @Suppress("TooManyFunctions") // Lifecycle, navigation, and profile section rendering stay centralized.
 class ProfileFragment : Fragment() {
     private enum class Section { OVERVIEW, MEDIA_LIST, TEXT }
+    private sealed interface ProfileOverlayState {
+        data object Loading : ProfileOverlayState
+        data object Content : ProfileOverlayState
+        data class Error(val message: String, val retryEnabled: Boolean) : ProfileOverlayState
+    }
 
     private var _binding: FragmentProfileBinding? = null
     private val binding get() = requireNotNull(_binding)
 
     private val settings: Settings by inject()
     private val databaseHelper: DatabaseHelper by inject()
-    private val userRepository: UserRepository by inject()
     private val profileViewModel: ProfileViewModel by viewModel()
     private val overviewViewModel: UserOverviewViewModel by viewModel()
     private val feedViewModel: UserFeedViewModel by viewModel()
 
-    private var model: UserBase? = null
+    private var model by mutableStateOf<UserBase?>(null, referentialEqualityPolicy())
     private var profileStats by mutableStateOf<UserStatisticsRecord?>(null)
+    private var profileOverlayState by mutableStateOf<ProfileOverlayState>(ProfileOverlayState.Loading)
     private var userId = 0L
     private var userName: String? = null
     private var section by mutableStateOf(Section.OVERVIEW)
@@ -127,21 +161,78 @@ class ProfileFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentProfileBinding.inflate(inflater, container, false)
+        binding.profileHeaderCompose.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    ProfileHeaderContent(
+                        user = model,
+                        onBannerClick = {
+                            model?.let { user ->
+                                CompatUtil.imagePreview(
+                                    binding.profileHeaderCompose,
+                                    user.bannerImage,
+                                    R.string.image_preview_error_profile_banner,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
         binding.profileStatsWidget.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AniTrendTheme {
-                    ProfileStatsRow(
-                        stats = profileStats,
-                        onAnimeTotalClick = { onProfileMediaListRequested(KeyUtil.ANIME) },
-                        onAnimeTimeClick = { value ->
-                            showProfileStatsSnackbar(R.string.text_user_anime_time, value)
-                        },
-                        onMangaTotalClick = { onProfileMediaListRequested(KeyUtil.MANGA) },
-                        onMangaChaptersClick = { value ->
-                            showProfileStatsSnackbar(R.string.text_user_manga_chapters, value)
-                        },
-                    )
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        ProfileStatsRow(
+                            stats = profileStats,
+                            onAnimeTotalClick = { onProfileMediaListRequested(KeyUtil.ANIME) },
+                            onAnimeTimeClick = { value ->
+                                showProfileStatsSnackbar(R.string.text_user_anime_time, value)
+                            },
+                            onMangaTotalClick = { onProfileMediaListRequested(KeyUtil.MANGA) },
+                            onMangaChaptersClick = { value ->
+                                showProfileStatsSnackbar(R.string.text_user_manga_chapters, value)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        binding.profileStateOverlay.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (val state = profileOverlayState) {
+                            ProfileOverlayState.Loading -> LoadingState(
+                                modifier = Modifier.fillMaxSize(),
+                                placeholder = { ProfileLoadingPlaceholder() },
+                            )
+                            ProfileOverlayState.Content -> Unit
+                            is ProfileOverlayState.Error -> if (state.retryEnabled) {
+                                ErrorState(
+                                    message = state.message,
+                                    onRetry = { profileViewModel.load(userId, userName) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Text(
+                                    text = state.message,
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -150,13 +241,6 @@ class ProfileFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.profileIdentityTier.isVisible = false
-        binding.profileBanner.setOnClickListener {
-            model?.let { user ->
-                CompatUtil.imagePreview(view, user.bannerImage, R.string.image_preview_error_profile_banner)
-            }
-        }
-        binding.profileErrorRetry.setOnClickListener { profileViewModel.load(userId, userName) }
         setupSections()
         observeProfile()
         if (userId <= 0L && userName.isNullOrBlank()) {
@@ -190,7 +274,7 @@ class ProfileFragment : Fragment() {
             if (!settings.isAuthenticated) return true
             val current = model
             when {
-                current == null -> NotifyUtil.makeText(requireContext(), R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
+                current == null -> Toast.makeText(requireContext(), R.string.text_activity_loading, Toast.LENGTH_SHORT).show()
                 isCurrentUser(current.id) -> findNavControllerOrNull()?.navigateToMessages()
                 else -> showMessageComposer(current)
             }
@@ -225,14 +309,13 @@ class ProfileFragment : Fragment() {
         binding.profileSections.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                AniTrendTheme {
-                    ProfileSectionTabs(
-                        selectedTabIndex = section.ordinal,
-                        onTabSelected = { index ->
+                AniTrendTheme(theme = com.mxt.anitrend.ui.preferences.observedUiPreferences().theme) {
+                    ProfileSectionChips(
+                        selectedSectionIndex = section.ordinal,
+                        onSectionSelected = { index ->
                             section = Section.entries.getOrElse(index) { Section.OVERVIEW }
                             renderSection()
                         },
-                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -279,24 +362,16 @@ class ProfileFragment : Fragment() {
     }
 
     private fun bindHeader(user: UserBase) {
+        model = user
         viewLifecycleOwner.lifecycleScope.launch {
-            profileViewModel.loadStats(userId, userName).onSuccess { profileStats = it }
+            profileViewModel.loadStats(user.id, user.name).onSuccess { profileStats = it }
         }
-        WideImageView.setImage(binding.profileBanner, user.bannerImage)
-        binding.profileDisplayName.text = user.name
-        binding.profileHandle.text = user.name?.let { "@$it" }
-        Glide.with(this)
-            .load(user.avatar?.large)
-            .apply(RequestOptions.circleCropTransform())
-            .apply(RequestOptions.placeholderOf(R.drawable.avatar_placeholder))
-            .transition(DrawableTransitionOptions.withCrossFade(150))
-            .into(binding.profileAvatar)
-        binding.profileIdentityTier.isVisible = true
         requireActivity().invalidateOptionsMenu()
     }
 
     private fun renderSection() {
-        if (model == null || _binding == null) return
+        val profile = model ?: return
+        if (_binding == null) return
         if (!shouldRebuildSection(renderedSection?.name, section.name)) return
         clearActiveSection()
         val container = binding.profileSectionContainer
@@ -304,35 +379,32 @@ class ProfileFragment : Fragment() {
             Section.OVERVIEW -> ProfileOverviewSection(
                 activity = requireActivity(),
                 settings = settings,
-                userRepository = userRepository,
+                markwon = createRouteMarkwon(requireActivity()),
                 viewModel = overviewViewModel,
-                userId = userId,
-                userName = userName,
+                userId = profile.id,
+                userName = profile.name,
                 onOpenFavourites = { id -> findNavControllerOrNull()?.navigateToFavourites(UserScreenParam(id)) },
                 onOpenUser = { param -> findNavControllerOrNull()?.navigateToProfile(param) },
             ).also { controller ->
-                container.addView(controller.inflate(layoutInflater, container))
-                controller.start(viewLifecycleOwner)
+                container.addView(controller.createView(container))
+                controller.start()
             }
             Section.MEDIA_LIST, Section.TEXT -> ProfileFeedSection(
-                settings = settings,
+                markwon = createRouteMarkwon(requireActivity()),
                 databaseHelper = databaseHelper,
-                userRepository = userRepository,
                 viewModel = feedViewModel,
-                userId = userId,
-                userName = userName,
+                userId = profile.id,
                 type = if (section == Section.MEDIA_LIST) KeyUtil.MEDIA_LIST else KeyUtil.TEXT,
-                onOpenMedia = { target, feedId ->
-                    val item = feedViewModel.state.value.let { state ->
-                        (state as? UserFeedViewModel.UiState.Success)?.items?.firstOrNull { it.id == feedId }
+                onOpenMedia = { _, item ->
+                    item.mediaId?.let { id ->
+                        navigateToMedia(com.mxt.anitrend.navigation.model.MediaScreenParam(id, item.mediaType))
                     }
-                    item?.mediaId?.let { id -> navigateToMedia(com.mxt.anitrend.navigation.model.MediaScreenParam(id, item.mediaType)) }
                 },
                 onOpenComments = { id -> findNavControllerOrNull()?.navigateToComment(CommentScreenParam(id)) },
                 onEditFeed = ::editFeed,
                 onShowLikes = { _, likes -> showLikes(likes) },
                 onOpenProfile = { _, id -> navigateToProfile(UserScreenParam(id)) },
-                onLongPressMedia = ::onLongPressMedia,
+                onLongPressMedia = { _, item -> onLongPressMedia(item) },
                 onToggleLike = feedViewModel::toggleLike,
                 onDeleteFeed = feedViewModel::deleteFeed,
             ).also { controller ->
@@ -353,8 +425,7 @@ class ProfileFragment : Fragment() {
         renderedSection = null
     }
 
-    private fun editFeed(feedId: Long) {
-        val item = (feedViewModel.state.value as? UserFeedViewModel.UiState.Success)?.items?.firstOrNull { it.id == feedId } ?: return
+    private fun editFeed(item: FeedItemUiModel) {
         BottomSheetComposer.Builder()
             .setUserActivity(item)
             .setRequestMode(KeyUtil.MUT_SAVE_TEXT_FEED)
@@ -375,10 +446,9 @@ class ProfileFragment : Fragment() {
         }
     }
 
-    private fun onLongPressMedia(target: View, feedId: Long): Boolean {
+    private fun onLongPressMedia(item: FeedItemUiModel): Boolean {
         if (!settings.isAuthenticated) return false
-        val item = (feedViewModel.state.value as? UserFeedViewModel.UiState.Success)?.items?.firstOrNull { it.id == feedId }
-        val mediaId = item?.mediaId ?: return false
+        val mediaId = item.mediaId ?: return false
         mediaActionUtil = MediaActionUtil.Builder().setId(mediaId).build(requireActivity())
         mediaActionUtil?.startSeriesAction()
         return true
@@ -393,24 +463,22 @@ class ProfileFragment : Fragment() {
             .show(parentFragmentManager, null)
     }
 
-    private fun isCurrentUser(id: Long): Boolean = settings.isAuthenticated && profileViewModel.isCurrentUser(id, userName)
+    private fun isCurrentUser(id: Long): Boolean = settings.isAuthenticated &&
+        profileViewModel.isCurrentUser(id, model?.name ?: userName)
 
     private fun showLoadingState() {
+        profileOverlayState = ProfileOverlayState.Loading
         binding.profileStateOverlay.isVisible = true
-        binding.profileLoadingState.isVisible = true
-        binding.profileErrorState.isVisible = false
     }
 
     private fun showContentState() {
+        profileOverlayState = ProfileOverlayState.Content
         binding.profileStateOverlay.isVisible = false
     }
 
     private fun showErrorState(message: String, retryEnabled: Boolean = true) {
+        profileOverlayState = ProfileOverlayState.Error(message, retryEnabled)
         binding.profileStateOverlay.isVisible = true
-        binding.profileLoadingState.isVisible = false
-        binding.profileErrorState.isVisible = true
-        binding.profileErrorText.text = message
-        binding.profileErrorRetry.isVisible = retryEnabled
     }
 
     private fun bindingOrNull() = _binding
@@ -419,4 +487,106 @@ class ProfileFragment : Fragment() {
 
     @VisibleForTesting
     internal fun shouldRebuildSection(activeSection: String?, requestedSection: String): Boolean = activeSection != requestedSection
+}
+
+@Composable
+private fun ProfileHeaderContent(
+    user: UserBase?,
+    onBannerClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        if (user != null) {
+            AniTrendImage(
+                model = user.bannerImage,
+                contentDescription = stringResource(R.string.profile_banner_description),
+                modifier = Modifier.fillMaxSize().clickable(
+                    role = Role.Button,
+                    onClick = onBannerClick,
+                ),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        ),
+                    ),
+                ),
+            )
+            Row(
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AniTrendAvatarImage(
+                    imageUrl = user.avatar?.large,
+                    contentDescription = stringResource(R.string.profile_avatar_description),
+                    modifier = Modifier.size(dimensionResource(R.dimen.profile_avatar_size))
+                        .border(2.dp, MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = user.name.orEmpty(),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    user.name?.let { name ->
+                        Text(
+                            text = "@$name",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileLoadingPlaceholder() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(dimensionResource(R.dimen.profile_avatar_size))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(0.7f).height(20.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(0.45f).height(14.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraSmall),
+                )
+            }
+        }
+        repeat(3) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(56.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
+            )
+        }
+    }
 }

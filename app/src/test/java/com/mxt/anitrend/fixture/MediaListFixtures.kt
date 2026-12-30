@@ -41,9 +41,11 @@ object MediaListFixtures {
         startedAt: FuzzyDate? = null,
         completedAt: FuzzyDate? = null,
         media: MediaBase = anAnimeMediaBase(id = mediaId),
+        userId: Long = 42,
     ): MediaList = MediaList().apply {
         this.id = id
         this.mediaId = mediaId
+        this.userId = userId
         this.status = status
         this.score = score
         this.scoreRaw = scoreRaw
@@ -146,9 +148,11 @@ object MediaListFixtures {
         progress: Int = 5,
         revision: Long = 1L,
         media: MediaSummaryRecord? = null,
+        ownerUserId: Long = 42,
     ): MediaListRecord = MediaListRecord(
         id = id,
         mediaId = mediaId,
+        ownerUserId = ownerUserId,
         status = status,
         score = score,
         scoreRaw = null,

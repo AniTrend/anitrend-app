@@ -55,7 +55,6 @@ app/src/main/java/com/mxt/anitrend/model/entity/base/CharacterStaffBase.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/MediaBase.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/NotificationHistory.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/StaffBase.kt
-app/src/main/java/com/mxt/anitrend/model/entity/base/StatsRing.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/StudioBase.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/UserBase.kt
 app/src/main/java/com/mxt/anitrend/model/entity/base/VersionBase.kt

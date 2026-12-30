@@ -35,6 +35,7 @@ internal fun FuzzyDateField(
     value: String,
     contentDescription: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -43,6 +44,7 @@ internal fun FuzzyDateField(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(
+                enabled = enabled,
                 interactionSource = null,
                 indication = ripple(color = MaterialTheme.colorScheme.surfaceContainerHighest),
                 role = Role.Button,

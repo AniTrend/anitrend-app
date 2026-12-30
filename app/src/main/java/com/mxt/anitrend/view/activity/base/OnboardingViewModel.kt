@@ -1,53 +1,108 @@
 package com.mxt.anitrend.view.activity.base
 
+import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.mxt.anitrend.R
+import com.mxt.anitrend.repository.UserRepository
 import com.mxt.anitrend.util.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Defines the pages shown during first-run onboarding and records completion.
- */
 class OnboardingViewModel(
     private val settings: Settings,
+    private val savedStateHandle: SavedStateHandle,
+    private val userRepository: UserRepository,
 ) : ViewModel() {
-
-    val pages = listOf(
-        OnboardingPage(
-            R.string.app_name,
-            R.string.description_onboarding_welcome,
-            R.layout.layout_onboarding_welcome_hero,
-        ),
-        OnboardingPage(
-            R.string.app_intro_colors_title,
-            R.string.description_onboarding_colors,
-            R.layout.layout_onboarding_colors_hero,
-        ),
-        OnboardingPage(
-            R.string.app_intro_content_title,
-            R.string.description_onboarding_content,
-            R.layout.layout_onboarding_content_hero,
-        ),
-        OnboardingPage(
-            R.string.app_intro_search_title,
-            R.string.description_onboarding_searching,
-            R.layout.layout_onboarding_searching_hero,
-        ),
-        OnboardingPage(
-            R.string.title_onboarding_manage,
-            R.string.description_onboarding_manage,
-            R.layout.layout_onboarding_manage_hero,
-        ),
-    )
-
-    /** Marks onboarding as completed so it is not shown on the next launch. */
-    fun onPostFreshInstall() {
-        settings.isFreshInstall = false
+    enum class OnboardingPage(
+        @StringRes val titleRes: Int,
+        @StringRes val descriptionRes: Int,
+        @StringRes val illustrationDescriptionRes: Int,
+    ) {
+        DISCOVER(R.string.title_onboarding_discover, R.string.message_onboarding_discover, R.string.description_onboarding_discover),
+        TRACK(R.string.title_onboarding_track, R.string.message_onboarding_track, R.string.description_onboarding_track),
+        SOCIAL(R.string.title_onboarding_social, R.string.message_onboarding_social, R.string.description_onboarding_social),
+        START(R.string.title_onboarding_start, R.string.message_onboarding_start, R.string.description_onboarding_start),
     }
 
-    /** Immutable resources used to render one onboarding page. */
-    data class OnboardingPage(
-        val titleRes: Int,
-        val descriptionRes: Int,
-        val heroLayoutRes: Int,
+    data class UiState(
+        val page: OnboardingPage,
+        val connecting: Boolean,
+        val authenticated: Boolean,
+        val completed: Boolean,
     )
+
+    val pages: List<OnboardingPage> = OnboardingPage.entries
+    private val _state = MutableStateFlow(
+        UiState(
+            page = OnboardingPage.entries.firstOrNull { it.name == savedStateHandle.get<String>(PAGE_KEY) } ?: OnboardingPage.DISCOVER,
+            connecting = savedStateHandle[CONNECTING_KEY] ?: false,
+            authenticated = settings.isAuthenticated && userRepository.cachedCurrentUser != null,
+            completed = savedStateHandle[COMPLETED_KEY] ?: false,
+        ),
+    )
+    val state: StateFlow<UiState> = _state.asStateFlow()
+    private var navigationConsumed = false
+
+    fun onPageChanged(page: OnboardingPage) {
+        if (!_state.value.completed) updateState(_state.value.copy(page = page))
+    }
+
+    fun beginConnection(): Boolean {
+        if (_state.value.connecting || _state.value.completed) return false
+        updateState(_state.value.copy(connecting = true))
+        return true
+    }
+
+    fun onConnectionResult(success: Boolean) {
+        val authenticated = settings.isAuthenticated && userRepository.cachedCurrentUser != null
+        updateState(_state.value.copy(connecting = false, authenticated = authenticated))
+        if (success && authenticated) complete()
+    }
+
+    /** Returning from a canceled external flow keeps the first-run flag and page intact. */
+    fun onResume() {
+        updateState(
+            _state.value.copy(
+                connecting = false,
+                authenticated = settings.isAuthenticated && userRepository.cachedCurrentUser != null,
+            ),
+        )
+    }
+
+    fun continueAsGuest() {
+        if (_state.value.page == OnboardingPage.START) complete()
+    }
+
+    fun continueAuthenticated() {
+        if (_state.value.page == OnboardingPage.START && settings.isAuthenticated && userRepository.cachedCurrentUser != null) {
+            complete()
+        }
+    }
+
+    fun consumeNavigation(): Boolean {
+        if (!_state.value.completed || navigationConsumed) return false
+        navigationConsumed = true
+        return true
+    }
+
+    private fun complete() {
+        if (_state.value.completed || _state.value.page != OnboardingPage.START) return
+        settings.isFreshInstall = false
+        updateState(_state.value.copy(connecting = false, completed = true))
+    }
+
+    private fun updateState(state: UiState) {
+        _state.value = state
+        savedStateHandle[PAGE_KEY] = state.page.name
+        savedStateHandle[CONNECTING_KEY] = state.connecting
+        savedStateHandle[COMPLETED_KEY] = state.completed
+    }
+
+    private companion object {
+        const val PAGE_KEY = "onboarding.page"
+        const val CONNECTING_KEY = "onboarding.connecting"
+        const val COMPLETED_KEY = "onboarding.completed"
+    }
 }

@@ -17,6 +17,7 @@ class MediaList() :
     Parcelable {
     var id: Long = 0
     var mediaId: Long = 0
+    var userId: Long = 0L
 
     @KeyUtil.MediaListStatus var status: String? = null
     var score: Float = 0f
@@ -42,6 +43,7 @@ class MediaList() :
     protected constructor(parcel: Parcel) : this() {
         id = parcel.readLong()
         mediaId = parcel.readLong()
+        userId = parcel.readLong()
         status = parcel.readString()
         score = parcel.readFloat()
         scoreRaw = parcel.readValue(Int::class.java.classLoader) as? Int
@@ -68,6 +70,7 @@ class MediaList() :
     ) {
         dest.writeLong(id)
         dest.writeLong(mediaId)
+        dest.writeLong(userId)
         dest.writeString(status)
         dest.writeFloat(score)
         dest.writeValue(scoreRaw)
